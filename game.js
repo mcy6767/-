@@ -13,6 +13,7 @@ const world={
   pass:{x:6,z:-362},
   campfire:{x:-6,z:-18},
   christmasTree:{x:12,z:6},
+  musicStones:{x:36,z:-252},
   sundial:{x:-12,z:-264},
   astrolabe:{x:-34,z:-225},
   updrafts:[
@@ -88,6 +89,8 @@ let dragToLook=false;
 let phase='menu',page='',stage=0,paused=false,clock=0,menuClock=0,last=0,simAccum=0,renderer,meshes,scanAt=-100,windAt=-100,boostAt=-100,rustleAt=-10,chimeAt=-10,tod=0,targetTod=0,echo=[0,0,0],echoDistance=Infinity,located=false,passed=false,finishAt=0,msgUntil=0,drag=null,ignoreUnlock=false,walking=0,step=0,ended=false,jumpCount=0,actionType='',actionUntil=-1;
 let riftSeen=false,riftDistance=Infinity,lastBeat=-100,nextBeat=0,springAwake=false;
 let treeLit=false,hasApple=false,hasFoxHat=false,treeFxAt=-100,treePeakDone=false,foxFxAt=-100,foxFxOrigin=null;
+let musicMode=false,musicReg=1,musicLayout=[];
+const stoneHitAt=[-10,-10,-10,-10,-10,-10,-10],stoneHitReg=[1,1,1,1,1,1,1],musicKeyTimers={};
 let marksSeen=0,marksAligned=false,sandOpenedAt=null;
 const uncoverTime=1.1;
 function exposedHeart(){return sandOpenedAt!==null&&clock-sandOpenedAt>=uncoverTime;}
@@ -161,6 +164,10 @@ function reset(){
   document.body.classList.remove('finale');
   riftSeen=false;riftDistance=Infinity;marksSeen=0;marksAligned=false;sandOpenedAt=null;lastBeat=-100;nextBeat=0;springAwake=false;echo=[0,0,0];finalShot=null;
   treeLit=false;hasApple=false;hasFoxHat=false;treeFxAt=-100;treePeakDone=false;foxFxAt=-100;foxFxOrigin=null;
+  musicMode=false;musicReg=1;stoneHitAt.fill(-10);stoneHitReg.fill(1);
+  document.body.classList.remove('music-focus');
+  if($('musicBar')){$('musicBar').hidden=true;$('musicBar').dataset.reg='1';}
+  if($('musicExit'))$('musicExit').hidden=true;
   stage=0;clock=0;simAccum=0;scanAt=windAt=boostAt=-100;rustleAt=-10;chimeAt=-10;faceTarget=null;tod=0;targetTod=0;echoDistance=Infinity;located=false;passed=false;ended=false;walking=step=finishAt=0;msgUntil=0;jumpCount=0;actionType='';actionUntil=-1;foundSteles.clear();foundShards.clear();particles.length=0;footprints.length=0;keys.clear();drag=null;$('notice').textContent='';$('prompt').hidden=true;
   fauna=wildlife?wildlife.createState(world,terrain):null;
 }
@@ -288,7 +295,7 @@ function showPanel(type){
   const config={help:['操作说明','探索操作'],map:['勘探手记','探索路线'],pause:['探索暂停',region()],end:['勘探完成','泉眼苏醒'],error:['图形初始化','无法进入场景']};
   $('sheetLabel').textContent=config[type][0];$('sheetTitle').textContent=config[type][1];
   if(type==='help'){
-    $('sheetBody').innerHTML='<dl><dt>W A S D</dt><dd>按镜头朝向移动旅人，按住 Shift 奔跑</dd><dt>Space</dt><dd>跳跃；高空下落时按住 Space 展开御风滑翔，踩中白昼金色风柱可触发超级风跃</dd><dt>鼠标 / 方向键</dt><dd>绕旅人转动镜头。鼠标未锁定时按住左键拖动</dd><dt>滚轮</dt><dd>向上拉近，向下拉远</dd><dt>罗盘</dt><dd>文字显示镜头朝向与时段，金色标记指向下一目标，集齐遗体后改循心跳与胸口的光</dd><dt>E / T</dt><dd>拾取遗体、辨认足迹或查看石碑，或于篝火、日晷切换昼夜</dd><dt>Q / F</dt><dd>用左眼显出足迹与裂隙（石门需在夜间察看），再用左臂旋开风沙</dd><dt>V / M / Esc</dt><dd>静音开关 / 查看地图 / 暂停探索</dd></dl>';
+    $('sheetBody').innerHTML='<dl><dt>W A S D</dt><dd>按镜头朝向移动旅人，按住 Shift 奔跑</dd><dt>Space</dt><dd>跳跃；高空下落时按住 Space 展开御风滑翔，踩中白昼金色风柱可触发超级风跃</dd><dt>鼠标 / 方向键</dt><dd>绕旅人转动镜头。鼠标未锁定时按住左键拖动</dd><dt>滚轮</dt><dd>向上拉近，向下拉远</dd><dt>罗盘</dt><dd>文字显示镜头朝向与时段，金色标记指向下一目标，集齐遗体后改循心跳与胸口的光</dd><dt>E / T</dt><dd>拾取遗体、辨认足迹、查看石碑、点亮圣诞树/进入音乐石阵，或于篝火、日晷、星仪切换昼夜</dd><dt>1–7 / Z X C</dt><dd>在沙漠音乐石阵自由弹奏七个音符（Do–Si），Z / X / C 切换低音、中音、高音三挡</dd><dt>Q / F</dt><dd>用左眼显出足迹与裂隙（石门需在夜间察看），再用左臂旋开风沙</dd><dt>V / M / Esc</dt><dd>静音开关 / 查看地图 / 暂停探索</dd></dl>';
     button(phase==='menu'?'返回':'继续探索',()=>hidePanel(),true);
     const modeLabel=()=>dragToLook?'鼠标模式 · 左键拖拽':'鼠标模式 · 锁定指针';
     button(modeLabel(),e=>{dragToLook=!dragToLook;e.currentTarget.textContent=modeLabel();});
@@ -411,6 +418,66 @@ function nearFox(){
 function nearChristmasTree(){
   return world.christmasTree&&distance(player,world.christmasTree)<=4.8?world.christmasTree:null;
 }
+function nearMusicStones(){
+  return world.musicStones&&distance(player,world.musicStones)<=9.8?world.musicStones:null;
+}
+function setMusicReg(reg){
+  musicReg=clamp(reg|0,0,2);
+  const bar=$('musicBar');
+  if(bar){
+    bar.dataset.reg=String(musicReg);
+    bar.querySelectorAll('.m-reg').forEach(btn=>btn.classList.toggle('active',Number(btn.dataset.reg)===musicReg));
+  }
+  const labels=['低音挡 (C3–B3)','中音挡 (C4–B4)','高音挡 (C5–B5)'];
+  tell('音乐石阵切换至：'+labels[musicReg],1.8);
+}
+function setMusicMode(on){
+  musicMode=!!on;
+  document.body.classList.toggle('music-focus',musicMode);
+  if($('musicExit'))$('musicExit').hidden=!musicMode;
+  if(musicMode){
+    unlock();
+    keys.clear();
+    tell('进入沙漠音乐石阵演奏模式：按 1–7 弹奏七音，Z/X/C 切换低中高音，或直接点击音石琴键。',4.5);
+  }else if(phase==='play'&&!paused&&!ended){
+    controlPointer();
+  }
+  hud();
+}
+function playMusicNote(idx,reg=musicReg){
+  if(idx<0||idx>6)return;
+  audio?.playStoneNote(idx,reg);
+  stoneHitAt[idx]=clock;
+  stoneHitReg[idx]=reg;
+  const s=musicLayout[idx];
+  if(s){
+    faceTarget={x:s.x,z:s.z,until:clock+.45};
+    actionType='pick';actionUntil=clock+.25;
+    const sy=terrain.height(s.x,s.z);
+    const regCols=[[1.18,.78,.36],[.46,1.15,1.02],[.72,1.02,1.25]];
+    const col=regCols[reg]||regCols[1];
+    // Vertical glowing note fountain from stone crown
+    for(let k=0;k<18&&particles.length<renderer.maxParticles;k++){
+      const a=k/18*Math.PI*2, spd=.7+Math.random()*1.6;
+      particles.push({x:s.x+Math.cos(a)*.25,y:sy+s.h+.75,z:s.z+Math.sin(a)*.25,
+        vx:Math.cos(a)*spd,vy:2.4+reg*.85+Math.random()*1.8,vz:Math.sin(a)*spd,
+        r:col[0],g:col[1],b:col[2],size:1.9+Math.random()*.8,life:1.05+Math.random()*.45,age:0,alpha:.96,grav:1.5});
+    }
+    // Expanding ground acoustic ripple around the stone base
+    for(let k=0;k<14&&particles.length<renderer.maxParticles;k++){
+      const a=k/14*Math.PI*2;
+      particles.push({x:s.x+Math.cos(a)*.85,y:sy+.24,z:s.z+Math.sin(a)*.85,
+        vx:Math.cos(a)*3.4,vy:.32,vz:Math.sin(a)*3.4,
+        r:col[0],g:col[1],b:col[2],size:1.75,life:.72,age:0,alpha:.88,grav:.35});
+    }
+  }
+  const btn=document.querySelector('#musicBar .m-key[data-note="'+idx+'"]');
+  if(btn){
+    btn.classList.add('hit');
+    clearTimeout(musicKeyTimers[idx]);
+    musicKeyTimers[idx]=setTimeout(()=>btn.classList.remove('hit'),260);
+  }
+}
 function nearPoi(){
   if(!world.pois)return null;
   let best=null,bestDist=3.1;
@@ -505,6 +572,7 @@ function collect(){
     }
     hud();return;
   }
+  if(nearMusicStones()){setMusicMode(!musicMode);return;}
   const hit=nearStele();
   if(hit){
     foundSteles.add(hit.i);
@@ -540,13 +608,17 @@ function hud(){
   const nearRelic=!!target&&!ended&&distance(player,target)<=2.9;
   const nearGiftFox=!ended&&hasApple?nearFox():null;
   const nearTree=!ended&&!nearRelic&&!nearGiftFox?nearChristmasTree():null;
-  const stele=!ended&&!nearRelic&&!nearGiftFox&&!nearTree?nearStele():null;
-  const timeAnchor=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!stele?nearTimeAnchor():null;
-  const poi=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!stele&&!timeAnchor?nearPoi():null;
-  $('prompt').hidden=!nearTrack&&!nearRelic&&!nearGiftFox&&!nearTree&&!stele&&!timeAnchor&&!poi;
+  const nearMusic=!ended&&!nearRelic&&!nearGiftFox&&!nearTree?nearMusicStones():null;
+  if(musicMode&&!nearMusic)setMusicMode(false);
+  if($('musicBar'))$('musicBar').hidden=!nearMusic||ended||phase!=='play';
+  const stele=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic?nearStele():null;
+  const timeAnchor=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!stele?nearTimeAnchor():null;
+  const poi=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!stele&&!timeAnchor?nearPoi():null;
+  $('prompt').hidden=!nearTrack&&!nearRelic&&!nearGiftFox&&!nearTree&&!(nearMusic&&!musicMode)&&!stele&&!timeAnchor&&!poi;
   if(nearTrack)$('prompt').innerHTML='<kbd>E</kbd> 辨认最后的足迹';
   else if(nearGiftFox)$('prompt').innerHTML='<kbd>E</kbd> 将平安果送给雪狐';
   else if(nearTree)$('prompt').innerHTML=treeLit?(hasApple?'<kbd>E</kbd> 欣赏发光圣诞树':'<kbd>E</kbd> 触摸圣诞树'):'<kbd>E</kbd> 点亮圣诞树并领取平安果';
+  else if(nearMusic&&!musicMode)$('prompt').innerHTML='<kbd>E</kbd> 进入音乐石阵自由演奏（1–7 弹奏 · Z/X/C 切音区）';
   else if(nearRelic)$('prompt').innerHTML=stage===1&&!located?(tod<.72?'需先于日晷切换至夜晚，再按 <kbd>Q</kbd>':'<kbd>Q</kbd> 夜间显露圣人的左臂'):'<kbd>E</kbd> 拾取'+names[stage];
   else if(stele)$('prompt').innerHTML='<kbd>E</kbd> '+(foundSteles.has(stele.i)?'重读':'查阅')+stele.s.title;
   else if(timeAnchor)$('prompt').innerHTML='<kbd>T</kbd> / <kbd>E</kbd> 于'+timeAnchor.label+'切换昼夜';
@@ -581,6 +653,8 @@ function createMeshes(){
   const shard=landmarks.shard?renderer.mesh(b=>landmarks.shard(b)):null;
   const faunaMeshes=wildlife?wildlife.buildMeshes(renderer):null;
   const treeLights=landmarks.christmasTreeLights?renderer.mesh(b=>landmarks.christmasTreeLights(b,world)):null;
+  musicLayout=landmarks.musicStoneLayout?landmarks.musicStoneLayout(world):[];
+  const musicStoneGlows=landmarks.musicStoneGlow?[0,1,2,3,4,5,6].map(i=>renderer.mesh(b=>landmarks.musicStoneGlow(b,world,i))):[];
   const appleMesh=landmarks.peaceApple?renderer.mesh(b=>landmarks.peaceApple(b)):null;
   const astrolabeRing=landmarks.astrolabeRing?renderer.mesh(b=>landmarks.astrolabeRing(b)):null;
   let starBridgeGrid=null;
@@ -629,7 +703,7 @@ function createMeshes(){
       for(let j=1;j<rings;j++)b.quad(point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1),color);
     }
   });
-  return {stat,foliage,items,engravings,sandLids,flame,sundialHand,bird,tumbleweed,shard,faunaMeshes,treeLights,appleMesh,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler};
+  return {stat,foliage,items,engravings,sandLids,flame,sundialHand,bird,tumbleweed,shard,faunaMeshes,treeLights,musicStoneGlows,appleMesh,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler};
 }
 function drawTrail(routes,end,age){
   for(let i=0;i<routes.length;i++){
@@ -863,6 +937,12 @@ function simulate(dt){
   }
   orbit.yaw+=dt*1.7*(Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft')));
   orbit.pitch=clamp(orbit.pitch+dt*(Number(keys.has('ArrowUp'))-Number(keys.has('ArrowDown'))),-1.12,.22);
+  if(musicMode&&!drag&&!keys.has('ArrowLeft')&&!keys.has('ArrowRight')){
+    const aimStone=musicLayout[3]||world.musicStones;
+    const targetYaw=distance(player,aimStone)>1.2?lookAngle(player,aimStone):0;
+    orbit.yaw+=moduloAngle(targetYaw-orbit.yaw)*(1-Math.exp(-dt*4.5));
+    orbit.pitch+=(-0.15-orbit.pitch)*(1-Math.exp(-dt*4.5));
+  }
   const f=Number(keys.has('KeyW'))-Number(keys.has('KeyS')),s=Number(keys.has('KeyD'))-Number(keys.has('KeyA')),len=Math.hypot(f,s);
   const oldX=player.x,oldZ=player.z;
   const surf=surfaceKind(player.x,player.z);
@@ -1222,6 +1302,13 @@ function frame(t){
   if(meshes.treeLights&&world.christmasTree){
     renderer.draw(meshes.treeLights,treeLit?4:0,[0,0,0],0);
   }
+  if(meshes.musicStoneGlows&&meshes.musicStoneGlows.length){
+    for(let i=0;i<meshes.musicStoneGlows.length;i++){
+      const ageHit=clock-stoneHitAt[i], lit=ageHit>=0&&ageHit<.95;
+      const bounce=lit?Math.sin(clamp(ageHit/.95,0,1)*Math.PI)*.16:0;
+      renderer.draw(meshes.musicStoneGlows[i],lit?4:0,[0,bounce,0],0);
+    }
+  }
   if(hasApple&&meshes.appleMesh&&!menu){
     const sn=Math.sin(player.yaw), cs=Math.cos(player.yaw);
     const ax=player.x+cs*.42-sn*.38, az=player.z+sn*.42+cs*.38;
@@ -1234,6 +1321,11 @@ function frame(t){
   renderer.finish(c,meshes.blowingSand);requestAnimationFrame(frame);
 }
 $('start').onclick=start;$('help').onclick=()=>showPanel('help');$('menuMap').onclick=$('gameMap').onclick=()=>showPanel('map');$('pause').onclick=()=>showPanel('pause');$('close').onclick=()=>hidePanel();if($('mute'))$('mute').onclick=toggleMute;
+if($('musicExit'))$('musicExit').onclick=()=>setMusicMode(false);
+if($('musicBar')){
+  $('musicBar').querySelectorAll('.m-key').forEach(btn=>btn.addEventListener('pointerdown',e=>{e.stopPropagation();audio?.ensure();playMusicNote(Number(btn.dataset.note));}));
+  $('musicBar').querySelectorAll('.m-reg').forEach(btn=>btn.addEventListener('pointerdown',e=>{e.stopPropagation();audio?.ensure();setMusicReg(Number(btn.dataset.reg));}));
+}
 panel.addEventListener('cancel',e=>{e.preventDefault();if(page!=='end'&&page!=='error')hidePanel();});
 document.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.altKey||e.metaKey)return;
@@ -1243,6 +1335,16 @@ document.addEventListener('keydown',e=>{
   if(e.code==='KeyV'&&phase==='play'&&!panel.open&&!ended){toggleMute();return;}
   if(e.code==='KeyM'||e.code==='KeyH'){if(ended||page==='error')return;const target=e.code==='KeyM'?'map':'help';if(page===target)hidePanel();else showPanel(target);return;}
   if(panel.open||phase!=='play'||ended)return;
+  if(nearMusicStones()){
+    const numMatch=/^(?:Digit|Numpad)([1-7])$/.exec(e.code);
+    if(numMatch){playMusicNote(Number(numMatch[1])-1);return;}
+    if(e.code==='KeyZ'){setMusicReg(0);return;}
+    if(e.code==='KeyX'){setMusicReg(1);return;}
+    if(e.code==='KeyC'){setMusicReg(2);return;}
+    if(e.code==='BracketLeft'||e.code==='Minus'){setMusicReg(musicReg-1);return;}
+    if(e.code==='BracketRight'||e.code==='Equal'){setMusicReg(musicReg+1);return;}
+    if(e.code==='Escape'&&musicMode){setMusicMode(false);return;}
+  }
   if(e.code==='Space')player.jumpUntil=clock+.11;
   keys.add(e.code);if(e.code==='KeyE')collect();if(e.code==='KeyT')toggleTimeOfDay();if(e.code==='KeyQ'||e.code==='KeyF')ability(e.code);if(e.code==='Escape')showPanel('pause');
 });

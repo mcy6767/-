@@ -193,6 +193,49 @@
 
     chime() { this.playCue('chime', false); }
 
+    // Desert Musical Stone Circle: 7 notes (0..6 = Do..Si) x 3 registers (0=Low C3..B3, 1=Mid C4..B4, 2=High C5..B5)
+    playStoneNote(noteIndex, registerIndex = 1) {
+      if (!this.ensure() || this.muted) return;
+      const idx = Math.max(0, Math.min(6, noteIndex | 0));
+      const reg = Math.max(0, Math.min(2, registerIndex | 0));
+      const baseFreqs = [130.81, 146.83, 164.81, 174.61, 196.00, 220.00, 246.94];
+      const freq = baseFreqs[idx] * (2 ** reg);
+      const ctx = this.ctx, t = ctx.currentTime;
+      const dur = 2.25 - reg * 0.35;
+      const vol = reg === 0 ? 0.34 : reg === 1 ? 0.30 : 0.25;
+
+      const out = ctx.createGain();
+      out.gain.value = 1;
+      if (ctx.createStereoPanner) {
+        const pan = ctx.createStereoPanner();
+        pan.pan.value = ((idx / 6) - 0.5) * 1.1;
+        out.connect(pan);
+        pan.connect(this.master);
+      } else {
+        out.connect(this.master);
+      }
+
+      const partials = [
+        { type: 'sine', mult: 1.0, amp: 1.0, decay: dur },
+        { type: 'triangle', mult: 1.0, amp: 0.24, decay: dur * 0.65 },
+        { type: 'sine', mult: 2.0, amp: reg === 0 ? 0.28 : 0.18, decay: dur * 0.42 },
+        { type: 'sine', mult: 3.0, amp: 0.08, decay: 0.42 }
+      ];
+      for (const p of partials) {
+        const osc = ctx.createOscillator(), g = ctx.createGain();
+        osc.type = p.type;
+        osc.frequency.setValueAtTime(freq * p.mult, t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(vol * p.amp, t + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + p.decay);
+        osc.connect(g); g.connect(out);
+        osc.onended = () => { osc.disconnect(); g.disconnect(); };
+        osc.start(t); osc.stop(t + p.decay + 0.03);
+      }
+      // Subtle stone mallet strike transient
+      this.burstNoise(0.028, 'bandpass', Math.min(4800, freq * 2.4), Math.min(2600, freq * 1.2), 1.8, 0.055);
+    }
+
     splash() {
       if (!this.ctx || this.muted) return;
       this.burstNoise(0.22, 'bandpass', 950, 2200, 1.4, 0.135);

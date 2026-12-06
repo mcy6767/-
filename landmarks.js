@@ -1028,6 +1028,85 @@
     b.tri([0.02, 0.34, 0], [0.08, 0.30, 0.04], [0.13, 0.38, -0.03], '#3aa655');
   }
 
+  // Desert Musical Stone Circle layout: 7 resonance monoliths in a 150-degree arc facing south-center.
+  function musicStoneLayout(w) {
+    if (!w || !w.musicStones) return [];
+    const { x, z } = w.musicStones, rad = 5.4;
+    const heights = [3.55, 3.30, 3.05, 2.82, 2.60, 2.38, 2.18];
+    const cols = ['#e67e5e', '#ebb05c', '#e6d865', '#68d49c', '#5bcde0', '#7ca6f0', '#c78ef0'];
+    const names = ['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si'];
+    const out = [];
+    for (let i = 0; i < 7; i++) {
+      // Left (west, i=0 Do) to Right (east, i=6 Si) along northern semicircle so looking north frames 1..7 left-to-right!
+      const t = i / 6;
+      const ang = (t - 0.5) * (Math.PI * 0.84);
+      const sx = x + Math.sin(ang) * rad;
+      const sz = z - Math.cos(ang) * rad;
+      out.push({ i, x: sx, z: sz, h: heights[i], yaw: -ang, col: cols[i], name: names[i] });
+    }
+    return out;
+  }
+
+  // Carved desert sandstone & bronze resonance stone circle (static base geometry)
+  function musicStoneCircleBase(b, w) {
+    if (!w.musicStones) return;
+    const { x, z } = w.musicStones, y = w.height(x, z);
+    // Broad stepped circular sandstone acoustic dais with inlaid brass rings
+    b.column(x, y - 0.35, z, 6.9, 6.5, 0.50, 24, sandstone[2]);
+    b.column(x, y + 0.14, z, 6.2, 6.0, 0.16, 24, sandstone[0]);
+    b.column(x, y + 0.28, z, 3.6, 3.5, 0.05, 24, sandstone[3]);
+    b.column(x, y + 0.31, z, 2.2, 2.1, 0.04, 20, verdigris[0]);
+    b.column(x, y + 0.33, z, 1.35, 1.30, 0.03, 16, brass);
+    // Three carved octave tuning obelisks flanking the south-west & south-east rim (Low / Mid / High)
+    for (const [ox, oz, oh, col] of [
+      [-4.6, 3.6, 1.45, '#d98a42'],
+      [0, 5.2, 1.15, verdigris[1]],
+      [4.6, 3.6, 1.65, '#86bfe8']
+    ]) {
+      const px = x + ox, pz = z + oz, py = w.height(px, pz);
+      b.column(px, py - 0.15, pz, 0.42, 0.32, 0.32, 8, sandstone[2]);
+      b.column(px, py + 0.17, pz, 0.24, 0.16, oh, 8, sandstone[1]);
+      b.column(px, py + 0.17 + oh, pz, 0.18, 0.05, 0.28, 8, col);
+      block(w, px, pz, 0.45, oh + 0.5);
+    }
+    // Seven standing acoustic monoliths with bronze sound-slots & stepped plinths
+    const stones = musicStoneLayout(w);
+    for (const s of stones) {
+      const sy = w.height(s.x, s.z);
+      b.column(s.x, sy - 0.32, s.z, 0.96, 0.78, 0.44, 8, sandstone[2], s.yaw);
+      b.column(s.x, sy + 0.12, s.z, 0.72, 0.62, 0.18, 8, verdigris[2], s.yaw);
+      // Tapered carved stone shaft
+      b.box(s.x, sy + 0.28, s.z, 0.92, s.h * 0.56, 0.58, sandstone[s.i % 4], s.yaw);
+      b.box(s.x, sy + 0.28 + s.h * 0.56, s.z, 0.78, s.h * 0.44, 0.48, sandstone[(s.i + 1) % 4], s.yaw);
+      // Bronze tuning collar & crowning finial cap
+      b.box(s.x, sy + 0.28 + s.h * 0.54, s.z, 0.98, 0.12, 0.64, brass, s.yaw);
+      b.box(s.x, sy + 0.28 + s.h, s.z, 0.86, 0.16, 0.56, verdigris[0], s.yaw);
+      b.column(s.x, sy + 0.44 + s.h, s.z, 0.24, 0.06, 0.32, 8, brassBright, s.yaw);
+      block(w, s.x, s.z, 0.72, s.h + 0.8);
+    }
+  }
+
+  // Individual glowing crystal resonance rune & acoustic halo for each of the 7 stones (index 0..6)
+  function musicStoneGlow(b, w, index) {
+    const stones = musicStoneLayout(w);
+    const s = stones[index];
+    if (!s) return;
+    const sy = w.height(s.x, s.z);
+    // Inlaid glowing resonance crystal bar on front & back of the stone + floating crown prism
+    b.box(s.x, sy + 0.58, s.z, 0.28, s.h * 0.66, 0.64, s.col, s.yaw);
+    b.box(s.x, sy + 0.28 + s.h * 0.55, s.z, 1.02, 0.16, 0.68, '#fff2c2', s.yaw);
+    // Floating diamond crystal above the finial
+    const topY = sy + 0.96 + s.h;
+    const r = 0.22;
+    for (let k = 0; k < 4; k++) {
+      const a0 = k * Math.PI / 2, a1 = (k + 1) * Math.PI / 2;
+      const p0 = [s.x + Math.cos(a0) * r, topY, s.z + Math.sin(a0) * r];
+      const p1 = [s.x + Math.cos(a1) * r, topY, s.z + Math.sin(a1) * r];
+      b.tri([s.x, topY + 0.34, s.z], p0, p1, s.col);
+      b.tri([s.x, topY - 0.30, s.z], p1, p0, '#fff4cf');
+    }
+  }
+
   function build(b, w) {
     flag(b, w);
     tower(b, w);
@@ -1040,6 +1119,7 @@
     beadOverlooks(b, w);
     monuments(b, w);
     christmasTreeBase(b, w);
+    musicStoneCircleBase(b, w);
     if (w.campfire) campfire(b, w, w.campfire.x, w.campfire.z);
     if (w.sundial) sundial(b, w, w.sundial.x, w.sundial.z);
     // Low octagonal carved trail markers (keep height <= 0.28 so glowing glyph chevrons stay clear)
@@ -1422,6 +1502,6 @@
     b.column(0, -0.02, 0, 0.21, 0.21, 0.04, 8, brassBright);
   }
 
-  window.TracesLandmarks = { build, buildFoliage, channelWater, relic, traveler, flame, sundialHand, bird, tumbleweed, shard, astrolabeRing, starBridge, christmasTreeLights, peaceApple };
+  window.TracesLandmarks = { build, buildFoliage, channelWater, relic, traveler, flame, sundialHand, bird, tumbleweed, shard, astrolabeRing, starBridge, christmasTreeLights, peaceApple, musicStoneLayout, musicStoneGlow };
 })();
 
