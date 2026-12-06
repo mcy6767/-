@@ -91,6 +91,45 @@ let riftSeen=false,riftDistance=Infinity,lastBeat=-100,nextBeat=0,springAwake=fa
 let treeLit=false,hasApple=false,hasFoxHat=false,treeFxAt=-100,treePeakDone=false,foxFxAt=-100,foxFxOrigin=null;
 let musicMode=false,musicReg=1,musicLayout=[];
 const stoneHitAt=[-10,-10,-10,-10,-10,-10,-10],stoneHitReg=[1,1,1,1,1,1,1],musicKeyTimers={};
+const musicSongs=[
+  {
+    id:'desertWind',title:'沙海晚风（默认曲目）',beat:.46,
+    events:[
+      [0,[[0,0],[4,1]]],[1,[[2,1]]],[2,[[4,1]]],[3,[[5,1]]],
+      [4,[[0,2],[0,0]]],[5.5,[[5,1]]],[6,[[4,1]]],[7,[[2,1]]],
+      [8,[[1,1],[1,0]]],[9,[[2,1]]],[10,[[4,1]]],[11,[[2,1]]],
+      [12,[[0,1],[0,0]]],[14,[[4,1]]],[15,[[5,1]]],
+      [16,[[0,2],[0,0]]],[17,[[1,2]]],[18,[[2,2]]],[19,[[1,2]]],
+      [20,[[0,2],[5,0]]],[21,[[5,1]]],[22,[[4,1]]],[23,[[2,1]]],
+      [24,[[1,1],[4,0]]],[25,[[4,1]]],[26,[[2,1]]],[27,[[1,1]]],
+      [28,[[0,1],[0,0],[4,1],[0,2]]]
+    ],endBeat:30.5
+  },
+  {
+    id:'xmas',title:'We Wish You a Merry Christmas',lockedTitle:'🔒 We Wish You a Merry Christmas（戴上小雪狐帽进入演奏解锁）',beat:.40,
+    events:[
+      [0,[[4,1]]],
+      [1,[[0,2],[0,0]]],[2,[[0,2]]],[2.5,[[1,2]]],[3,[[0,2]]],[3.5,[[6,1]]],
+      [4,[[5,1],[3,0]]],[5,[[5,1]]],[6,[[5,1]]],
+      [7,[[1,2],[1,0]]],[8,[[1,2]]],[8.5,[[2,2]]],[9,[[1,2]]],[9.5,[[0,2]]],
+      [10,[[6,1],[4,0]]],[11,[[4,1]]],[12,[[4,1]]],
+      [13,[[2,2],[2,0]]],[14,[[2,2]]],[14.5,[[3,2]]],[15,[[2,2]]],[15.5,[[1,2]]],
+      [16,[[0,2],[5,0]]],[17,[[5,1]]],[18,[[4,1]]],[18.5,[[4,1]]],
+      [19,[[5,1],[3,0]]],[20,[[1,2],[4,0]]],[21,[[6,1]]],
+      [22,[[0,2],[0,0],[2,1]]],[24,[[4,1]]],
+      [25,[[0,2],[0,0]]],[26,[[0,2]]],[27,[[0,2]]],
+      [28,[[6,1],[4,0]]],[30,[[6,1]]],
+      [31,[[0,2],[3,0]]],[32,[[6,1]]],[33,[[5,1]]],
+      [34,[[4,1],[4,0]]],[36,[[1,2]]],
+      [37,[[2,2],[0,0]]],[38,[[1,2]]],[38.5,[[1,2]]],[39,[[0,2]]],[39.5,[[0,2]]],
+      [40,[[4,2],[4,0]]],[41,[[4,1]]],[42,[[4,1]]],[42.5,[[4,1]]],
+      [43,[[5,1],[3,0]]],[44,[[1,2],[4,0]]],[45,[[6,1]]],
+      [46,[[0,2],[0,0],[2,1],[4,1]]]
+    ],endBeat:49.5
+  }
+];
+const unlockedSongs=new Set(['desertWind']);
+let autoPlay=null;
 let marksSeen=0,marksAligned=false,sandOpenedAt=null;
 const uncoverTime=1.1;
 function exposedHeart(){return sandOpenedAt!==null&&clock-sandOpenedAt>=uncoverTime;}
@@ -165,9 +204,11 @@ function reset(){
   riftSeen=false;riftDistance=Infinity;marksSeen=0;marksAligned=false;sandOpenedAt=null;lastBeat=-100;nextBeat=0;springAwake=false;echo=[0,0,0];finalShot=null;
   treeLit=false;hasApple=false;hasFoxHat=false;treeFxAt=-100;treePeakDone=false;foxFxAt=-100;foxFxOrigin=null;
   musicMode=false;musicReg=1;stoneHitAt.fill(-10);stoneHitReg.fill(1);
+  unlockedSongs.clear();unlockedSongs.add('desertWind');autoPlay=null;
   document.body.classList.remove('music-focus');
   if($('musicBar')){$('musicBar').hidden=true;$('musicBar').dataset.reg='1';}
   if($('musicExit'))$('musicExit').hidden=true;
+  syncMusicSongs();
   stage=0;clock=0;simAccum=0;scanAt=windAt=boostAt=-100;rustleAt=-10;chimeAt=-10;faceTarget=null;tod=0;targetTod=0;echoDistance=Infinity;located=false;passed=false;ended=false;walking=step=finishAt=0;msgUntil=0;jumpCount=0;actionType='';actionUntil=-1;foundSteles.clear();foundShards.clear();particles.length=0;footprints.length=0;keys.clear();drag=null;$('notice').textContent='';$('prompt').hidden=true;
   fauna=wildlife?wildlife.createState(world,terrain):null;
 }
@@ -421,15 +462,74 @@ function nearChristmasTree(){
 function nearMusicStones(){
   return world.musicStones&&distance(player,world.musicStones)<=9.8?world.musicStones:null;
 }
-function setMusicReg(reg){
+function setMusicReg(reg,silent=false){
   musicReg=clamp(reg|0,0,2);
   const bar=$('musicBar');
   if(bar){
     bar.dataset.reg=String(musicReg);
     bar.querySelectorAll('.m-reg').forEach(btn=>btn.classList.toggle('active',Number(btn.dataset.reg)===musicReg));
   }
-  const labels=['低音挡 (C3–B3)','中音挡 (C4–B4)','高音挡 (C5–B5)'];
-  tell('音乐石阵切换至：'+labels[musicReg],1.8);
+  if(!silent){
+    const labels=['低音挡 (C3–B3)','中音挡 (C4–B4)','高音挡 (C5–B5)'];
+    tell('音乐石阵切换至：'+labels[musicReg],1.8);
+  }
+}
+function syncMusicSongs(selectId=null){
+  const sel=$('musicSong'), btn=$('musicAutoBtn');
+  if(sel){
+    const prev=selectId||sel.value||'desertWind';
+    sel.replaceChildren();
+    for(const song of musicSongs){
+      const unlocked=unlockedSongs.has(song.id);
+      const opt=document.createElement('option');
+      opt.value=song.id;
+      opt.textContent=unlocked?song.title:(song.lockedTitle||('🔒 '+song.title));
+      opt.disabled=!unlocked;
+      sel.append(opt);
+    }
+    sel.value=unlockedSongs.has(prev)?prev:'desertWind';
+  }
+  if(btn){
+    const on=!!autoPlay;
+    btn.classList.toggle('playing',on);
+    btn.textContent=on?'■ 停止演奏':'▶ 自动演奏';
+  }
+}
+function stopAutoPlay(){
+  if(!autoPlay)return;
+  autoPlay=null;
+  syncMusicSongs();
+}
+function startAutoPlay(songId){
+  const id=songId||$('musicSong')?.value||'desertWind';
+  const song=musicSongs.find(s=>s.id===id);
+  if(!song||!unlockedSongs.has(song.id)){
+    tell('该曲目尚未解锁。戴上「小雪狐帽」进入演奏模式可解锁《We Wish You a Merry Christmas》！',4.5);
+    return;
+  }
+  if(!musicMode)setMusicMode(true);
+  autoPlay={song,startAt:clock+.15,cursor:0};
+  syncMusicSongs(song.id);
+  tell('石阵开始自动演奏：《'+song.title+'》',3.5);
+}
+function updateAutoPlay(){
+  if(!autoPlay)return;
+  if(!musicMode||!nearMusicStones()||paused||ended){stopAutoPlay();return;}
+  const {song,startAt}=autoPlay;
+  const elapsed=clock-startAt;
+  while(autoPlay.cursor<song.events.length&&elapsed>=song.events[autoPlay.cursor][0]*song.beat){
+    const notes=song.events[autoPlay.cursor][1];
+    // Sync HUD register indicator to the melody (highest) note in the chord
+    const leadReg=notes.reduce((m,n)=>Math.max(m,n[1]),0);
+    if(leadReg!==musicReg)setMusicReg(leadReg,true);
+    for(const [noteIdx,reg] of notes)playMusicNote(noteIdx,reg);
+    autoPlay.cursor++;
+  }
+  if(elapsed>=song.endBeat*song.beat){
+    const finished=song.title;
+    stopAutoPlay();
+    tell('《'+finished+'》演奏完毕。',2.6);
+  }
 }
 function setMusicMode(on){
   musicMode=!!on;
@@ -438,9 +538,19 @@ function setMusicMode(on){
   if(musicMode){
     unlock();
     keys.clear();
-    tell('进入沙漠音乐石阵演奏模式：按 1–7 弹奏七音，Z/X/C 切换低中高音，或直接点击音石琴键。',4.5);
-  }else if(phase==='play'&&!paused&&!ended){
-    controlPointer();
+    if(hasFoxHat&&!unlockedSongs.has('xmas')){
+      unlockedSongs.add('xmas');
+      syncMusicSongs('xmas');
+      audio?.chime();
+      spawnBurst('scanStar',player.x,player.y+2.2,player.z);
+      tell('「小雪狐帽」与石阵产生共鸣，解锁自动演奏曲目：《We Wish You a Merry Christmas》！',6);
+    }else{
+      syncMusicSongs();
+      tell('进入沙漠音乐石阵演奏模式：1–7 自由弹奏，Z/X/C 切音区，或点「自动演奏」聆听已解锁曲目。',4.5);
+    }
+  }else{
+    stopAutoPlay();
+    if(phase==='play'&&!paused&&!ended)controlPointer();
   }
   hud();
 }
@@ -943,6 +1053,7 @@ function simulate(dt){
     orbit.yaw+=moduloAngle(targetYaw-orbit.yaw)*(1-Math.exp(-dt*4.5));
     orbit.pitch+=(-0.15-orbit.pitch)*(1-Math.exp(-dt*4.5));
   }
+  updateAutoPlay();
   const f=Number(keys.has('KeyW'))-Number(keys.has('KeyS')),s=Number(keys.has('KeyD'))-Number(keys.has('KeyA')),len=Math.hypot(f,s);
   const oldX=player.x,oldZ=player.z;
   const surf=surfaceKind(player.x,player.z);
@@ -1322,6 +1433,8 @@ function frame(t){
 }
 $('start').onclick=start;$('help').onclick=()=>showPanel('help');$('menuMap').onclick=$('gameMap').onclick=()=>showPanel('map');$('pause').onclick=()=>showPanel('pause');$('close').onclick=()=>hidePanel();if($('mute'))$('mute').onclick=toggleMute;
 if($('musicExit'))$('musicExit').onclick=()=>setMusicMode(false);
+if($('musicAutoBtn'))$('musicAutoBtn').onclick=e=>{e.stopPropagation();audio?.ensure();if(autoPlay)stopAutoPlay();else startAutoPlay();};
+if($('musicSong'))$('musicSong').onchange=()=>{if(autoPlay)startAutoPlay($('musicSong').value);};
 if($('musicBar')){
   $('musicBar').querySelectorAll('.m-key').forEach(btn=>btn.addEventListener('pointerdown',e=>{e.stopPropagation();audio?.ensure();playMusicNote(Number(btn.dataset.note));}));
   $('musicBar').querySelectorAll('.m-reg').forEach(btn=>btn.addEventListener('pointerdown',e=>{e.stopPropagation();audio?.ensure();setMusicReg(Number(btn.dataset.reg));}));
