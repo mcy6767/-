@@ -15,8 +15,8 @@ const world={
   sundial:{x:-12,z:-264},
   astrolabe:{x:-34,z:-225},
   updrafts:[
-    {x:-28,z:-44,label:'雪谷上升风柱'},
-    {x:20,z:-46,label:'东桥上升风柱'},
+    {x:-28,z:-40.5,label:'雪谷上升风柱'},
+    {x:20,z:-40.5,label:'东桥上升风柱'},
     {x:-34,z:-206,label:'星仪上升风柱'},
     {x:26,z:-452,label:'戈壁上升风柱'}
   ],
@@ -786,12 +786,12 @@ function simulate(dt){
   const f=Number(keys.has('KeyW'))-Number(keys.has('KeyS')),s=Number(keys.has('KeyD'))-Number(keys.has('KeyA')),len=Math.hypot(f,s);
   const oldX=player.x,oldZ=player.z;
   const surf=surfaceKind(player.x,player.z);
-  const nearUpdraft=world.updrafts?.find(u=>distance(player,u)<=2.4);
+  const nearUpdraft=world.updrafts?.find(u=>distance(player,u)<=2.9);
   if(player.grounded&&player.jumpUntil>=clock){
-    const boost=nearUpdraft&&tod<.62?2.25:1;
+    const boost=nearUpdraft&&tod<.62?3.8:1;
     player.grounded=false;player.vy=jumpSpeed*boost;player.airTime=0;player.jumpUntil=-1;
     jumpCount++;stampFootprint(-1,1.15);stampFootprint(1,1.15);
-    if(boost>1){audio?.calm();spawnBurst('windWave',player.x,player.y+.2,player.z);tell('乘白昼上升风柱凌空跃起！',2.2);}
+    if(boost>1){audio?.calm();spawnBurst('windWave',player.x,player.y+.2,player.z);tell('乘白昼上升风柱凌空跃上高桥！',2.2);}
     else{audio?.jump();spawnBurst('jump',player.x,player.y+.06,player.z);}
   }
   const sprint=keys.has('ShiftLeft')||keys.has('ShiftRight');
@@ -911,9 +911,9 @@ function simulate(dt){
     for(const st of world.steles){
       if(distance(player,st)<32&&Math.random()<dt*2.5)spawnBurst('beacon',st.x,terrain.height(st.x,st.z)+.95,st.z);
     }
-    if(player.z>-80&&Math.random()<dt*3.5){
+    if(player.z>-150&&Math.random()<dt*3.5){
       const tx=world.relics[0].x, tz=world.relics[0].z-4.4;
-      spawnBurst('beacon',tx,terrain.height(tx,tz)+8.6,tz);
+      spawnBurst('beacon',tx,terrain.height(tx,tz)+13.2,tz);
     }
     if(world.campfire&&distance(player,world.campfire)<45){
       const cf=world.campfire, cy=terrain.height(cf.x,cf.z)+.22, nearF=distance(player,cf)<1.8;

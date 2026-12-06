@@ -730,10 +730,10 @@ body.finale #notice{bottom:8%}
     b.box(x - 0.30, y + 0.54, z - 2.02, 3.60, 0.28, 0.58, snowShade, -0.05);
     b.box(x - 2.06, y + 0.54, z - 0.25, 0.56, 0.26, 3.20, snow, 0.04);
 
-    // 10 tapered alpine-slate masonry courses with staggered seams & timber tie-beam belt
-    const courses = [3.74, 3.69, 3.64, 3.59, 3.54, 3.49, 3.44, 3.39, 3.34, 3.30];
+    // 15 tapered alpine-slate masonry courses (1.5x taller monumental snow tower, ~16m total height)
+    const courses = [4.04,3.98,3.92,3.86,3.80,3.74,3.68,3.62,3.56,3.50,3.44,3.38,3.32,3.26,3.20];
     for (let i = 0; i < courses.length; i++) {
-      const h = 0.52, bottom = y + 0.52 + i * h, width = courses[i];
+      const h = 0.54, bottom = y + 0.52 + i * h, width = courses[i];
       b.box(x, bottom, z, width, h, width - 0.16, stone[i % stone.length]);
       for (const sgn of [-1, 1]) {
         const line = (i % 2 === 0 ? -0.78 : 0.44) * sgn;
@@ -741,81 +741,84 @@ body.finale #notice{bottom:8%}
         b.box(x + (width / 2), bottom + 0.06, z + line * 0.8, 0.045, h - 0.10, 0.045, stone[3]);
       }
     }
-    // Horizontal timber tie-beam collar & corner brass bolts at mid-height
-    b.box(x, y + 3.22, z, 3.66, 0.16, 3.50, timber[2]);
-    for (const sx of [-1.86, 1.86]) for (const sz of [-1.20, 1.20]) {
-      b.box(x + sx, y + 3.25, z + sz, 0.12, 0.10, 0.12, brass);
+    // Dual horizontal timber tie-beam collars & corner brass bolts
+    for (const beltY of [3.4, 6.4]) {
+      b.box(x, y + beltY, z, 3.86, 0.18, 3.70, timber[2]);
+      for (const sx of [-1.96, 1.96]) for (const sz of [-1.30, 1.30]) {
+        b.box(x + sx, y + beltY + 0.03, z + sz, 0.13, 0.11, 0.13, brass);
+      }
     }
 
     // Recessed arched iron-bound doorway, keystone plaque & warm amber wall sconces
-    b.box(x, y + 0.54, z + 1.80, 1.18, 2.18, 0.16, timber[2]);
-    for (const rowY of [0.92, 1.44, 1.96]) b.box(x, y + rowY, z + 1.89, 1.02, 0.07, 0.05, slate);
-    b.box(x + 0.34, y + 1.50, z + 1.91, 0.08, 0.14, 0.06, brass);
-    b.box(x, y + 2.66, z + 1.86, 1.56, 0.30, 0.36, stone[2]);
-    b.box(x, y + 2.94, z + 1.88, 0.58, 0.32, 0.40, stone[0]);
-    b.box(x, y + 2.98, z + 2.09, 0.24, 0.20, 0.04, brass);
+    b.box(x, y + 0.54, z + 1.92, 1.24, 2.38, 0.16, timber[2]);
+    for (const rowY of [0.96, 1.54, 2.12]) b.box(x, y + rowY, z + 2.01, 1.08, 0.07, 0.05, slate);
+    b.box(x + 0.36, y + 1.58, z + 2.03, 0.08, 0.14, 0.06, brass);
+    b.box(x, y + 2.86, z + 1.98, 1.64, 0.32, 0.38, stone[2]);
+    b.box(x, y + 3.16, z + 2.00, 0.62, 0.34, 0.42, stone[0]);
+    b.box(x, y + 3.20, z + 2.22, 0.26, 0.22, 0.04, brass);
     for (const side of [-1, 1]) {
-      b.box(x + side * 0.74, y + 0.48, z + 1.84, 0.30, 2.24, 0.30, stone[2]);
-      b.box(x + side * 1.08, y + 2.04, z + 1.86, 0.14, 0.24, 0.14, '#eab968');
-      b.box(x + side * 1.08, y + 2.28, z + 1.86, 0.18, 0.08, 0.18, timber[0]);
-      // Front & rear battered stone corner buttresses with angled stone cap & snow
-      b.box(x + side * 1.86, y + 0.34, z + 1.48, 0.60, 3.68, 0.88, stone[3]);
-      tiltedBox(b, x + side * 1.86, y + 4.00, z + 1.48, 0.64, 0.22, 0.92, stone[1], 0, 0.18, 0);
-      tiltedBox(b, x + side * 1.86, y + 4.20, z + 1.48, 0.66, 0.09, 0.94, snow, 0, 0.18, 0);
-      b.box(x + side * 1.82, y + 0.34, z - 1.48, 0.56, 3.20, 0.78, stone[3]);
-      b.box(x + side * 1.82, y + 3.54, z - 1.48, 0.60, 0.12, 0.82, snowShade);
+      b.box(x + side * 0.78, y + 0.48, z + 1.96, 0.32, 2.44, 0.32, stone[2]);
+      b.box(x + side * 1.14, y + 2.18, z + 1.98, 0.15, 0.26, 0.15, '#eab968');
+      b.box(x + side * 1.14, y + 2.44, z + 1.98, 0.19, 0.08, 0.19, timber[0]);
+      // Front & rear battered stone corner buttresses (scaled 1.5x)
+      b.box(x + side * 2.00, y + 0.34, z + 1.58, 0.66, 5.40, 0.94, stone[3]);
+      tiltedBox(b, x + side * 2.00, y + 5.74, z + 1.58, 0.70, 0.26, 0.98, stone[1], 0, 0.18, 0);
+      tiltedBox(b, x + side * 2.00, y + 5.98, z + 1.58, 0.72, 0.10, 1.00, snow, 0, 0.18, 0);
+      b.box(x + side * 1.96, y + 0.34, z - 1.58, 0.62, 4.70, 0.84, stone[3]);
+      b.box(x + side * 1.96, y + 5.04, z - 1.58, 0.66, 0.14, 0.88, snowShade);
     }
-    // Narrow glowing slit windows on east, west, and north walls
-    for (const [wx, wz, wW, wD] of [[-1.72, 0, 0.06, 0.24], [1.72, 0, 0.06, 0.24], [0, -1.66, 0.24, 0.06]]) {
-      b.box(x + wx, y + 3.72, z + wz, wW * 1.5, 0.92, wD * 1.5, slate);
-      b.box(x + wx * 1.02, y + 3.80, z + wz * 1.02, wW, 0.72, wD, '#f0c56c');
+    // Narrow glowing slit windows on two levels
+    for (const winY of [4.4, 7.1]) {
+      for (const [wx, wz, wW, wD] of [[-1.78, 0, 0.06, 0.26], [1.78, 0, 0.06, 0.26], [0, -1.72, 0.26, 0.06]]) {
+        b.box(x + wx, y + winY, z + wz, wW * 1.5, 1.05, wD * 1.5, slate);
+        b.box(x + wx * 1.02, y + winY + 0.08, z + wz * 1.02, wW, 0.84, wD, '#f0c56c');
+      }
     }
 
-    // Cantilevered timber & granite observatory deck with under-deck knee braces
+    // Cantilevered timber & granite observatory deck at y + 8.65 (1.5x height)
     for (const [bx, bz, tx, tz] of [
-      [-1.5, 1.5, -1.95, 1.95], [1.5, 1.5, 1.95, 1.95], [-1.5, -1.5, -1.95, -1.95], [1.5, -1.5, 1.95, -1.95],
-      [0, 1.55, 0, 1.95], [0, -1.55, 0, -1.95]
+      [-1.55, 1.55, -2.08, 2.08], [1.55, 1.55, 2.08, 2.08], [-1.55, -1.55, -2.08, -2.08], [1.55, -1.55, 2.08, -2.08],
+      [0, 1.60, 0, 2.08], [0, -1.60, 0, -2.08]
     ]) {
-      b.beam([x + bx, y + 4.92, z + bz], [x + tx, y + 5.66, z + tz], 0.16, timber[1]);
+      b.beam([x + bx, y + 7.75, z + bz], [x + tx, y + 8.65, z + tz], 0.18, timber[1]);
     }
-    b.box(x, y + 5.66, z, 4.30, 0.34, 4.16, stone[3]);
-    b.box(x, y + 5.99, z, 4.24, 0.14, 4.10, snow);
-    // Balustrade timber rail & corner posts
+    b.box(x, y + 8.65, z, 4.55, 0.40, 4.40, stone[3]);
+    b.box(x, y + 9.04, z, 4.48, 0.15, 4.34, snow);
     for (const [rx0, rz0, rx1, rz1] of [
-      [-1.92, 1.84, 1.92, 1.84], [-1.92, -1.84, 1.92, -1.84],
-      [-1.92, -1.84, -1.92, 1.84], [1.92, -1.84, 1.92, 1.84]
+      [-2.04, 1.96, 2.04, 1.96], [-2.04, -1.96, 2.04, -1.96],
+      [-2.04, -1.96, -2.04, 1.96], [2.04, -1.96, 2.04, 1.96]
     ]) {
-      b.beam([x + rx0, y + 6.52, z + rz0], [x + rx1, y + 6.52, z + rz1], 0.08, timber[0]);
+      b.beam([x + rx0, y + 9.64, z + rz0], [x + rx1, y + 9.64, z + rz1], 0.09, timber[0]);
     }
-    // 8-pillar cupola with timber X-bracing on flanking bays
-    for (const dx of [-1.42, 0, 1.42]) for (const dz of [-1.36, 1.36]) {
+    // 8-pillar cupola (2.6m tall)
+    for (const dx of [-1.48, 0, 1.48]) for (const dz of [-1.42, 1.42]) {
       if (dx === 0 && dz > 0) continue;
-      b.box(x + dx, y + 6.08, z + dz, 0.42, 1.86, 0.42, stone[1]);
-      b.box(x + dx, y + 6.18, z + dz, 0.46, 0.14, 0.46, timber[2]);
+      b.box(x + dx, y + 9.14, z + dz, 0.45, 2.55, 0.45, stone[1]);
+      b.box(x + dx, y + 9.26, z + dz, 0.49, 0.16, 0.49, timber[2]);
     }
     for (const side of [-1, 1]) {
-      b.beam([x + side * 1.42, y + 6.18, z - 1.36], [x + side * 1.42, y + 7.75, z + 1.36], 0.075, timber[1]);
-      b.beam([x + side * 1.42, y + 6.18, z + 1.36], [x + side * 1.42, y + 7.75, z - 1.36], 0.075, timber[1]);
+      b.beam([x + side * 1.48, y + 9.26, z - 1.42], [x + side * 1.48, y + 11.55, z + 1.42], 0.08, timber[1]);
+      b.beam([x + side * 1.48, y + 9.26, z + 1.42], [x + side * 1.48, y + 11.55, z - 1.42], 0.08, timber[1]);
     }
-    // Observatory cornice & flared octagonal slate/verdigris roof with snow crust + wind-vane spire
-    b.box(x, y + 7.88, z, 4.18, 0.36, 4.04, timber[2]);
-    b.box(x, y + 8.22, z, 4.24, 0.14, 4.10, stone[2]);
-    observatoryRoof(b, x, y + 8.34, z, 2.75, 1.45, 8, [verdigris[2], verdigris[0], slate], true);
-    b.column(x, y + 9.76, z, 0.055, 0.025, 0.86, 8, brass);
-    b.beam([x, y + 10.35, z - 0.36], [x, y + 10.35, z + 0.34], 0.032, brassBright);
+    // Observatory cornice & flared octagonal roof + 16m spire
+    b.box(x, y + 11.68, z, 4.45, 0.42, 4.30, timber[2]);
+    b.box(x, y + 12.08, z, 4.52, 0.16, 4.36, stone[2]);
+    observatoryRoof(b, x, y + 12.22, z, 3.05, 2.15, 8, [verdigris[2], verdigris[0], slate], true);
+    b.column(x, y + 14.32, z, 0.065, 0.03, 1.35, 8, brass);
+    b.beam([x, y + 15.25, z - 0.46], [x, y + 15.25, z + 0.44], 0.038, brassBright);
 
     // Lantern beacon gimbal, glowing crystal prism & south-aimed surveyor's telescope
-    b.column(x, y + 6.12, z, 0.40, 0.22, 0.54, 12, slate);
-    b.column(x, y + 6.66, z, 0.25, 0.33, 0.34, 10, '#dc984a');
-    b.column(x, y + 7.00, z, 0.33, 0.06, 0.40, 10, '#ffe0a0');
+    b.column(x, y + 9.18, z, 0.46, 0.25, 0.72, 12, slate);
+    b.column(x, y + 9.90, z, 0.30, 0.40, 0.48, 10, '#dc984a');
+    b.column(x, y + 10.38, z, 0.40, 0.08, 0.54, 10, '#ffe0a0');
     for (let k = 0; k < 4; k++) {
       const a = k * tau / 4;
-      b.beam([x + Math.cos(a) * 0.38, y + 6.66, z + Math.sin(a) * 0.38],
-        [x + Math.cos(a) * 0.28, y + 7.46, z + Math.sin(a) * 0.28], 0.045, brass);
+      b.beam([x + Math.cos(a) * 0.44, y + 9.90, z + Math.sin(a) * 0.44],
+        [x + Math.cos(a) * 0.32, y + 11.05, z + Math.sin(a) * 0.32], 0.05, brass);
     }
-    b.beam([x + 0.72, y + 6.12, z + 1.18], [x + 0.72, y + 6.72, z + 1.18], 0.075, timber[0]);
-    b.beam([x + 0.72, y + 6.76, z + 0.92], [x + 0.78, y + 6.62, z + 1.72], 0.11, brass);
-    b.beam([x + 0.78, y + 6.62, z + 1.72], [x + 0.80, y + 6.58, z + 1.88], 0.14, brassBright);
+    b.beam([x + 0.78, y + 9.18, z + 1.24], [x + 0.78, y + 9.88, z + 1.24], 0.08, timber[0]);
+    b.beam([x + 0.78, y + 9.92, z + 0.96], [x + 0.84, y + 9.78, z + 1.82], 0.12, brass);
+    b.beam([x + 0.84, y + 9.78, z + 1.82], [x + 0.86, y + 9.74, z + 1.98], 0.15, brassBright);
 
     // Small doorway expedition crate & snow-measuring pole (non-blocking)
     b.box(x + 1.48, y + 0.54, z + 2.12, 0.52, 0.42, 0.46, timber[0], 0.22);
@@ -1526,7 +1529,7 @@ body.finale #notice{bottom:8%}
     flagCloth(b, w);
     // Observation tower roof spire survey pennant
     const tr = w.relics[0], tx = tr.x, tz = tr.z - 4.4, ty = w.height(tx, tz);
-    pennant(b, [tx + 0.04, ty + 9.95, tz], 1, 0, 1.45, 0.54, 0.22, 8, 3,
+    pennant(b, [tx + 0.05, ty + 14.85, tz], 1, 0, 2.05, 0.74, 0.30, 8, 3,
       ['#2d8e84', '#40a89b', '#226b64'], '#e5b96a', 3.4, true);
 
     // Tundra prayer-flag cloth banners (6 staggered flags along slung rope)
@@ -3729,8 +3732,8 @@ const world={
   sundial:{x:-12,z:-264},
   astrolabe:{x:-34,z:-225},
   updrafts:[
-    {x:-28,z:-44,label:'雪谷上升风柱'},
-    {x:20,z:-46,label:'东桥上升风柱'},
+    {x:-28,z:-40.5,label:'雪谷上升风柱'},
+    {x:20,z:-40.5,label:'东桥上升风柱'},
     {x:-34,z:-206,label:'星仪上升风柱'},
     {x:26,z:-452,label:'戈壁上升风柱'}
   ],
@@ -4500,12 +4503,12 @@ function simulate(dt){
   const f=Number(keys.has('KeyW'))-Number(keys.has('KeyS')),s=Number(keys.has('KeyD'))-Number(keys.has('KeyA')),len=Math.hypot(f,s);
   const oldX=player.x,oldZ=player.z;
   const surf=surfaceKind(player.x,player.z);
-  const nearUpdraft=world.updrafts?.find(u=>distance(player,u)<=2.4);
+  const nearUpdraft=world.updrafts?.find(u=>distance(player,u)<=2.9);
   if(player.grounded&&player.jumpUntil>=clock){
-    const boost=nearUpdraft&&tod<.62?2.25:1;
+    const boost=nearUpdraft&&tod<.62?3.8:1;
     player.grounded=false;player.vy=jumpSpeed*boost;player.airTime=0;player.jumpUntil=-1;
     jumpCount++;stampFootprint(-1,1.15);stampFootprint(1,1.15);
-    if(boost>1){audio?.calm();spawnBurst('windWave',player.x,player.y+.2,player.z);tell('乘白昼上升风柱凌空跃起！',2.2);}
+    if(boost>1){audio?.calm();spawnBurst('windWave',player.x,player.y+.2,player.z);tell('乘白昼上升风柱凌空跃上高桥！',2.2);}
     else{audio?.jump();spawnBurst('jump',player.x,player.y+.06,player.z);}
   }
   const sprint=keys.has('ShiftLeft')||keys.has('ShiftRight');
@@ -4625,9 +4628,9 @@ function simulate(dt){
     for(const st of world.steles){
       if(distance(player,st)<32&&Math.random()<dt*2.5)spawnBurst('beacon',st.x,terrain.height(st.x,st.z)+.95,st.z);
     }
-    if(player.z>-80&&Math.random()<dt*3.5){
+    if(player.z>-150&&Math.random()<dt*3.5){
       const tx=world.relics[0].x, tz=world.relics[0].z-4.4;
-      spawnBurst('beacon',tx,terrain.height(tx,tz)+8.6,tz);
+      spawnBurst('beacon',tx,terrain.height(tx,tz)+13.2,tz);
     }
     if(world.campfire&&distance(player,world.campfire)<45){
       const cf=world.campfire, cy=terrain.height(cf.x,cf.z)+.22, nearF=distance(player,cf)<1.8;
