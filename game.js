@@ -12,6 +12,7 @@ const world={
   lastTrack:{x:-10,z:-502},
   pass:{x:6,z:-362},
   campfire:{x:-6,z:-18},
+  christmasTree:{x:12,z:6},
   sundial:{x:-12,z:-264},
   astrolabe:{x:-34,z:-225},
   updrafts:[
@@ -86,6 +87,7 @@ let surfaces,finalShot,faceTarget=null,fauna=null;
 let dragToLook=false;
 let phase='menu',page='',stage=0,paused=false,clock=0,menuClock=0,last=0,simAccum=0,renderer,meshes,scanAt=-100,windAt=-100,boostAt=-100,rustleAt=-10,chimeAt=-10,tod=0,targetTod=0,echo=[0,0,0],echoDistance=Infinity,located=false,passed=false,finishAt=0,msgUntil=0,drag=null,ignoreUnlock=false,walking=0,step=0,ended=false,jumpCount=0,actionType='',actionUntil=-1;
 let riftSeen=false,riftDistance=Infinity,lastBeat=-100,nextBeat=0,springAwake=false;
+let treeLit=false,hasApple=false,hasFoxHat=false;
 let marksSeen=0,marksAligned=false,sandOpenedAt=null;
 const uncoverTime=1.1;
 function exposedHeart(){return sandOpenedAt!==null&&clock-sandOpenedAt>=uncoverTime;}
@@ -158,6 +160,7 @@ function reset(){
   Object.assign(orbit,{yaw:-.19,pitch:-.24,actualPitch:-.24,zoom:5.4,arm:5.4,followY:y});
   document.body.classList.remove('finale');
   riftSeen=false;riftDistance=Infinity;marksSeen=0;marksAligned=false;sandOpenedAt=null;lastBeat=-100;nextBeat=0;springAwake=false;echo=[0,0,0];finalShot=null;
+  treeLit=false;hasApple=false;hasFoxHat=false;
   stage=0;clock=0;simAccum=0;scanAt=windAt=boostAt=-100;rustleAt=-10;chimeAt=-10;faceTarget=null;tod=0;targetTod=0;echoDistance=Infinity;located=false;passed=false;ended=false;walking=step=finishAt=0;msgUntil=0;jumpCount=0;actionType='';actionUntil=-1;foundSteles.clear();foundShards.clear();particles.length=0;footprints.length=0;keys.clear();drag=null;$('notice').textContent='';$('prompt').hidden=true;
   fauna=wildlife?wildlife.createState(world,terrain):null;
 }
@@ -399,6 +402,15 @@ function toggleTimeOfDay(){
   tell(nextStep===1?'黄昏将至，长影斜照沙海，星仪缓缓转动。':nextStep===2?'夜幕降临：风沙平息，星桥与星轨在夜空凝聚。':'晨光破晓：白昼风柱苏醒，可乘风跃上高台。',4.5);
   hud();
 }
+function nearFox(){
+  if(!fauna?.foxes)return null;
+  let best=null,bestDist=3.6;
+  for(const f of fauna.foxes){const d=distance(player,f);if(d<=bestDist){bestDist=d;best=f;}}
+  return best;
+}
+function nearChristmasTree(){
+  return world.christmasTree&&distance(player,world.christmasTree)<=4.8?world.christmasTree:null;
+}
 function nearPoi(){
   if(!world.pois)return null;
   let best=null,bestDist=3.1;
@@ -440,6 +452,38 @@ function collect(){
     hud();
     return;
   }
+  if(hasApple){
+    const fox=nearFox();
+    if(fox){
+      hasApple=false;hasFoxHat=true;fox.happyUntil=clock+3.6;
+      faceTarget={x:fox.x,z:fox.z,until:clock+.55};
+      actionType='pick';actionUntil=clock+.55;
+      audio?.relic(1);
+      spawnBurst('relic',fox.x,fox.y+.55,fox.z);
+      spawnBurst('scanStar',player.x,player.y+2.2,player.z);
+      tell('雪狐开心地收下了平安果，并为你戴上了一顶「小雪狐帽」！',5.5);
+      hud();return;
+    }
+  }
+  const tree=nearChristmasTree();
+  if(tree){
+    faceTarget={x:tree.x,z:tree.z,until:clock+.55};
+    actionType='pick';actionUntil=clock+.5;
+    audio?.relic(1);
+    const ty=terrain.height(tree.x,tree.z);
+    spawnBurst('relic',tree.x,ty+3.2,tree.z);
+    spawnBurst('scanStar',tree.x,ty+5.8,tree.z);
+    treeLit=true;
+    if(!hasApple&&!hasFoxHat){
+      hasApple=true;
+      tell('圣诞树点亮了！你获得一颗「平安果」，似乎能吸引附近的雪狐。',5.5);
+    }else if(hasApple){
+      tell('圣诞树的彩灯在雪地里闪闪发光。手里正拿着平安果，去找雪狐吧！',4);
+    }else{
+      tell('圣诞树的彩灯温暖地亮着，头顶的小雪狐也跟着摇了摇尾巴。',4);
+    }
+    hud();return;
+  }
   const hit=nearStele();
   if(hit){
     foundSteles.add(hit.i);
@@ -473,11 +517,15 @@ function hud(){
   if(stage===2&&passed&&marksSeen===3&&sandOpenedAt===null)$('wind').innerHTML=marksAligned?'<kbd>F</kbd> 回旋开沙':'左臂 · 等待刻痕相合';
   const nearTrack=stage===3&&!ended&&distance(player,world.lastTrack)<=trackReach;
   const nearRelic=!!target&&!ended&&distance(player,target)<=2.9;
-  const stele=!ended&&!nearRelic?nearStele():null;
-  const timeAnchor=!ended&&!nearRelic&&!stele?nearTimeAnchor():null;
-  const poi=!ended&&!nearRelic&&!stele&&!timeAnchor?nearPoi():null;
-  $('prompt').hidden=!nearTrack&&!nearRelic&&!stele&&!timeAnchor&&!poi;
+  const nearGiftFox=!ended&&hasApple?nearFox():null;
+  const nearTree=!ended&&!nearRelic&&!nearGiftFox?nearChristmasTree():null;
+  const stele=!ended&&!nearRelic&&!nearGiftFox&&!nearTree?nearStele():null;
+  const timeAnchor=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!stele?nearTimeAnchor():null;
+  const poi=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!stele&&!timeAnchor?nearPoi():null;
+  $('prompt').hidden=!nearTrack&&!nearRelic&&!nearGiftFox&&!nearTree&&!stele&&!timeAnchor&&!poi;
   if(nearTrack)$('prompt').innerHTML='<kbd>E</kbd> 辨认最后的足迹';
+  else if(nearGiftFox)$('prompt').innerHTML='<kbd>E</kbd> 将平安果送给雪狐';
+  else if(nearTree)$('prompt').innerHTML=treeLit?(hasApple?'<kbd>E</kbd> 欣赏发光圣诞树':'<kbd>E</kbd> 触摸圣诞树'):'<kbd>E</kbd> 点亮圣诞树并领取平安果';
   else if(nearRelic)$('prompt').innerHTML=stage===1&&!located?(tod<.72?'需先于日晷切换至夜晚，再按 <kbd>Q</kbd>':'<kbd>Q</kbd> 夜间显露圣人的左臂'):'<kbd>E</kbd> 拾取'+names[stage];
   else if(stele)$('prompt').innerHTML='<kbd>E</kbd> '+(foundSteles.has(stele.i)?'重读':'查阅')+stele.s.title;
   else if(timeAnchor)$('prompt').innerHTML='<kbd>T</kbd> / <kbd>E</kbd> 于'+timeAnchor.label+'切换昼夜';
@@ -511,6 +559,8 @@ function createMeshes(){
   const tumbleweed=landmarks.tumbleweed?renderer.mesh(b=>landmarks.tumbleweed(b)):null;
   const shard=landmarks.shard?renderer.mesh(b=>landmarks.shard(b)):null;
   const faunaMeshes=wildlife?wildlife.buildMeshes(renderer):null;
+  const treeLights=landmarks.christmasTreeLights?renderer.mesh(b=>landmarks.christmasTreeLights(b,world)):null;
+  const appleMesh=landmarks.peaceApple?renderer.mesh(b=>landmarks.peaceApple(b)):null;
   const astrolabeRing=landmarks.astrolabeRing?renderer.mesh(b=>landmarks.astrolabeRing(b)):null;
   let starBridgeGrid=null;
   const starBridge=landmarks.starBridge?renderer.mesh(b=>{landmarks.starBridge(b,world);starBridgeGrid=new terrain.SurfaceGrid(b.data);}):null;
@@ -558,7 +608,7 @@ function createMeshes(){
       for(let j=1;j<rings;j++)b.quad(point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1),color);
     }
   });
-  return {stat,foliage,items,engravings,sandLids,flame,sundialHand,bird,tumbleweed,shard,faunaMeshes,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler};
+  return {stat,foliage,items,engravings,sandLids,flame,sundialHand,bird,tumbleweed,shard,faunaMeshes,treeLights,appleMesh,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler};
 }
 function drawTrail(routes,end,age){
   for(let i=0;i<routes.length;i++){
@@ -661,6 +711,7 @@ function travelerPose(time){
   const windGust=(phase==='play'&&!passed&&clock-windAt>=calmDuration)?windZone(player.z)*windGustAt(time):0;
   const glide=player.gliding?1:0;
   part('coat',0,torso,0,(player.leanForward||0)+glide*.32,player.leanSide||0);
+  if(hasFoxHat&&meshes.traveler.foxHat)part('foxHat',0,torso,0,(player.leanForward||0)+glide*.32,player.leanSide||0);
   part('scarf',.18,.95+torso,.092,-.19-.16*walking-.36*tuck-.58*windGust-glide*.85+clamp(player.vy*.03,-.25,.25)-(.10+.13*windGust+glide*.14)*Math.sin(time*(4+windGust*9+glide*8)+step));
   for(const {side,x,z,tilt,bank,ankle} of legs){
     const drop=hip-ankle, reach=clamp(Math.hypot(z,drop),.025,.8);
@@ -969,8 +1020,14 @@ function simulate(dt){
       }
     });
   }
-  if(wildlife&&fauna){
-    wildlife.update(fauna,dt,{player,world,terrain,tod,scanAge:clock-scanAt,scanOrigin:echo,clock,stage,particles,maxParticles:renderer.maxParticles});
+    if(treeLit&&world.christmasTree&&distance(player,world.christmasTree)<48&&Math.random()<dt*12){
+      const ct=world.christmasTree, a=Math.random()*6.28, r=.4+Math.random()*2.1;
+      particles.push({x:ct.x+Math.cos(a)*r,y:terrain.height(ct.x,ct.z)+1.2+Math.random()*4.6,z:ct.z+Math.sin(a)*r,
+        vx:(Math.random()-.5)*.4,vy:.65+Math.random()*.5,vz:(Math.random()-.5)*.4,
+        r:1.05,g:.86,b:.42,size:1.45,life:1.2,age:0,alpha:.85,grav:-.15});
+    }
+    if(wildlife&&fauna){
+    wildlife.update(fauna,dt,{player,world,terrain,tod,scanAge:clock-scanAt,scanOrigin:echo,clock,stage,particles,maxParticles:renderer.maxParticles,hasApple});
   }
   if(clock>=msgUntil)$('notice').textContent='';
 }
@@ -1104,6 +1161,14 @@ function frame(t){
   if(springAwake){
     renderer.draw(meshes.water,5,[0,fill*.14,0]);
     if(channelFill>0)renderer.draw(meshes.channel,19);
+  }
+  if(meshes.treeLights&&world.christmasTree){
+    renderer.draw(meshes.treeLights,treeLit?4:0,[0,0,0],0);
+  }
+  if(hasApple&&meshes.appleMesh&&!menu){
+    const sn=Math.sin(player.yaw), cs=Math.cos(player.yaw);
+    const ax=player.x+cs*.42-sn*.38, az=player.z+sn*.42+cs*.38;
+    renderer.draw(meshes.appleMesh,2,[ax,player.y+1.05+Math.sin(now*3.4)*.05,az],now*1.2);
   }
   if(wildlife&&fauna&&meshes.faunaMeshes){
     wildlife.draw(fauna,meshes.faunaMeshes,renderer,now,menu?0:tod);

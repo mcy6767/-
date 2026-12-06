@@ -77,16 +77,59 @@
 
   function update(state, dt, ctx) {
     if (!state) return;
-    const { player, terrain, tod, scanAge, scanOrigin, clock, particles, maxParticles } = ctx;
+    const { player, terrain, tod, scanAge, scanOrigin, clock, particles, maxParticles, hasApple } = ctx;
     const playerSpeed = Math.hypot(player.vx || 0, player.vz || 0);
 
-    // 1. Snow Fox natural habits: roam -> sniff/rest -> curious watch -> skittish flee -> settle back
+    // 1. Snow Fox natural habits + Peace Apple attraction & joyful celebration!
     for (const fox of state.foxes) {
       const pDist = dist2D(fox, player);
       const scanHit = scanAge < 3.5 && Math.hypot(fox.x - scanOrigin[0], fox.z - scanOrigin[2]) < scanAge * 24 + 4;
       fox.timer -= dt;
 
-      // Natural player proximity reactions
+      if (fox.happyUntil && clock < fox.happyUntil) {
+        fox.state = 'happy';
+        fox.yaw += dt * 5.2;
+        fox.hop = Math.abs(Math.sin(clock * 12)) * 0.42;
+        fox.bank = Math.sin(clock * 10) * 0.18;
+        fox.tilt = -0.12;
+        fox.y = terrain.height(fox.x, fox.z) + fox.hop;
+        if (particles.length < maxParticles - 4 && Math.random() < dt * 18) {
+          particles.push({
+            x: fox.x + (Math.random() - 0.5) * 0.4, y: fox.y + 0.55, z: fox.z + (Math.random() - 0.5) * 0.4,
+            vx: (Math.random() - 0.5) * 1.2, vy: 1.8 + Math.random() * 1.0, vz: (Math.random() - 0.5) * 1.2,
+            r: 1.05, g: 0.72, b: 0.78, size: 1.6, life: 0.9, age: 0, alpha: 0.9, grav: 1.2
+          });
+        }
+        continue;
+      }
+
+      // Holding a Peace Apple attracts foxes within 28m instead of startling them!
+      if (hasApple && pDist < 28) {
+        fox.state = 'attracted';
+        fox.tx = player.x;
+        fox.tz = player.z;
+        if (pDist > 2.3) {
+          const dx = player.x - fox.x, dz = player.z - fox.z;
+          const step = Math.min(pDist - 2.1, 7.8 * dt);
+          fox.x += (dx / pDist) * step;
+          fox.z += (dz / pDist) * step;
+          const moveYaw = Math.atan2(dx, -dz);
+          fox.yaw += modAng(moveYaw - fox.yaw) * (1 - Math.exp(-dt * 10));
+          fox.hop = Math.abs(Math.sin(clock * 11 + fox.seed)) * 0.24;
+          fox.bank = 0;
+          fox.tilt = 0.05;
+        } else {
+          const toPlayer = Math.atan2(player.x - fox.x, fox.z - player.z);
+          fox.yaw += modAng(toPlayer - fox.yaw) * (1 - Math.exp(-dt * 8));
+          fox.hop = Math.abs(Math.sin(clock * 6.5 + fox.seed)) * 0.14;
+          fox.bank = Math.sin(clock * 4.5 + fox.seed) * 0.16;
+          fox.tilt = -0.10;
+        }
+        fox.y = terrain.height(fox.x, fox.z) + fox.hop;
+        continue;
+      }
+
+      // Natural player proximity reactions when NOT holding a Peace Apple
       if (pDist < 7.5 || (pDist < 12 && playerSpeed > 7.5)) {
         // Startled: dash gracefully away to a safe distance within territory
         if (fox.state !== 'flee') {

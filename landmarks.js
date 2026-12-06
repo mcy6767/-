@@ -934,6 +934,100 @@
     }
   }
 
+  // Exquisite Snowfield Christmas Tree (base & lush snow-dusted evergreen tiers + wrapped gifts)
+  function christmasTreeBase(b, w) {
+    if (!w.christmasTree) return;
+    const { x, z } = w.christmasTree, y = w.height(x, z);
+    // Octagonal timber & stone festive planter base
+    b.column(x, y - 0.25, z, 1.35, 1.15, 0.42, 8, stone[2]);
+    b.column(x, y + 0.17, z, 1.12, 1.05, 0.24, 8, '#7a3b32');
+    b.column(x, y + 0.35, z, 0.34, 0.22, 1.45, 10, timber[0]);
+    // 7 lush tiered evergreen boughs with delicate snow frosting on tips
+    const tiers = [
+      [1.05, 2.35, 1.35], [1.75, 2.05, 1.25], [2.42, 1.72, 1.18],
+      [3.05, 1.42, 1.10], [3.65, 1.12, 1.02], [4.22, 0.82, 0.92], [4.75, 0.52, 0.86]
+    ];
+    for (let t = 0; t < tiers.length; t++) {
+      const [bot, rad, h] = tiers[t], n = 14, apex = [x, y + bot + h, z];
+      const tips = [], mids = [];
+      for (let i = 0; i < n; i++) {
+        const a = tau * i / n + t * 0.23;
+        const r = rad * (0.86 + 0.20 * ((i + t) % 2));
+        tips.push([x + Math.cos(a) * r, y + bot - 0.12, z + Math.sin(a) * r]);
+        mids.push([x + Math.cos(a) * r * 0.58, y + bot + h * 0.42, z + Math.sin(a) * r * 0.58]);
+      }
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        const pineDark = i % 2 ? '#1f5443' : '#25614d';
+        const pineMid = i % 2 ? '#2c7058' : '#327b61';
+        b.tri(apex, mids[j], mids[i], t >= 4 ? '#c9e0de' : pineMid);
+        b.tri(mids[i], mids[j], tips[j], i % 3 === 0 ? '#d8ecec' : pineMid);
+        b.tri(mids[i], tips[j], tips[i], pineDark);
+        b.tri(mids[i], tips[i], tips[j], pineDark);
+      }
+    }
+    // Wrapped festive gift boxes tucked beneath the boughs
+    const gifts = [
+      [1.25, 0.95, 0.58, 0.48, 0.58, '#c9413b', '#f5d27a', 0.3],
+      [-1.18, 1.05, 0.52, 0.56, 0.48, '#2d7a78', '#f7ebd0', -0.4],
+      [0.35, -1.35, 0.64, 0.42, 0.52, '#d99a3e', '#b8322c', 0.15],
+      [-0.95, -1.08, 0.46, 0.44, 0.46, '#4876a8', '#f5d27a', 0.6]
+    ];
+    for (const [dx, dz, gw, gh, gd, col, rib, yaw] of gifts) {
+      const gx = x + dx, gz = z + dz, gy = w.height(gx, gz);
+      b.box(gx, gy - 0.05, gz, gw, gh + 0.05, gd, col, yaw);
+      b.box(gx, gy + gh * 0.5, gz, gw + 0.04, 0.07, gd + 0.04, rib, yaw);
+      b.box(gx, gy - 0.02, gz, 0.08, gh + 0.06, gd + 0.04, rib, yaw);
+    }
+    block(w, x, z, 1.35, 5.8);
+  }
+
+  // Separate glowing ornament & fairy-light layer for the Christmas Tree (switches to emissive mode 4 when lit!)
+  function christmasTreeLights(b, w) {
+    if (!w.christmasTree) return;
+    const { x, z } = w.christmasTree, y = w.height(x, z);
+    // Spiral golden fairy-light garland (3.5 turns)
+    const steps = 54;
+    let prev = null;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps, ang = t * tau * 3.6;
+      const rad = (2.25 * (1 - t) + 0.24) * 0.98;
+      const pt = [x + Math.cos(ang) * rad, y + 1.15 + t * 4.35, z + Math.sin(ang) * rad];
+      if (prev) b.beam(prev, pt, 0.045, i % 3 === 0 ? '#fff2b0' : '#f5c25b');
+      prev = pt;
+    }
+    // 28 colorful glass ornaments hanging around the boughs
+    const orbCols = ['#ff4d4d', '#ffd257', '#6be8dc', '#ff94b8', '#fff4cc'];
+    for (let i = 0; i < 28; i++) {
+      const t = (i + 0.5) / 28, ang = i * 2.39996;
+      const rad = 2.20 * (1 - t * 0.86) + 0.16;
+      const ox = x + Math.cos(ang) * rad, oy = y + 1.25 + t * 4.05, oz = z + Math.sin(ang) * rad;
+      b.box(ox, oy, oz, 0.18, 0.18, 0.18, orbCols[i % orbCols.length], ang);
+    }
+    // 3D 5-pointed golden star finial atop the tree
+    const sy = y + 5.92;
+    const centerF = [x, sy, z + 0.08], centerB = [x, sy, z - 0.08];
+    const starPts = [];
+    for (let i = 0; i < 10; i++) {
+      const a = i * Math.PI / 5 + Math.PI / 2, r = i % 2 === 0 ? 0.56 : 0.24;
+      starPts.push([x + Math.cos(a) * r, sy + Math.sin(a) * r, z]);
+    }
+    for (let i = 0; i < 10; i++) {
+      const p0 = starPts[i], p1 = starPts[(i + 1) % 10];
+      b.tri(centerF, p0, p1, '#ffe47a');
+      b.tri(centerB, p1, p0, '#ffd052');
+    }
+  }
+
+  // Glossy red Peace Apple (平安果) carried by the traveler
+  function peaceApple(b) {
+    oval(b, [0, 0.16, 0], [0.15, 0.14, 0.15], '#e63939');
+    oval(b, [0.05, 0.20, -0.05], [0.06, 0.05, 0.06], '#ff8888');
+    b.beam([0, 0.28, 0], [0.02, 0.37, 0.01], 0.022, '#6b4226');
+    b.tri([0.02, 0.34, 0], [0.13, 0.38, -0.03], [0.08, 0.30, 0.04], '#4dc46a');
+    b.tri([0.02, 0.34, 0], [0.08, 0.30, 0.04], [0.13, 0.38, -0.03], '#3aa655');
+  }
+
   function build(b, w) {
     flag(b, w);
     tower(b, w);
@@ -945,6 +1039,7 @@
     microPOIs(b, w);
     beadOverlooks(b, w);
     monuments(b, w);
+    christmasTreeBase(b, w);
     if (w.campfire) campfire(b, w, w.campfire.x, w.campfire.z);
     if (w.sundial) sundial(b, w, w.sundial.x, w.sundial.z);
     // Low octagonal carved trail markers (keep height <= 0.28 so glowing glyph chevrons stay clear)
@@ -1242,6 +1337,33 @@
         b.quad(segs[i], segs[i + 1], segs[i + 2], segs[i + 3], col);
         b.quad(segs[i + 3], segs[i + 2], segs[i + 1], segs[i], col);
       }
+    },
+    // Reward Hat: an adorable miniature Snow Fox perched right on top of the traveler's head!
+    foxHat(b) {
+      const y0 = 2.04;
+      const fur = '#f4fafe', shade = '#cfe3ec', glow = '#9cf5e7', nose = '#23323b', cheek = '#ffb2b8', scarfRed = '#d9453e';
+      // Warm festive crimson-gold trim band around the hat base
+      b.column(0, y0 - 0.04, 0.01, 0.23, 0.21, 0.055, 16, scarfRed);
+      b.column(0, y0 + 0.01, 0.01, 0.20, 0.19, 0.025, 16, gold);
+      // Mini perched fox body sitting proudly atop the cap
+      b.box(0, y0 + 0.09, 0.04, 0.19, 0.15, 0.30, fur);
+      b.box(0, y0 + 0.10, -0.07, 0.20, 0.16, 0.14, '#ffffff');
+      // Cute fox head, snout, rosy cheeks & tall pointed ears
+      b.box(0, y0 + 0.22, -0.11, 0.19, 0.16, 0.18, fur);
+      b.box(0, y0 + 0.19, -0.22, 0.09, 0.075, 0.11, shade);
+      b.box(0, y0 + 0.20, -0.28, 0.036, 0.036, 0.036, nose);
+      for (const s of [-1, 1]) {
+        b.tri([s * 0.03, y0 + 0.30, -0.09], [s * 0.10, y0 + 0.30, -0.09], [s * 0.09, y0 + 0.44, -0.11], fur);
+        b.tri([s * 0.10, y0 + 0.30, -0.09], [s * 0.03, y0 + 0.30, -0.09], [s * 0.09, y0 + 0.44, -0.11], cheek);
+        b.box(s * 0.068, y0 + 0.23, -0.205, 0.028, 0.030, 0.02, nose);
+        // Four tiny paws gripping the top of the beanie
+        b.box(s * 0.08, y0 + 0.03, -0.09, 0.055, 0.06, 0.08, shade);
+        b.box(s * 0.08, y0 + 0.03, 0.12, 0.055, 0.06, 0.08, shade);
+      }
+      // Fluffy glowing tail curled playfully up and over the back of the head!
+      b.beam([0, y0 + 0.12, 0.18], [0.06, y0 + 0.23, 0.31], 0.08, fur);
+      b.beam([0.06, y0 + 0.23, 0.31], [0.11, y0 + 0.29, 0.41], 0.09, glow);
+      b.beam([0.11, y0 + 0.29, 0.41], [0.13, y0 + 0.26, 0.48], 0.05, '#ffffff');
     }
   };
 
@@ -1300,6 +1422,6 @@
     b.column(0, -0.02, 0, 0.21, 0.21, 0.04, 8, brassBright);
   }
 
-  window.TracesLandmarks = { build, buildFoliage, channelWater, relic, traveler, flame, sundialHand, bird, tumbleweed, shard, astrolabeRing, starBridge };
+  window.TracesLandmarks = { build, buildFoliage, channelWater, relic, traveler, flame, sundialHand, bird, tumbleweed, shard, astrolabeRing, starBridge, christmasTreeLights, peaceApple };
 })();
 
