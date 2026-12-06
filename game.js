@@ -1196,7 +1196,7 @@ function frame(t){
   const floor=sandWind>0?terrain.height(player.x,player.z):0;
   const sandPlane=sandWind>0?[terrain.height(player.x+1,player.z)-floor,terrain.height(player.x,player.z+1)-floor,floor]:[0,0,0];
   musicZone = musicRegion(player.z, musicZone);
-  audio?.setAmbient(Math.max(haze*windGustAt(now),sandWind*(.16+.06*Math.sin(now*.73))),phase==='play'&&!paused&&!ended,musicZone,tod>=.72);
+  audio?.setAmbient(Math.max(haze*windGustAt(now),sandWind*(.16+.06*Math.sin(now*.73))),phase==='play'&&!paused&&!ended,musicZone,tod>=.72,musicMode);
   const pose=travelerPose(now),x=3+.5*Math.sin(menuClock*.085);
   const view=menu?{eye:[x,terrain.height(x,20)+3.3,20],yaw:-.57+.023*Math.sin(menuClock*.065),pitch:-.12}
     :orbitView(pose,paused?0:dt);

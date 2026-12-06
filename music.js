@@ -203,10 +203,10 @@
       }
     }
 
-    startLoop(key, buffer, start, offset, joining) {
+    startLoop(key, buffer, start, offset, joining, fadeIn = .18) {
       const source = this.ctx.createBufferSource(), gain = this.ctx.createGain();
       const sheet = window.TracesScore[key];
-      const attack = joining ? sheet.eighth * sheet.pulse : .18;
+      const attack = joining ? sheet.eighth * sheet.pulse : fadeIn;
       source.buffer = buffer;
       source.loop = true;
       gain.gain.setValueAtTime(joining ? .60 : 0, start);
@@ -247,24 +247,25 @@
       this.transition = this.startLoop(key, buffer, downbeat, 0, true);
     }
 
-    select(key) {
+    select(key, fadeSeconds = .09) {
       this.settleTransition();
       if (key === this.requested) return;
       this.requested = key;
       const revision = ++this.revision;
       this.cancelTransition(Boolean(key));
       if (!key) {
-        this.fadeOut(.09, true);
+        this.fadeOut(fadeSeconds, true);
         return;
       }
       if (this.current?.key === key) return;
+      const fadeIn = Math.max(.18, fadeSeconds);
       this.bufferFor(key).then(buffer => {
         if (revision !== this.revision) return;
         if (this.current) this.queueTransition(key, buffer);
         else {
           const offset = this.bookmark?.key === key ? this.bookmark.offset : 0;
           this.bookmark = null;
-          this.current = this.startLoop(key, buffer, this.ctx.currentTime, offset, false);
+          this.current = this.startLoop(key, buffer, this.ctx.currentTime, offset, false, fadeIn);
         }
       }).catch(error => console.error('Music section ' + key, error));
     }

@@ -82,14 +82,20 @@
       if (!this.muted) this.chamber?.cue(key, duck);
     }
 
-    setAmbient(haze, active, zone, night) {
+    setAmbient(haze, active, zone, night, performMode = false) {
       if (!this.ctx || !this.windGain || !this.windFilter) return;
       const now = this.ctx.currentTime;
       const section = zone === 'road' && night ? 'nightRoad' : zone;
-      this.chamber.select(active && !this.muted ? section : null);
-      const level = active ? (0.009 + Math.min(1,haze) * 0.095) : 0.0001;
-      const freq = 225 + Math.min(1,haze) * 270;
-      this.windGain.gain.setTargetAtTime(level, now, 0.14);
+      if (performMode) {
+        this.chamber.select(null, 1.6);
+      } else {
+        const resumeFade = this._wasPerform ? 1.4 : .18;
+        this.chamber.select(active && !this.muted ? section : null, active && !this.muted ? resumeFade : .09);
+      }
+      this._wasPerform = performMode;
+      const level = active ? ((0.009 + Math.min(1, haze) * 0.095) * (performMode ? 0.35 : 1)) : 0.0001;
+      const freq = 225 + Math.min(1, haze) * 270;
+      this.windGain.gain.setTargetAtTime(level, now, performMode ? 0.45 : 0.14);
       this.windFilter.frequency.setTargetAtTime(freq, now, 0.16);
     }
 
