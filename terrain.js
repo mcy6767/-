@@ -25,40 +25,40 @@
   }
 
   function valleyAxis(z) {
-    return -3 + 10.5 * Math.sin((z + 185) * 0.028) + 3.2 * Math.cos((z + 40) * 0.017);
+    return -2 + 16.0 * Math.sin((z + 360) * 0.0145) + 5.0 * Math.cos((z + 75) * 0.009);
   }
 
-  // Bead-on-a-string corridor half-width: wide micro-basins (snow, desert, gobi) linked by two natural necks.
+  // True 560m bead-on-a-string corridor half-width: three 140-160m giant basins pinched by two dramatic 17-22m gorges.
   function corridorWidth(z) {
-    const neckPass = Math.exp(-Math.pow((z + 70) / 11.5, 2));
-    const neckCanyon = Math.exp(-Math.pow((z + 194) / 13.5, 2));
-    const desertExpand = smooth(-82, -106, z) * (1 - smooth(-168, -184, z));
-    const gobiExpand = smooth(-206, -224, z);
-    return 40 + 4 * desertExpand + 4 * gobiExpand - 18 * neckPass - 28 * neckCanyon;
+    const neckPass = Math.exp(-Math.pow((z + 136) / 18, 2));
+    const neckCanyon = Math.exp(-Math.pow((z + 362) / 22, 2));
+    const desertExpand = smooth(-152, -195, z) * (1 - smooth(-315, -342, z));
+    const gobiExpand = smooth(-382, -415, z);
+    return 70 + 10 * desertExpand + 6 * gobiExpand - 59 * neckPass - 61.5 * neckCanyon;
   }
 
-  // Organic noise-warped biome transitions across the 300m+ valley.
+  // Organic noise-warped biome transitions across the 560m+ valley.
   function snowCover(x, z) {
-    const warp = (fbm(x * 0.045, z * 0.045) - 0.5) * 28 + 4.5 * Math.sin(x * 0.085);
-    return smooth(-86, -46, z + warp);
+    const warp = (fbm(x * 0.028, z * 0.028) - 0.5) * 34 + 6.0 * Math.sin(x * 0.055);
+    return smooth(-158, -108, z + warp);
   }
   function tundraCover(x, z) {
-    const warp = (fbm(x * 0.055 + 4, z * 0.055 - 2) - 0.5) * 18;
+    const warp = (fbm(x * 0.036 + 4, z * 0.036 - 2) - 0.5) * 24;
     const w = z + warp;
-    return smooth(-108, -74, w) * (1 - smooth(-66, -38, w));
+    return smooth(-186, -138, w) * (1 - smooth(-124, -84, w));
   }
   function gobiCover(x, z) {
-    const warp = (fbm(x * 0.042 - 3, z * 0.042 + 6) - 0.5) * 26 + 4.2 * Math.sin(x * 0.075 - 0.5);
-    return 1 - smooth(-212, -162, z + warp);
+    const warp = (fbm(x * 0.028 - 3, z * 0.028 + 6) - 0.5) * 34 + 5.5 * Math.sin(x * 0.05 - 0.5);
+    return 1 - smooth(-388, -320, z + warp);
   }
 
-  // Asymmetric distant snow peaks & ridges (leaving eastern & far horizons open).
+  // Asymmetric distant snow peaks & ridges surrounding the 140m snow basin & framing the horizon.
   const peaks = [
-    [-56,  36, 32, 30, 44], [-72,  -8, 46, 40, 54], [-46, -32, 22, 21, 30],
-    [-68, -68, 26, 29, 44], [ 62,  42, 28, 26, 42], [ 84,  -4, 34, 34, 52],
-    [130,  36, 48, 46, 68], [-128, 16, 54, 52, 68], [-195,-42, 64, 64, 82],
-    [-124,-82, 34, 44, 50], [185, -36, 52, 58, 72], [-78, 128, 52, 58, 52],
-    [ 78, 124, 46, 54, 48], [-160, 145, 58, 66, 66]
+    [-110,  55, 42, 48, 60], [-132, -25, 56, 56, 72], [-102, -78, 36, 38, 48],
+    [-118,-132, 40, 44, 58], [ 112,  58, 40, 44, 58], [ 138, -22, 48, 52, 68],
+    [ 210,  48, 64, 68, 88], [-210,  22, 68, 72, 88], [-280, -85, 82, 86,105],
+    [-195,-155, 50, 62, 74], [ 265, -75, 68, 76, 94], [-130, 185, 62, 74, 72],
+    [ 130, 180, 56, 70, 68], [-240, 210, 74, 86, 86]
   ];
 
   function height(x, z) {
@@ -66,27 +66,29 @@
     const axis = valleyAxis(z);
     const distAxis = Math.abs(x - axis);
     const halfW = corridorWidth(z);
-    // Keep basin interiors broad & walkable; gently rise toward natural windward rims past the dynamic half-width.
-    const side = smooth(halfW * 0.32, halfW * 1.18, distAxis) * (1 - 0.42 * smooth(95, 220, distAxis));
-    const base = 0.6 + 4.2 * smooth(-260, -90, z) + 13.5 * smooth(-92, 26, z) + 6.5 * smooth(28, 105, z);
-    const grain = fbm(x * 0.11, z * 0.11) - 0.5;
+    // Broad walkable basin floor inside halfW; climbs naturally toward sweeping outer slopes past rim.
+    const side = smooth(halfW * 0.45, halfW * 1.25, distAxis) * (1 - 0.38 * smooth(150, 320, distAxis));
+    const base = 0.6 + 6.5 * smooth(-510, -170, z) + 18.0 * smooth(-175, 40, z) + 8.0 * smooth(45, 160, z);
+    const grain = fbm(x * 0.085, z * 0.085) - 0.5;
     let mountain = 0;
     for (const [cx, cz, rise, w, d] of peaks) {
       const dx = x - cx, dz = z - cz;
       const crest = 1 - Math.abs(dx + dz * 0.14) / w - Math.abs(dz) / d;
       if (crest > 0) mountain = Math.max(mountain, rise * crest);
     }
-    const ridgeDetail = mountain * (0.92 + 0.24 * fbm(x * 0.09, z * 0.08));
-    const snowDrift = Math.sin(x * 0.15 + z * 0.08) * (0.28 + side * 0.92) + grain * 0.42;
-    const phase = x * 0.14 + z * 0.11 + 1.9 * Math.sin(z * 0.042) + 0.42 * Math.sin(x * 0.095);
-    const dune = Math.pow(0.5 + 0.5 * Math.cos(phase), 1.55) * (0.42 + 5.6 * side);
-    // Gentle western high sand ridge parallel to the eastern caravan trail, plus subtle prayer-flag pass shoulders.
-    const westSandRidge = 2.1 * Math.exp(-Math.pow((x + 23.5) / 8.5, 2)) * smooth(-152, -134, z) * (1 - smooth(-98, -82, z));
-    const passShoulders = 2.6 * Math.exp(-Math.pow((z + 70) / 10, 2)) * smooth(15, 30, distAxis);
-    const gravel = grain * (0.30 + 0.85 * side) + side * (1.1 + 2.2 * fbm(x * 0.032, z * 0.042));
-    const tundraShelf = tundra * (grain * 0.45 + Math.sin(x * 0.22 - z * 0.14) * 0.24);
+    const ridgeDetail = mountain * (0.92 + 0.24 * fbm(x * 0.07, z * 0.06));
+    const snowDrift = Math.sin(x * 0.095 + z * 0.055) * (0.35 + side * 1.35) + grain * 0.55;
+    const phase = x * 0.095 + z * 0.075 + 2.1 * Math.sin(z * 0.026) + 0.48 * Math.sin(x * 0.065);
+    const dune = Math.pow(0.5 + 0.5 * Math.cos(phase), 1.55) * (0.55 + 7.2 * side);
+    // Dramatic flanking gorge walls at the two bead necks so narrowing -> sudden basin opening is unmistakable!
+    const neck1Walls = 16.5 * Math.exp(-Math.pow((z + 136) / 16, 2)) * smooth(11, 28, Math.abs(x - 4));
+    const neck2Walls = 21.0 * Math.exp(-Math.pow((z + 362) / 21, 2)) * smooth(9.5, 26, Math.abs(x - 6));
+    // Sweeping western high sand ridge parallel to the eastern caravan road across the 160m desert basin
+    const westSandRidge = 3.2 * Math.exp(-Math.pow((x + 42) / 14, 2)) * smooth(-305, -268, z) * (1 - smooth(-195, -165, z));
+    const gravel = grain * (0.35 + 1.05 * side) + side * (1.4 + 2.8 * fbm(x * 0.025, z * 0.032));
+    const tundraShelf = tundra * (grain * 0.55 + Math.sin(x * 0.14 - z * 0.09) * 0.32);
     const sandWeight = Math.max(0, 1 - snow - gobi);
-    return base + ridgeDetail + snow * snowDrift + sandWeight * dune + westSandRidge + passShoulders + gobi * gravel + tundraShelf;
+    return base + ridgeDetail + snow * snowDrift + sandWeight * dune + westSandRidge + neck1Walls + neck2Walls + gobi * gravel + tundraShelf;
   }
 
   function mixColor(a, b, amount) {
@@ -169,14 +171,14 @@
     return hit<240 ? 120-hit : height(x,z);
   }
 
-  // High-density terrain grid (~1.3m spacing across playable corridor, wide open horizon).
+  // Adaptive terrain grid spanning the 180m x 600m 2x-scale playable world while keeping vertex count fast.
   function terrainGrid(builder) {
-    const xs = [-460, -370, -290, -230, -170, -128, -98, -78];
-    for (let x = -65; x <= 65; x += 1.45) xs.push(x);
-    xs.push(78, 98, 128, 170, 230, 290, 370, 460);
-    const zs = [-560, -470, -400, -350, -315, -296];
-    for (let z = -284; z <= 46; z += 1.4) zs.push(z);
-    zs.push(56, 72, 95, 126, 168, 220, 290, 380);
+    const xs = [-620, -480, -350, -240, -165, -120];
+    for (let x = -94; x <= 94; x += 2.35) xs.push(x);
+    xs.push(120, 165, 240, 350, 480, 620);
+    const zs = [-780, -680, -605, -568];
+    for (let z = -548; z <= 58; z += 2.45) zs.push(z);
+    zs.push(86, 130, 195, 280, 400);
     const grid = zs.map((z, row) => xs.map((x, col) => {
       const px = x + (hash(col + 7, row - 9) - 0.5) * 0.55;
       const pz = z + (hash(col - 5, row + 3) - 0.5) * 0.55;
@@ -345,9 +347,9 @@
   // The first tracks start in the open east of the tower steps. The route
   // passes west of the flag posts, east of the broken cart, then by the dial.
   const pilgrimPath = [
-    [-6.0,-40.5],[-1.6,-44.8],[3.2,-51.5],[6.3,-62,1],[5.4,-72.8],
-    [7.4,-81.5],[11.6,-92,1],[14,-106],[12.8,-116],[10.4,-121.6,1],
-    [3.1,-126.6],[-4.5,-131.2],[1.5,-137],[7.4,-144,1],[10.4,-154]
+    [-8.0,-76],[-1.0,-88],[4.5,-106],[4.0,-124,1],[4.0,-138],
+    [8.5,-160],[16.0,-186,1],[22.0,-210],[22.0,-226],[14.0,-244,1],
+    [2.0,-256],[-10.5,-264],[2.0,-278],[14.0,-292,1],[20.5,-301]
   ].map(([x,z,marker])=>({x,z,marker:!!marker}));
   function nearPilgrimPath(x,z,radius){
     for(let i=1;i<pilgrimPath.length;i++){
@@ -360,36 +362,35 @@
     return false;
   }
   const clearings = [
-    [-4.5,-230.5,6.8],[-5.15,-240,3.8],[-5,-244.5,3.6],[-5.6,-249,4.4],
-    [0, 22, 5.5], [-11, -42, 6.8], [-11, -46.4, 6.2], [11, -158, 7.2],
-    [4, -194, 5.5], [-6, -266, 7.5], [-3.5, -14, 3.6], [4.5, -4, 3.0],
-    [-7.5, 4, 4.2], [-6.5, -132, 3.8], [-8, -116, 3.2], [8.5, -74, 3.6],
-    [8.2, -118, 3.8], [-9.5, -146, 3.8], [6.8, -236, 3.6], [4.5, -224, 3.2],
-    [1.5, -218, 2.2], [-3.5, -234, 2.2], [-6.5, -250, 2.2],
-    [-3.2, 8.5, 2.0], [-7.0, -16, 2.0], [-9.5, -30, 2.0], [-6.5, -56, 2.0],
-    [-8, -24, 1.8], [12, -56, 1.8], [-14, -98, 1.8], [14, -138, 1.8], [-2, -212, 1.8], [8, -254, 1.8]
+    [-8,-445,8.0],[-8.65,-454.1,4.5],[-8.5,-459,4.5],[-9.0,-463,5.0],
+    [0, 30, 7.0], [-16, -78, 8.0], [-16, -82.4, 7.2], [22, -304, 8.5],
+    [6, -362, 7.0], [-10, -508, 9.0], [-6, -18, 4.5], [10, -8, 3.5],
+    [-14, 6, 5.5], [-12, -264, 4.8], [-18, -234, 4.0], [4, -136, 5.5],
+    [22, -218, 5.0], [-16, -278, 5.0], [16, -452, 5.0], [6, -432, 4.0],
+    [-34, -225, 16.0], [-36, -46, 5.5], [32, -210, 5.0], [-42, -454, 5.5],
+    [-28, -44, 4.0], [20, -46, 4.0], [-34, -206, 4.0], [26, -452, 4.0]
   ];
   const clear = (x, z, pad = 0) => clearings.some(([a, b, r]) => Math.hypot(x - a, z - b) < r + pad);
 
   const grassPatches = [];
   const pinePositions = [];
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 88; i++) {
     const side = i % 2 ? -1 : 1;
-    const z = -66 + hash(i, 88) * 110;
-    const x = valleyAxis(z) + side * (14.5 + 28 * hash(i, 87));
-    if (!clear(x, z, 2.0) && !nearPilgrimPath(x,z,3.2)) pinePositions.push([x, z, 2.6 + hash(i, 89) * 2.2, i + 30]);
+    const z = -126 + hash(i, 88) * 185;
+    const x = valleyAxis(z) + side * (16 + 52 * hash(i, 87));
+    if (!clear(x, z, 2.5) && !nearPilgrimPath(x,z,3.6) && Math.abs(z + 46) > 5.5) pinePositions.push([x, z, 2.8 + hash(i, 89) * 2.6, i + 30]);
   }
-  for (let i = 0; i < 230; i++) {
-    const z = -268 + hash(i, 113) * 296;
-    const nearPath = i < 115;
-    const offset = nearPath ? (hash(i, 114) - 0.5) * 19 : (i % 2 ? -1 : 1) * (8 + 26 * hash(i, 115));
+  for (let i = 0; i < 290; i++) {
+    const z = -525 + hash(i, 113) * 568;
+    const w = corridorWidth(z);
+    const offset = (hash(i, 114) - 0.5) * Math.min(120, w * 1.5);
     const x = valleyAxis(z) + offset;
-    if (clear(x, z, 0.4) || nearPilgrimPath(x,z,1.3)) continue;
-    if (z > -206 && z < -188 && Math.abs(x - 4) < 3.6) continue;
+    if (clear(x, z, 0.5) || nearPilgrimPath(x,z,1.5)) continue;
+    if (z > -385 && z < -340 && Math.abs(x - 6) < 4.5) continue;
     const snow = snowCover(x, z), tundra = tundraCover(x, z), gobi = gobiCover(x, z);
     if (snow > 0.72 && hash(i, 119) > 0.25) continue;
     const kind = snow > 0.42 ? 'alpine' : tundra > 0.28 ? 'tundra' : gobi > 0.45 ? 'gobi' : 'desert';
-    const scale = (0.85 + hash(i, 117) * 0.85) * (kind === 'alpine' ? 1.15 : 1);
+    const scale = (0.9 + hash(i, 117) * 0.9) * (kind === 'alpine' ? 1.15 : 1);
     grassPatches.push({ x, z, scale, seed: i + 200, kind, r: 0.75 * scale });
   }
 
@@ -397,35 +398,35 @@
     terrainGrid(builder);
     ground = new SurfaceGrid(builder.data);
     const plateaus = [
-      [-48,-178,18,26,16], [ 46,-196,22,24,20], [-40,-234,15,24,15],
-      [-68,-258,28,24,24], [ 60,-268,30,22,26], [ 96,-212,38,40,30],
-      [-104,-194,36,44,32],[-46,-315,34,28,28], [ 18,-342,42,26,38],
-      [ 98,-328,48,46,44], [-115,-330,56,50,48], [185,-145,44,42,36],
-      [-175,-195,46,44,38], [210,-420,68,62,56], [-230,-440,72,66,60]
+      [-98,-330,28,42,24], [ 96,-352,32,38,28], [-92,-438,26,38,22],
+      [-125,-488,42,38,34], [116,-502,44,36,38], [168,-400,56,58,44],
+      [-178,-368,54,62,46],[-88,-585,48,42,38], [ 32,-620,58,40,52],
+      [165,-600,68,64,58], [-190,-605,76,68,62], [240,-275,60,58,48],
+      [-245,-340,64,62,52], [285,-720,88,82,72], [-300,-740,92,86,76]
     ];
     plateaus.forEach(([x,z,w,d,h], i) => mesa(builder,x,z,w,d,h,400 + i));
-    for (let i = 0; i < 680; i++) {
-      const z = -286 + hash(i, 51) * 326;
-      const x = valleyAxis(z) + (hash(i, 50) - 0.5) * 118;
+    for (let i = 0; i < 820; i++) {
+      const z = -542 + hash(i, 51) * 590;
+      const x = valleyAxis(z) + (hash(i, 50) - 0.5) * 190;
       if (clear(x,z)) continue;
       const snow = snowCover(x,z), gobi = gobiCover(x,z), tundra = tundraCover(x,z);
       if (snow < 0.22 && gobi < 0.45 && tundra < 0.25 && hash(i, 59) > 0.28) continue;
-      const outer = Math.abs(x - valleyAxis(z)) > 16;
-      const r = 0.14 + Math.pow(hash(i, 54), 2.1) * (outer ? 2.4 : 0.40);
-      if (nearPilgrimPath(x,z,r+1.2)) continue;
+      const outer = Math.abs(x - valleyAxis(z)) > corridorWidth(z) * 0.55;
+      const r = 0.16 + Math.pow(hash(i, 54), 2.1) * (outer ? 3.2 : 0.48);
+      if (nearPilgrimPath(x,z,r+1.5)) continue;
       rock(builder,x,z,r,i+82,snow,gobi,tundra);
-      if (gobi > 0.65 && r > 0.52) {
+      if (gobi > 0.65 && r > 0.6) {
         rock(builder,x + r * 1.24,z + r * 0.55,r * 0.36,i+502,snow,gobi,tundra);
       }
     }
     for (const [x, z, size, seed] of pinePositions) {
-      if (height(x, z) < 35) pineTrunk(builder, x, z, size, seed);
+      if (height(x, z) < 42) pineTrunk(builder, x, z, size, seed);
     }
   }
 
   function buildFoliage(builder) {
     for (const [x, z, size, seed] of pinePositions) {
-      if (height(x, z) < 35) pineCanopy(builder, x, z, size, seed);
+      if (height(x, z) < 42) pineCanopy(builder, x, z, size, seed);
     }
     for (const gp of grassPatches) {
       buildTuft(builder, gp.x, gp.z, gp.scale, gp.seed, gp.kind);

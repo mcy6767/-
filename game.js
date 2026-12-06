@@ -6,41 +6,41 @@ const spiral=window.TracesSpiral;
 const barriers=[];
 const world={
   height:terrain.height,
-  spawn:{x:0,z:22},
-  relics:[{x:-11,z:-42},{x:11,z:-158},spiral.heart],
-  spring:{x:-6,z:-266},
-  lastTrack:{x:-6,z:-262},
-  pass:{x:4,z:-194},
-  campfire:{x:-3.5,z:-14},
-  sundial:{x:-6.5,z:-132},
-  astrolabe:{x:-18,z:-114},
+  spawn:{x:0,z:30},
+  relics:[{x:-16,z:-78},{x:22,z:-304},spiral.heart],
+  spring:{x:-10,z:-508},
+  lastTrack:{x:-10,z:-502},
+  pass:{x:6,z:-362},
+  campfire:{x:-6,z:-18},
+  sundial:{x:-12,z:-264},
+  astrolabe:{x:-34,z:-225},
   updrafts:[
-    {x:-20,z:-24,label:'雪谷上升风柱'},
-    {x:14,z:-26,label:'东桥上升风柱'},
-    {x:-18,z:-104,label:'星仪上升风柱'},
-    {x:14,z:-236,label:'戈壁上升风柱'}
+    {x:-28,z:-44,label:'雪谷上升风柱'},
+    {x:20,z:-46,label:'东桥上升风柱'},
+    {x:-34,z:-206,label:'星仪上升风柱'},
+    {x:26,z:-452,label:'戈壁上升风柱'}
   ],
   pois:[
-    {x:-7.5,z:4,title:'废弃探险营地',note:'前人留下的防风木架与补给箱，积雪已掩去大半。'},
-    {x:-24,z:-26,title:'冰川断桥西阶',note:'十余米高的古石桥横跨雪谷却在中央断裂。白昼可借风柱跃上桥面，入夜后断口似有星光凝聚。'},
-    {x:8.5,z:-74,title:'经幡木桩阵',note:'褪色的经幡在融雪坡的风里猎猎作响，垭口之外便是风沙盆地。'},
-    {x:-18,z:-114,title:'沉沙巨型星仪',note:'半埋沙海的青铜星环随昼夜缓缓转动。可于此切换昼夜：白昼风柱托举登高，入夜沙暴平息、星桥浮现。'},
-    {x:-23.5,z:-102,title:'高沙脊测风台',note:'西侧沙脊地势较高，跳上石台可越过贴地飞沙辨认方向。'},
-    {x:8.2,z:-118,title:'商队木车残骸',note:'断轴与车轮半埋在沙丘中，指向南方的旧商道。'},
-    {x:-9.5,z:-146,title:'古驿站枯井',note:'井口早已干涸，井壁仍留着绳索磨出的深痕。'},
-    {x:6.8,z:-236,title:'风铃石阵',note:'风穿过石缝，铜铃发出清越的回响，外围环绕着巨型古水渠回廊。'},
-    {x:-26,z:-236,title:'西翼古渠残墩',note:'宏伟的半圆水渠曾环抱整座戈壁盆地，将泉水引向远方。'}
+    {x:-14,z:6,title:'废弃探险营地',note:'前人留下的防风木架与补给箱，积雪已掩去大半。'},
+    {x:-36,z:-46,title:'冰川断桥西阶',note:'十余米高的古石桥横跨百米雪谷却在中央断裂。白昼可借风柱跃上桥面，入夜后断口凝聚星桥。'},
+    {x:4,z:-136,title:'经幡冰川峡口',note:'高耸岩壁收束成一道狭窄峡口，穿过经幡阵后，辽阔沙海便在眼前骤然铺开。'},
+    {x:-34,z:-225,title:'沉沙巨型星仪',note:'半埋沙海的三十六米青铜星环随昼夜缓缓转动。可于此切换昼夜：白昼风柱登高，入夜风沙平息。'},
+    {x:-42,z:-206,title:'高沙脊测风台',note:'西侧高沙脊地势开阔，跳上石台可俯瞰整座沙漠盆地。'},
+    {x:22,z:-218,title:'商队木车残骸',note:'断轴与车轮半埋在沙丘中，指向南方的旧商道。'},
+    {x:-16,z:-278,title:'古驿站枯井',note:'井口早已干涸，井壁仍留着绳索磨出的深痕。'},
+    {x:16,z:-452,title:'风铃石阵',note:'风穿过石缝，铜铃发出清越的回响，百五十米宽的戈壁盆地被半圆古水渠环抱。'},
+    {x:-42,z:-454,title:'西翼古渠残墩',note:'宏伟的半圆水渠曾环抱整座戈壁盆地，将泉水引向远方。'}
   ],
   shards:[
-    {x:-8.0,z:-24},{x:-5.0,z:-26,sky:true},{x:-24.0,z:-26},{x:12.0,z:-56},{x:-23.5,z:-102},
-    {x:18.5,z:-112},{x:14.0,z:-138},{x:-23.8,z:-236},{x:18.0,z:-260}
+    {x:-12.0,z:-34},{x:-4.0,z:-46,sky:true},{x:-36.0,z:-46},{x:16.0,z:-98},{x:-42.0,z:-206},
+    {x:32.0,z:-210},{x:20.0,z:-266},{x:-39.0,z:-454},{x:28.0,z:-494}
   ],
   signs:terrain.pilgrimPath.flatMap((p,i,path)=>p.marker?[{x:p.x+1.05,z:p.z,next:path[i+1]}]:[]),
-  carvings:[{x:1.5,z:-218},{x:-.8,z:-224.5},{x:-2.5,z:-229}],
+  carvings:[{x:2.0,z:-418},{x:-2.5,z:-430},{x:-5.5,z:-440}],
   steles:[
-    {x:4.5,z:-4,yaw:-.35,title:'雪脊铭文',note:'“塔东的经幡还记得风向。循着它走，沙底仍有前人的脚印。”'},
-    {x:-8,z:-116,yaw:.45,title:'商道石碑',note:'“白昼烈日会掩去星轨，唯有在日晷处静待至夜晚，左眼才看得见石门下埋藏的左臂。”'},
-    {x:4.5,z:-224,yaw:-.28,title:'双柱刻石',note:'“两道刻痕，共一条回旋。立于浅滩，待金线相连，沙下之心便会回应左臂。”'}
+    {x:10,z:-8,yaw:-.35,title:'雪脊铭文',note:'“穿过经幡峡口，便是百米沙海。白昼可乘风柱登断桥，入夜则星桥自现。”'},
+    {x:-18,z:-234,yaw:.45,title:'商道石碑',note:'“白昼烈日与沙暴遮蔽星轨，唯有在日晷或巨型星仪静待入夜，左眼才看得见石门下的左臂。”'},
+    {x:6,z:-432,yaw:-.28,title:'双柱刻石',note:'“两道刻痕，共一条回旋。立于浅滩，待金线相连，沙下之心便会回应左臂。”'}
   ],
   block:(x,z,r,h=9)=>barriers.push({x,z,r,topY:terrain.height(x,z)+h}),
 };
@@ -100,15 +100,15 @@ function readAlignment(view){
 }
 const riftReach=18,trackReach=1.9;
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
-const valleyMid=z=>-3+10.5*Math.sin((z+185)*.028)+3.2*Math.cos((z+40)*.017);
+const valleyMid=z=>-2+16.0*Math.sin((z+360)*.0145)+5.0*Math.cos((z+75)*.009);
 const region=()=>{
-  const sc=terrain.snowCover?terrain.snowCover(player.x,player.z):(player.z>-64?1:0);
-  const gc=terrain.gobiCover?terrain.gobiCover(player.x,player.z):(player.z<-190?1:0);
-  if(sc>.62)return '雪地 · 雪脊';
-  if(sc>.18)return '苔原 · 融雪过渡带';
-  if(gc<.25)return '沙漠 · 旧商道';
-  if(player.z>-212&&gc<.72)return '交界 · 风口峡谷';
-  return '戈壁 · 干涸泉眼';
+  const sc=terrain.snowCover?terrain.snowCover(player.x,player.z):(player.z>-130?1:0);
+  const gc=terrain.gobiCover?terrain.gobiCover(player.x,player.z):(player.z<-360?1:0);
+  if(sc>.62)return '雪地 · 冰川大盆地';
+  if(sc>.18)return '苔原 · 经幡峡口';
+  if(gc<.25)return '沙漠 · 星仪沙海';
+  if(player.z>-392&&gc<.72)return '交界 · 风口一线天';
+  return '戈壁 · 古渠大盆地';
 };
 const lookAngle=(from,to)=>Math.atan2(to.x-from.x,from.z-to.z);
 const moduloAngle=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
@@ -142,7 +142,7 @@ function compassTarget(){
   if(stage===2&&sandOpenedAt===null)return marksSeen===3&&atPillarBank()?{x:world.pillarMarks[0].origin[0],z:world.pillarMarks[0].origin[2]}:spiral.bank;
   return world.relics[stage];
 }
-function heartbeatStrength(){return clamp(1-distance(player,world.lastTrack)/32,0,1);}
+function heartbeatStrength(){return clamp(1-distance(player,world.lastTrack)/58,0,1);}
 function heartbeatPulse(){
   const age=clock-lastBeat;
   return Math.max(0,1-age/.15,1-Math.abs(age-.22)/.11)*(.4+.6*heartbeatStrength());
@@ -173,7 +173,7 @@ function surfaceKind(x,z){
   return 'sand';
 }
 const calmDuration=7, calmCooldown=10;
-const wallFront=-190,wallBack=-192;
+const wallFront=world.pass.z+4,wallBack=world.pass.z+2;
 function riftOpening(){
   if(passed)return 1;
   const age=clock-windAt;
@@ -302,16 +302,16 @@ function showPanel(type){
   }
   if(!panel.open)panel.showModal();
 }
-function windZone(z){return clamp((z+212)/10,0,1)*clamp((-z-178)/12,0,1);}
+function windZone(z){return clamp((z+388)/16,0,1)*clamp((-z-338)/16,0,1);}
 function trailDuration(){return 3.5+foundShards.size*.3;}
 function walkBounds(z){
-  const narrow=clamp((-z-178)/12,0,1)*clamp((z+212)/10,0,1);
+  const narrow=clamp((-z-338)/16,0,1)*clamp((z+388)/16,0,1);
   const axis=valleyMid(z);
-  const dynamicW=terrain.corridorWidth?terrain.corridorWidth(z)+10:36;
-  return {mid:axis+(4-axis)*narrow,width:dynamicW*(1-narrow)+4.8*narrow};
+  const dynamicW=terrain.corridorWidth?terrain.corridorWidth(z)+14:74;
+  return {mid:axis+(world.pass.x-axis)*narrow,width:dynamicW*(1-narrow)+6.2*narrow};
 }
 function move(dx,dz){
-  let z=clamp(player.z+dz,-280,34);
+  let z=clamp(player.z+dz,-542,46);
   const opening=riftOpening(),gapWidth=4.4*opening-.36;
   const windLimit=!passed&&Math.abs(player.x+dx-world.pass.x)>gapWidth?Math.min(player.z,wallFront):-Infinity;
   if(z<windLimit){z=windLimit;if($('notice').textContent===''||clock>=msgUntil)tell(stage<2?'风沙挡住了路。先去石门找回圣人的左臂。':riftSeen?'裂隙就在眼前，按 F 旋开沙墙。':'按 Q 用左眼辨认沙墙裂隙。',2);}
@@ -384,7 +384,7 @@ function nearTimeAnchor(){
   const cf=world.campfire, sd=world.sundial, as=world.astrolabe;
   if(cf&&distance(player,cf)<=3.1)return {label:'篝火',obj:cf};
   if(sd&&distance(player,sd)<=3.1)return {label:'古老日晷',obj:sd};
-  if(as&&distance(player,as)<=5.8)return {label:'巨型星仪',obj:as};
+  if(as&&distance(player,as)<=8.0)return {label:'巨型星仪',obj:as};
   return null;
 }
 function toggleTimeOfDay(){
@@ -517,15 +517,14 @@ function createMeshes(){
     b.setSway(i);ancientPrint(b,t);
   }));
   const blowingSand=renderer.swayMesh(b=>{
-    // Sample both edges on the dunes, so the moving sheets stay on the slopes.
-    for(let lane=0;-68-7.1*lane>world.sundial.z+3;lane++){
-      const phase=lane*2.39996,centerZ=-68-7.1*lane+1.4*Math.sin(phase);
+    for(let lane=0;-148-11.5*lane>world.sundial.z+4;lane++){
+      const phase=lane*2.39996,centerZ=-148-11.5*lane+1.8*Math.sin(phase);
       const vertex=(k,top)=>{
-        const x=k*2.3-46,z=centerZ+.12*x+1.4*Math.sin(x*.14+phase)+top*1.5;
-        const lift=top*(1.30+.48*Math.sin(x*.20+phase));
+        const x=k*3.6-86,z=centerZ+.11*x+2.0*Math.sin(x*.10+phase)+top*1.8;
+        const lift=top*(1.5+.55*Math.sin(x*.15+phase));
         return [x,terrain.height(x,z)+.09+lift,z];
       };
-      for(let k=0;k<40;k++){
+      for(let k=0;k<48;k++){
         const a=vertex(k,0),c=vertex(k+1,1);
         b.setSway([0,1,1],phase);b.tri(a,vertex(k,1),c,'#c6a179');
         b.setSway([0,1,0],phase);b.tri(a,c,vertex(k+1,0),'#c6a179');
@@ -537,7 +536,7 @@ function createMeshes(){
     // Thin curved bands leave sightlines through the sand even with the wall closed.
     for(let row=0;row<14;row++){
       const vertex=(i,edge)=>{
-        const t=i/20,x=world.pass.x+side*(.02+t*5.7),z=-190+.65*Math.sin(t*4+row*.37);
+        const t=i/20,x=world.pass.x+side*(.02+t*5.7),z=wallFront+.65*Math.sin(t*4+row*.37);
         return [x,terrain.height(x,z)+.09+row*.24+.30*Math.sin(t*6+row*.47)+edge*.115,z];
       };
       for(let i=0;i<20;i++)b.quad(vertex(i,0),vertex(i,1),vertex(i+1,1),vertex(i+1,0),row%4?'#a97d51':'#ddaa72');
@@ -572,7 +571,7 @@ function footing(x,z,ceiling=player.y+.46){
   const ground=terrain.height(x,z);
   const top=Math.max(ground+.01,ceiling);
   let hit=surfaces.cast(x,top,z,0,-1,0,top-ground);
-  if(tod>=.62&&meshes?.starBridgeGrid&&z>-29&&z<-23&&x>-14&&x<4){
+  if(tod>=.62&&meshes?.starBridgeGrid&&z>-50&&z<-42&&x>-16&&x<8){
     hit=Math.min(hit,meshes.starBridgeGrid.cast(x,top,z,0,-1,0,hit));
   }
   return top-hit;
@@ -770,7 +769,7 @@ function simulate(dt){
       riftSeen=true;riftDistance=Infinity;tell('沙墙中显出一线金光。按 F 让左臂沿裂隙回旋。');
     }
   }
-  if(stage===1&&!located&&echoDistance<=44&&scanProgress<=3.5&&scanProgress*17>=echoDistance){
+  if(stage===1&&!located&&echoDistance<=72&&scanProgress<=3.5&&scanProgress*24>=echoDistance){
     // Consume this wave on arrival, including a daylight miss.
     echoDistance=Infinity;
     if(tod>=0.72){
@@ -806,8 +805,10 @@ function simulate(dt){
     iz=(-f*Math.cos(orbit.yaw)+s*Math.sin(orbit.yaw))/len;
   }
   const climb=len?(ix*gx+iz*gz):0;
-  const slopeFactor=climb>0?1/(1+climb*.42):1+Math.min(.16,-climb*.18);
-  const maxSpeed=(sprint?9.5:5.6)*slopeFactor;
+  // Smooth downhill skiing / sand-surfing momentum across the 560m basins!
+  const downhillSurf=climb<-.06&&sprint?(1+Math.min(.52,-climb*1.65)):1;
+  const slopeFactor=climb>0?1/(1+climb*.38):(1+Math.min(.22,-climb*.25))*downhillSurf;
+  const maxSpeed=(sprint?11.6:6.4)*slopeFactor;
   const tx=ix*maxSpeed, tz=iz*maxSpeed;
   const traction=player.grounded?(surf==='snow'?25:surf==='sand'?21:32):7.2;
   const damp=player.grounded?(surf==='snow'?8.5:surf==='sand'?10.5:12.5):.85;
@@ -829,15 +830,15 @@ function simulate(dt){
   if(windPush>.04)player.vz+=windPush*12.2*dt;
   // Soft outer wind boundary: first narrow vision & wrap in storm, then push back
   const axisX=valleyMid(player.z), offX=player.x-axisX;
-  const basinLimit=terrain.corridorWidth?terrain.corridorWidth(player.z):27;
-  const edgeDist=Math.max(Math.abs(offX)-basinLimit,player.z-26,-276-player.z,0);
-  const edgeWrap=clamp(edgeDist/9.5,0,1);
+  const basinLimit=terrain.corridorWidth?terrain.corridorWidth(player.z):70;
+  const edgeDist=Math.max(Math.abs(offX)-basinLimit,player.z-38,-532-player.z,0);
+  const edgeWrap=clamp(edgeDist/12.0,0,1);
   if(edgeWrap>.72){
-    const push=(edgeWrap-.72)*24*dt;
+    const push=(edgeWrap-.72)*26*dt;
     if(Math.abs(offX)>basinLimit)player.vx-=Math.sign(offX)*push;
-    if(player.z>26)player.vz-=push;
-    if(player.z<-276)player.vz+=push;
-    if($('notice').textContent===''||clock>=msgUntil)tell(surfaceKind(player.x,player.z)==='snow'?'风雪包裹了视野，正将你推回山谷。':'风沙包裹了视野，正将你推回盆地。',2.2);
+    if(player.z>38)player.vz-=push;
+    if(player.z<-532)player.vz+=push;
+    if($('notice').textContent===''||clock>=msgUntil)tell(surfaceKind(player.x,player.z)==='snow'?'风雪包裹了视野，正将你推回雪谷。':'风沙包裹了视野，正将你推回盆地。',2.2);
   }
 
   if(Math.hypot(player.vx,player.vz)>.005)move(player.vx*dt,player.vz*dt);
@@ -944,11 +945,11 @@ function simulate(dt){
   if(world.shards){
     world.shards.forEach((sh,i)=>{
       if(foundShards.has(i))return;
-      if(sh.sky&&player.y<terrain.height(-6,-26)+7.5)return;
-      if(distance(player,sh)<=1.9){
+      if(sh.sky&&player.y<terrain.height(-4,-46)+8.5)return;
+      if(distance(player,sh)<=2.1){
         foundShards.add(i);
         audio?.stele();
-        const sy=sh.sky?terrain.height(-6,-26)+9.8:terrain.height(sh.x,sh.z)+.6;
+        const sy=sh.sky?terrain.height(-4,-46)+11.1:terrain.height(sh.x,sh.z)+.6;
         spawnBurst('stele',sh.x,sy,sh.z);
         tell('拾取星光碎片 ('+foundShards.size+' / '+world.shards.length+') · 左眼显迹延长至 '+trailDuration().toFixed(1)+' 秒',3.6);
       }
@@ -960,9 +961,8 @@ const fixedDt=1/60;
 let nextHud=0;
 let musicZone='ridge';
 function musicRegion(z, previous) {
-  // Keep the music stable while the player explores either side of a border.
-  if (z <= (previous === 'spring' ? -201 : -207)) return 'spring';
-  if (z < (previous === 'ridge' ? -83 : -77)) return 'road';
+  if (z <= (previous === 'spring' ? -378 : -390)) return 'spring';
+  if (z < (previous === 'ridge' ? -150 : -136)) return 'road';
   return 'ridge';
 }
 function frame(t){
@@ -977,11 +977,11 @@ function frame(t){
     if(t>=nextHud){hud();nextHud=t+90;}
   }
   const menu=phase==='menu',now=menu?menuClock:clock;
-  const basinLimitFrame=terrain.corridorWidth?terrain.corridorWidth(player.z):27;
-  const edgeWrap=menu?0:clamp(Math.max(Math.abs(player.x-valleyMid(player.z))-basinLimitFrame,player.z-26,-276-player.z,0)/9.5,0,1);
+  const basinLimitFrame=terrain.corridorWidth?terrain.corridorWidth(player.z):70;
+  const edgeWrap=menu?0:clamp(Math.max(Math.abs(player.x-valleyMid(player.z))-basinLimitFrame,player.z-38,-532-player.z,0)/12.0,0,1);
   const haze=menu?0:Math.min(1,windStrengthAt(player.z)+edgeWrap*.85);
   const nightCalm=clamp((tod-.45)/.45,0,1);
-  const sandWind=menu?0:clamp((-player.z-64)/24,0,1)*clamp((player.z-world.sundial.z)/9,0,1)*(1-.70*nightCalm);
+  const sandWind=menu?0:clamp((-player.z-136)/36,0,1)*clamp((player.z-world.sundial.z)/14,0,1)*(1-.70*nightCalm);
   const floor=sandWind>0?terrain.height(player.x,player.z):0;
   const sandPlane=sandWind>0?[terrain.height(player.x+1,player.z)-floor,terrain.height(player.x,player.z+1)-floor,floor]:[0,0,0];
   musicZone = musicRegion(player.z, musicZone);
@@ -1042,12 +1042,12 @@ function frame(t){
   if(meshes.shard&&world.shards){
     world.shards.forEach((sh,i)=>{
       if(foundShards.has(i))return;
-      const shY=sh.sky?terrain.height(-6,-26)+9.2:(surfaces?footing(sh.x,sh.z,terrain.height(sh.x,sh.z)+3.2):terrain.height(sh.x,sh.z));
+      const shY=sh.sky?terrain.height(-4,-46)+10.5:(surfaces?footing(sh.x,sh.z,terrain.height(sh.x,sh.z)+3.5):terrain.height(sh.x,sh.z));
       renderer.draw(meshes.shard,2,[sh.x,shY+.58+Math.sin(now*2.4+i)*.12,sh.z],now*1.4);
     });
   }
   if(meshes.astrolabeRing&&world.astrolabe){
-    const as=world.astrolabe, ay=terrain.height(as.x,as.z)+6.2;
+    const as=world.astrolabe, ay=terrain.height(as.x,as.z)+8.2;
     renderer.draw(meshes.astrolabeRing,tod>=.62?4:0,[as.x,ay,as.z],now*.14+tod*Math.PI,.42+Math.sin(now*.25)*.12,now*.09);
   }
   if(meshes.starBridge&&tod>=.62){

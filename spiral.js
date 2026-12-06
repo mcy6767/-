@@ -1,14 +1,14 @@
 (function(){
   'use strict';
-  const bank={x:-4.5,z:-230.5}, heart={x:-5.0,z:-244.5};
+  const bank={x:-8,z:-445}, heart={x:-8.5,z:-459};
   const tau=Math.PI*2;
 
   // Project one spiral onto two stone faces at different depths. Its halves
   // have the same apparent scale from the approach, even on sloping terrain.
   function layout(height){
     const eye=[bank.x,height(bank.x,bank.z)+2.80,bank.z+5.2];
-    const center=[-5.15,height(-5.15,-239.6)+3.43,-239.6];
-    return [center[2],-248.4].map((z,i)=>{
+    const center=[-8.65,height(-8.65,-454.1)+3.43,-454.1];
+    return [center[2],-462.9].map((z,i)=>{
       const scale=(z-eye[2])/(center[2]-eye[2]);
       const origin=center.map((v,k)=>eye[k]+(v-eye[k])*scale);
       const side=i===0?-1:1;

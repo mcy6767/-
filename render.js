@@ -2,7 +2,7 @@
 "use strict";
 // Shared camera depth transform for scene geometry, footprints and particles.
 const cameraDepth = `float cameraDepth(float z){
-  const float nearPlane=.07, farPlane=900.;
+  const float nearPlane=.07, farPlane=1200.;
   return ((farPlane+nearPlane)*z-2.*nearPlane*farPlane)/(farPlane-nearPlane);
 }`;
 const tintCache=new Map();
@@ -120,8 +120,8 @@ void main(){
     norm=normalize(norm+vec3(gust*aSway.x*.22+deflect.x*.75,0.,gust*aSway.x*.34+deflect.y*.75));
   }
   if(mode==10){
-    float side=sign(aPos.x-4.);
-    float curl=time*4.2+aPos.y*2.1+abs(aPos.x-4.)*.85;
+    float side=sign(aPos.x-6.);
+    float curl=time*4.2+aPos.y*2.1+abs(aPos.x-6.)*.85;
     pos.x+=side*(4.4*riftOpen+.14*sin(curl));
     pos.y+=.11*sin(curl)+riftOpen*.42*cos(curl);
     pos.z+=.26*cos(curl)+riftOpen*.8*sin(curl);
@@ -201,8 +201,8 @@ void main(){
   vec3 viewDir=normalize(eye-pos);
   float dist=length(eye-pos);
   float zoneWarp=(noise2(pos.xz*.03)-.5)*14.;
-  float snowZone=smoothstep(-86.,-46.,pos.z+zoneWarp);
-  float gobiZone=1.-smoothstep(-212.,-162.,pos.z+zoneWarp*.9);
+  float snowZone=smoothstep(-158.,-108.,pos.z+zoneWarp);
+  float gobiZone=1.-smoothstep(-388.,-320.,pos.z+zoneWarp*.9);
   float sandZone=(1.-snowZone)*(1.-gobiZone);
 
   // Micro-surface normal physics: wind-packed snow sastrugi, desert sand ripples, gobi gravel
@@ -427,8 +427,8 @@ void main(){
   }
 
   // Distance atmosphere and broken ribbons of sand advecting across the dunes.
-  float desert=smoothstep(46.,94.,-eye.z);
-  float gobiCam=smoothstep(166.,216.,-eye.z);
+  float desert=smoothstep(108.,168.,-eye.z);
+  float gobiCam=smoothstep(320.,390.,-eye.z);
   vec3 mist=mix(vec3(.76,.85,.91),vec3(.88,.76,.62),desert);
   mist=mix(mist,vec3(.82,.69,.64),gobiCam);
   mist=mix(mist,vec3(.92,.74,.48),haze);
@@ -436,7 +436,7 @@ void main(){
   mist=mix(mist,vec3(.09,.13,.24),night*.92);
   vec2 windCoordinates=vec2(pos.x*.28+pos.z*.065,(pos.z-time*8.)*.10);
   float gust=smoothstep(.32,.78,noise2(windCoordinates));
-  float distFog=1.-exp(-max(0.,dist-2.)*(.0024+haze*(.028+.022*gust)));
+  float distFog=1.-exp(-max(0.,dist-2.)*(.0017+haze*(.026+.020*gust)));
   float fog=min(distFog,.96);
   if(sandWind>.001){
     vec2 flow=pos.xz-vec2(4.4,.9)*time;
@@ -510,8 +510,8 @@ void main(){
   vec3 d=normalize(forward+right*uv.x/lens.x+up*uv.y/lens.y);
   float dusk=smoothstep(0.,.5,tod)*(1.-smoothstep(.5,1.,tod));
   float night=smoothstep(.45,1.,tod);
-  float sand=smoothstep(46.,96.,-eye.z);
-  float gobi=smoothstep(166.,216.,-eye.z);
+  float sand=smoothstep(108.,170.,-eye.z);
+  float gobi=smoothstep(320.,390.,-eye.z);
   vec3 horizon=mix(vec3(.83,.89,.93),vec3(.95,.82,.65),sand);
   horizon=mix(horizon,vec3(.91,.74,.63),gobi);
   horizon=mix(horizon,vec3(.96,.56,.34),dusk*.78);
@@ -597,7 +597,7 @@ float rand(float x){return fract(sin(x)*4375.5453);}
 ${cameraDepth}
 void main(){
   float id=float(gl_VertexID)+1.;
-  isSnow=1.-smoothstep(46.,92.,-traveler.z);
+  isSnow=1.-smoothstep(108.,162.,-traveler.z);
   isMote=step(.74+.22*sandWind,fract(id*.381966));
   isSalt=(1.-isMote)*step(.54-.31*sandWind,fract(id*.618034));
   float dw=sandWind*(1.-isSnow);
@@ -757,8 +757,8 @@ void main(){
   col*=mix(1.,.32,night);
 
   float dist=length(eye-vPos);
-  float desert=smoothstep(46.,94.,-eye.z);
-  float gobiCam=smoothstep(166.,216.,-eye.z);
+  float desert=smoothstep(108.,168.,-eye.z);
+  float gobiCam=smoothstep(320.,390.,-eye.z);
   vec3 mist=mix(vec3(.76,.85,.91),vec3(.88,.76,.62),desert);
   mist=mix(mist,vec3(.82,.69,.64),gobiCam);
   mist=mix(mist,vec3(.92,.74,.48),haze);

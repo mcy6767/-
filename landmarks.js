@@ -681,256 +681,253 @@
   }
 
   function microPOIs(b, w) {
-    // 1. Snow abandoned expedition camp (-7.5, 4) — A-frame canvas windbreak + jumpable crate + staff
-    let y = w.height(-7.5, 4);
-    b.box(-7.5, y + 0.02, 4, 2.30, 0.08, 1.90, timber[2], 0.18);
-    b.beam([-7.5, y, 3.05], [-7.5, y + 1.48, 3.18], 0.08, timber[0]);
-    b.beam([-7.5, y, 4.95], [-7.5, y + 1.48, 4.82], 0.08, timber[0]);
-    b.beam([-7.5, y + 1.48, 3.12], [-7.5, y + 1.48, 4.88], 0.08, timber[1]);
-    // Pitched canvas tent slopes & snow hem
-    tiltedBox(b, -8.02, y + 0.72, 4.0, 1.32, 0.06, 1.82, canvas, 0.02, 0, 0.92);
-    tiltedBox(b, -6.98, y + 0.72, 4.0, 1.32, 0.06, 1.82, canvasShade, 0.02, 0, -0.92);
-    b.box(-8.55, y + 0.04, 4.0, 0.35, 0.14, 1.84, snow, 0.02);
-    b.box(-6.0, y + 0.05, 4.4, 0.64, 0.44, 0.64, '#6e5239', 0.4);
-    b.box(-6.0, y + 0.24, 4.4, 0.66, 0.06, 0.66, brass, 0.4);
-    b.beam([-6.25, y + 0.04, 4.10], [-5.88, y + 1.25, 4.35], 0.05, timber[1]);
-    block(w, -7.5, 4, 1.05, 1.45);
-    block(w, -6.0, 4.4, 0.44, 0.48);
+    // 1. Snow abandoned expedition camp (-14, 6)
+    const cx = -14, cz = 6;
+    let y = w.height(cx, cz);
+    b.box(cx, y + 0.02, cz, 2.30, 0.08, 1.90, timber[2], 0.18);
+    b.beam([cx, y, cz - 0.95], [cx, y + 1.48, cz - 0.82], 0.08, timber[0]);
+    b.beam([cx, y, cz + 0.95], [cx, y + 1.48, cz + 0.82], 0.08, timber[0]);
+    b.beam([cx, y + 1.48, cz - 0.88], [cx, y + 1.48, cz + 0.88], 0.08, timber[1]);
+    tiltedBox(b, cx - 0.52, y + 0.72, cz, 1.32, 0.06, 1.82, canvas, 0.02, 0, 0.92);
+    tiltedBox(b, cx + 0.52, y + 0.72, cz, 1.32, 0.06, 1.82, canvasShade, 0.02, 0, -0.92);
+    b.box(cx - 1.05, y + 0.04, cz, 0.35, 0.14, 1.84, snow, 0.02);
+    b.box(cx + 1.5, y + 0.05, cz + 0.4, 0.64, 0.44, 0.64, '#6e5239', 0.4);
+    b.box(cx + 1.5, y + 0.24, cz + 0.4, 0.66, 0.06, 0.66, brass, 0.4);
+    b.beam([cx + 1.25, y + 0.04, cz + 0.10], [cx + 1.62, y + 1.25, cz + 0.35], 0.05, timber[1]);
+    block(w, cx, cz, 1.05, 1.45);
+    block(w, cx + 1.5, cz + 0.4, 0.44, 0.48);
 
-    // 2. Tundra prayer-flag wooden posts (8.5, -74) — cairn-anchored larch posts + slung rope catenary
+    // 2. Tundra prayer-flag wooden posts framing Neck 1 Gorge (4, -136)
     const postPts = [];
     for (let i = 0; i < 4; i++) {
-      const px = 7.7 + i * 0.95, pz = -72.8 - i * 1.05, py = w.height(px, pz);
-      const h = 1.75 + (i % 2) * 0.32;
-      b.column(px, py - 0.08, pz, 0.26, 0.16, 0.22, 7, stone[i % 4]);
-      b.box(px, py, pz, 0.14, h, 0.14, timber[2], i * 0.2);
-      b.box(px, py + h - 0.14, pz, 0.16, 0.06, 0.16, brass, i * 0.2);
+      const px = 6.2 + i * 1.15, pz = -134.0 - i * 1.35, py = w.height(px, pz);
+      const h = 2.0 + (i % 2) * 0.38;
+      b.column(px, py - 0.08, pz, 0.28, 0.18, 0.24, 7, stone[i % 4]);
+      b.box(px, py, pz, 0.15, h, 0.15, timber[2], i * 0.2);
+      b.box(px, py + h - 0.14, pz, 0.18, 0.07, 0.18, brass, i * 0.2);
       postPts.push([px, py + h - 0.16, pz]);
-      block(w, px, pz, 0.22, 1.85);
+      block(w, px, pz, 0.24, 2.1);
     }
     for (let i = 0; i < postPts.length - 1; i++) {
       const a = postPts[i], c = postPts[i + 1];
-      const mid = [(a[0] + c[0]) * 0.5, (a[1] + c[1]) * 0.5 - 0.14, (a[2] + c[2]) * 0.5];
-      b.beam(a, mid, 0.024, '#bfa882');
-      b.beam(mid, c, 0.024, '#bfa882');
+      const mid = [(a[0] + c[0]) * 0.5, (a[1] + c[1]) * 0.5 - 0.16, (a[2] + c[2]) * 0.5];
+      b.beam(a, mid, 0.026, '#bfa882');
+      b.beam(mid, c, 0.026, '#bfa882');
     }
 
-    // 3. Desert half-buried caravan cart wreck (8.2, -118) — tilted wagon bed, spoked wheels & amphora
-    y = w.height(8.2, -118);
-    tiltedBox(b, 8.2, y - 0.06, -118, 1.95, 0.22, 1.28, timber[0], -0.25, 0.10, -0.22);
-    tiltedBox(b, 8.2, y + 0.14, -118.55, 1.85, 0.34, 0.08, timber[2], -0.25, 0.10, -0.22);
-    b.beam([7.4, y + 0.18, -118.2], [6.5, y - 0.05, -118.6], 0.085, timber[1]);
-    wagonWheel(b, 9.05, y + 0.26, -118.42, 0.56, -0.25, 0.15, timber[0], slate);
-    wagonWheel(b, 7.65, y + 0.10, -117.18, 0.50, 0.40, 1.25, timber[1], slate);
-    b.box(7.45, y + 0.06, -117.55, 0.52, 0.46, 0.52, '#7d5c3e', 0.5);
-    b.column(8.55, y + 0.02, -117.35, 0.15, 0.22, 0.34, 10, '#b56d4c');
-    b.column(8.55, y + 0.36, -117.35, 0.22, 0.09, 0.18, 10, '#a15d3e');
-    block(w, 8.2, -118, 1.05, 0.65);
+    // 3. Desert half-buried caravan cart wreck (22, -218)
+    const wx = 22, wz = -218;
+    y = w.height(wx, wz);
+    tiltedBox(b, wx, y - 0.06, wz, 1.95, 0.22, 1.28, timber[0], -0.25, 0.10, -0.22);
+    tiltedBox(b, wx, y + 0.14, wz - 0.55, 1.85, 0.34, 0.08, timber[2], -0.25, 0.10, -0.22);
+    b.beam([wx - 0.8, y + 0.18, wz - 0.2], [wx - 1.7, y - 0.05, wz - 0.6], 0.085, timber[1]);
+    wagonWheel(b, wx + 0.85, y + 0.26, wz - 0.42, 0.56, -0.25, 0.15, timber[0], slate);
+    wagonWheel(b, wx - 0.55, y + 0.10, wz + 0.82, 0.50, 0.40, 1.25, timber[1], slate);
+    b.box(wx - 0.75, y + 0.06, wz + 0.45, 0.52, 0.46, 0.52, '#7d5c3e', 0.5);
+    b.column(wx + 0.35, y + 0.02, wz + 0.65, 0.15, 0.22, 0.34, 10, '#b56d4c');
+    b.column(wx + 0.35, y + 0.36, wz + 0.65, 0.22, 0.09, 0.18, 10, '#a15d3e');
+    block(w, wx, wz, 1.05, 0.65);
 
-    // 4. Desert ancient dry well (-9.5, -146) — dressed stone wellhead, windlass crank, bucket & trough
-    y = w.height(-9.5, -146);
-    b.column(-9.5, y - 0.12, -146, 1.08, 1.00, 0.42, 12, sandstone[2]);
-    b.column(-9.5, y + 0.30, -146, 1.00, 0.98, 0.35, 12, sandstone[0]);
-    b.column(-9.5, y + 0.65, -146, 0.74, 0.74, 0.06, 12, '#221d1a');
+    // 4. Desert ancient dry well (-16, -278)
+    const dx = -16, dz = -278;
+    y = w.height(dx, dz);
+    b.column(dx, y - 0.12, dz, 1.08, 1.00, 0.42, 12, sandstone[2]);
+    b.column(dx, y + 0.30, dz, 1.00, 0.98, 0.35, 12, sandstone[0]);
+    b.column(dx, y + 0.65, dz, 0.74, 0.74, 0.06, 12, '#221d1a');
     for (const side of [-1, 1]) {
-      b.box(-9.5 + side * 0.82, y + 0.60, -146, 0.15, 1.15, 0.15, timber[2]);
-      b.beam([-9.5 + side * 0.82, y + 1.02, -146], [-9.5 + side * 0.62, y + 1.56, -146], 0.08, timber[0]);
+      b.box(dx + side * 0.82, y + 0.60, dz, 0.15, 1.15, 0.15, timber[2]);
+      b.beam([dx + side * 0.82, y + 1.02, dz], [dx + side * 0.62, y + 1.56, dz], 0.08, timber[0]);
     }
-    b.beam([-10.35, y + 1.66, -146], [-8.65, y + 1.66, -146], 0.075, timber[1]);
-    b.column(-9.5, y + 1.52, -146, 0.13, 0.13, 0.28, 10, '#bda478', Math.PI / 2);
-    b.beam([-9.5, y + 1.64, -146], [-9.5, y + 0.92, -146], 0.025, '#bfa882');
-    b.column(-9.5, y + 0.72, -146, 0.16, 0.19, 0.22, 8, timber[0]);
-    b.box(-10.85, y - 0.04, -145.6, 0.56, 0.34, 1.12, sandstone[1], 0.15);
-    block(w, -9.5, -146, 1.05, 0.72);
+    b.beam([dx - 0.85, y + 1.66, dz], [dx + 0.85, y + 1.66, dz], 0.075, timber[1]);
+    b.column(dx, y + 1.52, dz, 0.13, 0.13, 0.28, 10, '#bda478', Math.PI / 2);
+    b.beam([dx, y + 1.64, dz], [dx, y + 0.92, dz], 0.025, '#bfa882');
+    b.column(dx, y + 0.72, dz, 0.16, 0.19, 0.22, 8, timber[0]);
+    b.box(dx - 1.35, y - 0.04, dz + 0.4, 0.56, 0.34, 1.12, sandstone[1], 0.15);
+    block(w, dx, dz, 1.05, 0.72);
 
-    // 5. Gobi wind-chime stones (6.8, -236) — pierced monoliths, timber yokes & tubular brass chimes
+    // 5. Gobi wind-chime stones (16, -452)
     for (let i = 0; i < 3; i++) {
-      const gx = 6.2 + i * 1.1, gz = -236 - (i % 2) * 0.9, gy = w.height(gx, gz);
-      const h = 1.72 + i * 0.26;
-      b.column(gx, gy - 0.10, gz, 0.30, 0.22, h, 7, gobiStone[i % 4], i * 0.4);
-      b.beam([gx - 0.22, gy + h - 0.18, gz], [gx + 0.42, gy + h - 0.12, gz], 0.08, timber[2]);
+      const gx = 15.2 + i * 1.2, gz = -452 - (i % 2) * 1.0, gy = w.height(gx, gz);
+      const h = 1.85 + i * 0.28;
+      b.column(gx, gy - 0.10, gz, 0.32, 0.24, h, 7, gobiStone[i % 4], i * 0.4);
+      b.beam([gx - 0.22, gy + h - 0.18, gz], [gx + 0.44, gy + h - 0.12, gz], 0.08, timber[2]);
       for (let t = 0; t < 2; t++) {
         const tx = gx + 0.18 + t * 0.14;
         b.beam([tx, gy + h - 0.14, gz], [tx, gy + h - 0.46 - t * 0.12, gz], 0.036, t ? brassBright : brass);
       }
-      block(w, gx, gz, 0.36, 1.8);
+      block(w, gx, gz, 0.38, 1.9);
     }
   }
 
-  // Monumental landmarks for the three realms: Frozen Viaduct, Sunken Astrolabe, and Aqueduct Amphitheater.
+  // Monumental landmarks for the 560m 2x-scale three realms: Frozen Viaduct, Glacier Gorge, Sunken Astrolabe, and Aqueduct Amphitheater.
   function monuments(b, w) {
-    // 1. SNOW MEGALITH: 12m-tall Frozen Viaduct spanning the snow valley at z ≈ -26 with a 14m central gap
-    const deckY = w.height(-6, -26) + 9.2;
-    const bridgeSpans = [[-34, -12], [2, 22]];
+    // 1. SNOW MEGALITH: 13m-tall Frozen Viaduct spanning the 140m snow basin at z = -46 with a 20m central gap
+    const deckY = w.height(-4, -46) + 10.5;
+    const bridgeSpans = [[-56, -14], [6, 46]];
     for (const [x0, x1] of bridgeSpans) {
-      const piers = 3, stepX = (x1 - x0) / (piers - 1);
+      const piers = 4, stepX = (x1 - x0) / (piers - 1);
       for (let i = 0; i < piers; i++) {
-        const px = x0 + i * stepX, pz = -26, gy = w.height(px, pz);
-        const h = Math.max(3, deckY - gy);
-        // Tall tapered granite pier + frost cap + bronze collar
-        b.box(px, gy - 0.8, pz, 2.5, h + 0.8, 3.2, stone[3]);
-        b.box(px, gy + h * 0.45, pz, 2.8, 0.38, 3.5, stone[1]);
-        b.box(px, deckY - 0.55, pz, 2.9, 0.24, 3.6, verdigris[0]);
-        block(w, px, pz, 1.45, h);
-        // Arch ribs between piers
+        const px = x0 + i * stepX, pz = -46, gy = w.height(px, pz);
+        const h = Math.max(4, deckY - gy);
+        b.box(px, gy - 1.0, pz, 2.8, h + 1.0, 3.6, stone[3]);
+        b.box(px, gy + h * 0.45, pz, 3.2, 0.44, 4.0, stone[1]);
+        b.box(px, deckY - 0.6, pz, 3.3, 0.28, 4.1, verdigris[0]);
+        block(w, px, pz, 1.65, h);
         if (i < piers - 1) {
           const nx = px + stepX, midX = (px + nx) * 0.5;
-          for (const sz of [-1.25, 1.25]) {
-            b.beam([px + 0.8, deckY - 3.6, pz + sz], [midX, deckY - 0.65, pz + sz], 0.46, stone[0]);
-            b.beam([midX, deckY - 0.65, pz + sz], [nx - 0.8, deckY - 3.6, pz + sz], 0.46, stone[0]);
+          for (const sz of [-1.45, 1.45]) {
+            b.beam([px + 0.9, deckY - 4.2, pz + sz], [midX, deckY - 0.7, pz + sz], 0.55, stone[0]);
+            b.beam([midX, deckY - 0.7, pz + sz], [nx - 0.9, deckY - 4.2, pz + sz], 0.55, stone[0]);
           }
         }
       }
-      // Walkable deck slab + snow crust + low notched parapets
-      const cx = (x0 + x1) * 0.5, len = x1 - x0 + 2.4;
-      b.box(cx, deckY - 0.42, -26, len, 0.48, 3.6, stone[2]);
-      b.box(cx, deckY + 0.05, -26, len - 0.2, 0.10, 3.3, snow);
-      for (const sz of [-1.62, 1.62]) {
-        b.box(cx, deckY + 0.10, -26 + sz, len, 0.52, 0.34, stone[0]);
-        b.box(cx, deckY + 0.62, -26 + sz, len, 0.09, 0.36, snowShade);
+      const cx = (x0 + x1) * 0.5, len = x1 - x0 + 2.8;
+      b.box(cx, deckY - 0.45, -46, len, 0.54, 4.0, stone[2]);
+      b.box(cx, deckY + 0.08, -46, len - 0.2, 0.12, 3.7, snow);
+      for (const sz of [-1.82, 1.82]) {
+        b.box(cx, deckY + 0.12, -46 + sz, len, 0.58, 0.38, stone[0]);
+        b.box(cx, deckY + 0.70, -46 + sz, len, 0.10, 0.40, snowShade);
       }
-      // Glowing bronze survey beacons at the broken bridge lips
       const lipX = x0 < 0 ? x1 : x0;
-      for (const sz of [-1.45, 1.45]) {
-        b.column(lipX, deckY + 0.12, -26 + sz, 0.22, 0.15, 1.65, 8, brass);
-        b.column(lipX, deckY + 1.77, -26 + sz, 0.26, 0.06, 0.32, 8, brassBright);
+      for (const sz of [-1.62, 1.62]) {
+        b.column(lipX, deckY + 0.14, -46 + sz, 0.25, 0.16, 1.9, 8, brass);
+        b.column(lipX, deckY + 2.04, -46 + sz, 0.30, 0.06, 0.36, 8, brassBright);
       }
     }
 
-    // 2. DESERT MEGALITH: 26m-diameter Sunken Bronze Astrolabe Arena at (-18, -114)
-    const ax = -18, az = -114, ay = w.height(ax, az);
-    // Stepped sandstone sanctuary floor & central sundial-astrolabe plinth
-    b.column(ax, ay - 0.5, az, 12.6, 12.2, 0.65, 24, sandstone[2]);
-    b.column(ax, ay + 0.15, az, 10.4, 10.1, 0.22, 24, sandstone[0]);
-    b.column(ax, ay + 0.37, az, 2.1, 1.7, 0.55, 12, sandstone[3]);
-    b.column(ax, ay + 0.92, az, 1.5, 1.4, 0.14, 12, verdigris[0]);
-    // 8 towering weathered radial sandstone obelisks framing the arena
+    // 1.5 NECK 1 GATEHOUSE: Towering Glacier Prayer-Flag Gorge rock pillars pinching z = -136 to ~20m width
+    for (const [dx, dz, rx, rz, h, seed] of [
+      [-14.5, -130, 5.5, 7.5, 14.5, 11], [15.0, -132, 5.8, 7.2, 15.2, 12],
+      [-15.5, -142, 6.2, 8.0, 16.5, 13], [16.2, -144, 6.0, 7.8, 15.8, 14]
+    ]) outcrop(b, w, 4 + dx, dz, rx, rz, h, seed);
+
+    // 2. DESERT MEGALITH: 36m-diameter Sunken Bronze Astrolabe Arena at (-34, -225)
+    const ax = -34, az = -225, ay = w.height(ax, az);
+    b.column(ax, ay - 0.6, az, 16.8, 16.2, 0.75, 24, sandstone[2]);
+    b.column(ax, ay + 0.15, az, 14.0, 13.6, 0.25, 24, sandstone[0]);
+    b.column(ax, ay + 0.40, az, 2.5, 2.0, 0.65, 12, sandstone[3]);
+    b.column(ax, ay + 1.05, az, 1.8, 1.7, 0.16, 12, verdigris[0]);
     for (let i = 0; i < 8; i++) {
       const ang = tau * i / 8 + 0.2;
-      const rx = ax + Math.cos(ang) * 11.4, rz = az + Math.sin(ang) * 11.4, ry = w.height(rx, rz);
-      const h = 6.2 + (i % 3) * 2.4;
-      b.column(rx, ry - 0.6, rz, 0.95, 0.62, h + 0.6, 8, sandstone[i % 4], ang);
-      b.column(rx, ry + h - 0.18, rz, 0.72, 0.72, 0.22, 8, verdigris[0], ang);
-      block(w, rx, rz, 0.95, h);
+      const rx = ax + Math.cos(ang) * 15.2, rz = az + Math.sin(ang) * 15.2, ry = w.height(rx, rz);
+      const h = 8.2 + (i % 3) * 3.0;
+      b.column(rx, ry - 0.8, rz, 1.15, 0.74, h + 0.8, 8, sandstone[i % 4], ang);
+      b.column(rx, ry + h - 0.22, rz, 0.86, 0.86, 0.26, 8, verdigris[0], ang);
+      block(w, rx, rz, 1.15, h);
     }
-    // Giant fixed tilted outer bronze astrolabe ring (radius 13.5m, half-buried in dunes!)
-    const segs = 36, R = 13.5, tilt = 0.52, yaw = 0.38;
+    const segs = 36, R = 18.0, tilt = 0.52, yaw = 0.38;
     const ct = Math.cos(tilt), st = Math.sin(tilt), cy = Math.cos(yaw), sy = Math.sin(yaw);
     const ringPt = (a, rad) => {
       const lx = Math.cos(a) * rad, ly = Math.sin(a) * rad;
       const ty = ly * ct, tz = ly * st;
-      return [ax + lx * cy + tz * sy, ay + 4.4 + ty, az - lx * sy + tz * cy];
+      return [ax + lx * cy + tz * sy, ay + 5.8 + ty, az - lx * sy + tz * cy];
     };
     for (let i = 0; i < segs; i++) {
       const a0 = tau * i / segs, a1 = tau * (i + 1) / segs;
       const p0 = ringPt(a0, R), p1 = ringPt(a1, R);
-      if (p0[1] < ay - 2.5 && p1[1] < ay - 2.5) continue;
-      b.beam(p0, p1, 0.58, i % 3 === 0 ? brassBright : brass);
-      b.beam(ringPt(a0, R - 0.75), ringPt(a1, R - 0.75), 0.24, verdigris[0]);
-      if (i % 4 === 0) b.beam(ringPt(a0, R - 1.3), ringPt(a0, R + 0.6), 0.16, brassBright);
+      if (p0[1] < ay - 3.2 && p1[1] < ay - 3.2) continue;
+      b.beam(p0, p1, 0.72, i % 3 === 0 ? brassBright : brass);
+      b.beam(ringPt(a0, R - 0.95), ringPt(a1, R - 0.95), 0.30, verdigris[0]);
+      if (i % 4 === 0) b.beam(ringPt(a0, R - 1.6), ringPt(a0, R + 0.8), 0.20, brassBright);
     }
 
-    // 3. GOBI MEGALITH: 34m-radius Semi-Circular Aqueduct Amphitheater embracing the oasis basin
-    const gx = -6, gz = -256, gRad = 34, gDeck = w.height(gx, gz) + 10.6;
-    const archCount = 11;
+    // 3. GOBI MEGALITH: 52m-radius Semi-Circular Aqueduct Amphitheater embracing the 150m oasis basin
+    const gx = -10, gz = -476, gRad = 52, gDeck = w.height(gx, gz) + 12.5;
+    const archCount = 13;
     const gPts = [];
     for (let i = 0; i <= archCount; i++) {
-      const a = Math.PI * (0.04 + 0.92 * i / archCount); // spans East -> North behind Spring -> West
+      const a = Math.PI * (0.04 + 0.92 * i / archCount);
       const px = gx + Math.cos(a) * gRad, pz = gz - Math.sin(a) * gRad;
       gPts.push([px, pz, a]);
     }
     for (let i = 0; i < gPts.length; i++) {
-      const [px, pz, a] = gPts[i], py = w.height(px, pz), h = Math.max(4, gDeck - py);
-      b.box(px, py - 0.8, pz, 2.3, h + 0.8, 2.3, gobiStone[i % 4], -a);
-      b.box(px, py + h * 0.5, pz, 2.6, 0.35, 2.6, sandstone[2], -a);
-      b.box(px, gDeck - 0.4, pz, 2.7, 0.26, 2.7, verdigris[0], -a);
-      block(w, px, pz, 1.3, h);
-      if (i < gPts.length - 1 && i !== 5) { // leave dramatic broken crown gap directly behind spring
+      const [px, pz, a] = gPts[i], py = w.height(px, pz), h = Math.max(5, gDeck - py);
+      b.box(px, py - 1.0, pz, 2.7, h + 1.0, 2.7, gobiStone[i % 4], -a);
+      b.box(px, py + h * 0.5, pz, 3.1, 0.42, 3.1, sandstone[2], -a);
+      b.box(px, gDeck - 0.45, pz, 3.2, 0.32, 3.2, verdigris[0], -a);
+      block(w, px, pz, 1.5, h);
+      if (i < gPts.length - 1 && i !== 6) {
         const [nx, nz] = gPts[i + 1];
         const mx = (px + nx) * 0.5, mz = (pz + nz) * 0.5;
-        b.beam([px, gDeck - 3.4, pz], [mx, gDeck - 0.5, mz], 0.52, gobiStone[1]);
-        b.beam([mx, gDeck - 0.5, mz], [nx, gDeck - 3.4, nz], 0.52, gobiStone[1]);
-        b.beam([px, gDeck + 0.15, pz], [nx, gDeck + 0.15, nz], 1.35, sandstone[2]);
-        b.beam([px, gDeck + 0.95, pz], [nx, gDeck + 0.95, nz], 0.24, verdigris[1]);
+        b.beam([px, gDeck - 4.0, pz], [mx, gDeck - 0.6, mz], 0.62, gobiStone[1]);
+        b.beam([mx, gDeck - 0.6, mz], [nx, gDeck - 4.0, nz], 0.62, gobiStone[1]);
+        b.beam([px, gDeck + 0.18, pz], [nx, gDeck + 0.18, nz], 1.6, sandstone[2]);
+        b.beam([px, gDeck + 1.1, pz], [nx, gDeck + 1.1, nz], 0.30, verdigris[1]);
       }
     }
 
-    // 4. Four Bronze Updraft Wind-Vent Rings (daytime super-jump pads to reach monumental heights)
+    // 4. Four Bronze Updraft Wind-Vent Rings
     if (w.updrafts) {
       for (const u of w.updrafts) {
         const uy = w.height(u.x, u.z);
-        b.column(u.x, uy - 0.15, u.z, 2.1, 1.9, 0.26, 16, stone[3]);
-        b.column(u.x, uy + 0.11, u.z, 1.75, 1.65, 0.12, 16, brass);
-        b.column(u.x, uy + 0.22, u.z, 1.35, 1.35, 0.05, 16, verdigris[1]);
+        b.column(u.x, uy - 0.18, u.z, 2.5, 2.2, 0.30, 16, stone[3]);
+        b.column(u.x, uy + 0.12, u.z, 2.05, 1.92, 0.14, 16, brass);
+        b.column(u.x, uy + 0.26, u.z, 1.55, 1.55, 0.06, 16, verdigris[1]);
       }
     }
   }
 
-  // Rotating inner golden astrolabe ring (drawn dynamically by game.js)
+  // Rotating inner golden astrolabe ring (radius 12.5m for 2x scale)
   function astrolabeRing(b) {
-    const segs = 32, R = 9.4;
+    const segs = 32, R = 12.5;
     for (let i = 0; i < segs; i++) {
       const a0 = tau * i / segs, a1 = tau * (i + 1) / segs;
       const p0 = [Math.cos(a0) * R, Math.sin(a0) * R, 0], p1 = [Math.cos(a1) * R, Math.sin(a1) * R, 0];
-      b.beam(p0, p1, 0.34, i % 2 ? brassBright : '#96efe0');
-      if (i % 4 === 0) b.beam([Math.cos(a0) * (R - 1.1), Math.sin(a0) * (R - 1.1), 0], [Math.cos(a0) * (R + 0.4), Math.sin(a0) * (R + 0.4), 0], 0.14, brassBright);
+      b.beam(p0, p1, 0.42, i % 2 ? brassBright : '#96efe0');
+      if (i % 4 === 0) b.beam([Math.cos(a0) * (R - 1.4), Math.sin(a0) * (R - 1.4), 0], [Math.cos(a0) * (R + 0.5), Math.sin(a0) * (R + 0.5), 0], 0.18, brassBright);
     }
     for (let i = 0; i < 4; i++) {
       const a = tau * i / 4;
-      b.beam([Math.cos(a) * R, Math.sin(a) * R, 0], [0, 0, 0], 0.12, verdigris[1]);
+      b.beam([Math.cos(a) * R, Math.sin(a) * R, 0], [0, 0, 0], 0.15, verdigris[1]);
     }
   }
 
-  // Night-only solidified spectral star-bridge spanning the 14m Frozen Viaduct gap!
+  // Night-only solidified spectral star-bridge spanning the 20m Frozen Viaduct gap at z = -46!
   function starBridge(b, w) {
-    const deckY = w.height(-6, -26) + 9.2;
-    const x0 = -12, x1 = 2, cx = (x0 + x1) * 0.5, len = x1 - x0;
-    b.box(cx, deckY - 0.14, -26, len, 0.22, 3.0, '#72f0dc');
-    for (const sz of [-1.42, 1.42]) {
-      b.beam([x0, deckY + 0.16, -26 + sz], [x1, deckY + 0.16, -26 + sz], 0.11, '#ffe399');
+    const deckY = w.height(-4, -46) + 10.5;
+    const x0 = -14, x1 = 6, cx = (x0 + x1) * 0.5, len = x1 - x0;
+    b.box(cx, deckY - 0.16, -46, len, 0.24, 3.5, '#72f0dc');
+    for (const sz of [-1.62, 1.62]) {
+      b.beam([x0, deckY + 0.18, -46 + sz], [x1, deckY + 0.18, -46 + sz], 0.13, '#ffe399');
     }
-    for (let x = x0 + 1.5; x < x1; x += 2.2) {
-      b.beam([x, deckY + 0.08, -27.4], [x, deckY + 0.08, -24.6], 0.08, '#c5fff2');
+    for (let x = x0 + 1.8; x < x1; x += 2.6) {
+      b.beam([x, deckY + 0.10, -47.6], [x, deckY + 0.10, -44.4], 0.09, '#c5fff2');
     }
   }
 
-  // Jumpable stepped overlooks and outer Gobi basin aqueduct piers for the bead-on-a-string micro-hubs.
+  // Jumpable stepped overlooks and outer Gobi basin aqueduct piers for the 560m micro-hubs.
   function beadOverlooks(b, w) {
-    // 1. Snow micro-basin western overlook (x=-24, z=-26): 3 walkable jump tiers
-    const sx = -24, sz = -26, sy = w.height(sx, sz);
+    const sx = -36, sz = -46, sy = w.height(sx, sz);
     const snowSteps = [
-      [sx + 2.3, sz + 1.2, 1.7, 0.65, 1.7],
-      [sx + 1.2, sz + 0.5, 1.8, 1.32, 1.8],
-      [sx, sz, 2.3, 1.98, 2.3]
+      [sx + 2.5, sz + 1.4, 1.9, 0.72, 1.9],
+      [sx + 1.3, sz + 0.6, 2.0, 1.45, 2.0],
+      [sx, sz, 2.6, 2.15, 2.6]
     ];
     for (let i = 0; i < snowSteps.length; i++) {
-      const [px, pz, pw, ph, pd] = snowSteps[i], base = Math.min(sy, w.height(px, pz)) - 0.5;
+      const [px, pz, pw, ph, pd] = snowSteps[i], base = Math.min(sy, w.height(px, pz)) - 0.6;
       b.box(px, base, pz, pw, sy + ph - base, pd, stone[i % stone.length]);
       b.box(px, sy + ph - 0.06, pz, pw + 0.08, 0.07, pd + 0.08, i === 2 ? snow : snowShade);
     }
-    b.column(sx - 0.8, sy + 1.98, sz - 0.8, 0.16, 0.10, 1.35, 8, brass);
-    b.beam([sx - 0.8, sy + 3.15, sz - 0.8], [sx - 0.8, sy + 3.15, sz - 1.45], 0.04, brassBright);
+    b.column(sx - 0.9, sy + 2.15, sz - 0.9, 0.18, 0.11, 1.45, 8, brass);
 
-    // 2. Desert western high sand-ridge overlook (-23.5, -102) & eastern caravan lookout (18.5, -112)
-    for (const [ox, oz, dir] of [[-23.5, -102, 1], [18.5, -112, -1]]) {
+    for (const [ox, oz, dir] of [[-42, -206, 1], [32, -210, -1]]) {
       const oy = w.height(ox, oz);
-      for (const [dx, dz, pw, ph] of [[dir * 1.65, 0.8, 1.65, 0.64], [0, 0, 2.2, 1.30]]) {
-        const px = ox + dx, pz = oz + dz, base = Math.min(oy, w.height(px, pz)) - 0.55;
+      for (const [dx, dz, pw, ph] of [[dir * 1.8, 0.9, 1.8, 0.70], [0, 0, 2.5, 1.40]]) {
+        const px = ox + dx, pz = oz + dz, base = Math.min(oy, w.height(px, pz)) - 0.6;
         b.box(px, base, pz, pw, oy + ph - base, pw, sandstone[ph > 1 ? 0 : 2]);
         b.box(px, oy + ph - 0.05, pz, pw * 0.84, 0.06, pw * 0.84, verdigris[0]);
       }
-      b.column(ox - dir * 0.72, oy + 1.30, oz - 0.72, 0.12, 0.08, 1.15, 8, sandstone[1]);
-      b.column(ox - dir * 0.72, oy + 2.45, oz - 0.72, 0.16, 0.04, 0.22, 8, brass);
+      b.column(ox - dir * 0.8, oy + 1.40, oz - 0.8, 0.14, 0.09, 1.25, 8, sandstone[1]);
+      b.column(ox - dir * 0.8, oy + 2.65, oz - 0.8, 0.18, 0.04, 0.24, 8, brass);
     }
 
-    // 3. Wide Gobi terminal basin aqueduct piers framing the 90m oasis basin
-    const piers = [[-26, -236, 0.25], [-22, -258, -0.35], [24, -244, -0.22], [18, -262, 0.40]];
+    const piers = [[-42, -454, 0.25], [-36, -492, -0.35], [38, -462, -0.22], [28, -498, 0.40]];
     for (let i = 0; i < piers.length; i++) {
-      const [px, pz, yaw] = piers[i], py = w.height(px, pz), h = 2.6 + (i % 2) * 0.9;
-      b.box(px, py - 0.45, pz, 1.55, h + 0.45, 1.35, gobiStone[i % 4], yaw);
-      b.box(px, py + h - 0.12, pz, 1.72, 0.18, 1.52, verdigris[0], yaw);
-      b.box(px, py + h + 0.06, pz, 1.22, 0.28, 1.12, sandstone[1], yaw);
-      block(w, px, pz, 0.95, h + 0.3);
+      const [px, pz, yaw] = piers[i], py = w.height(px, pz), h = 3.2 + (i % 2) * 1.0;
+      b.box(px, py - 0.5, pz, 1.8, h + 0.5, 1.5, gobiStone[i % 4], yaw);
+      b.box(px, py + h - 0.14, pz, 2.0, 0.20, 1.7, verdigris[0], yaw);
+      b.box(px, py + h + 0.06, pz, 1.4, 0.32, 1.25, sandstone[1], yaw);
+      block(w, px, pz, 1.1, h + 0.3);
     }
   }
 
@@ -965,7 +962,7 @@
     if (w.steles) {
       w.steles.forEach((s, i) => stele(b, w, s.x, s.z, s.yaw || 0, i === 0));
     }
-    for (const [x, z, seed] of [[-3.2, 8.5, 1], [-7.0, -16, 2], [-9.5, -30, 3], [-6.5, -56, 4]]) {
+    for (const [x, z, seed] of [[-5, 14, 1], [-12, -28, 2], [-12, -58, 3], [2, -104, 4]]) {
       cairn(b, w, x, z, seed);
     }
   }
@@ -981,7 +978,7 @@
     const prayerCols = ['#d96846', '#e8b954', '#4a9e95', '#e6dec8', '#c45b44', '#5680a6'];
     for (let i = 0; i < 6; i++) {
       const t = i / 5;
-      const px = 7.8 + t * 2.75, pz = -72.9 - t * 3.05;
+      const px = 6.3 + t * 3.35, pz = -134.1 - t * 3.95;
       const py = w.height(px, pz) + 1.48 - Math.sin(t * Math.PI) * 0.10;
       pennant(b, [px, py, pz], 0.72, 0.68, 0.62, 0.34, 0.28, 4, 2,
         [prayerCols[i]], null, 1.8 + i * 0.7, false);
