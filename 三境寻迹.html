@@ -1311,6 +1311,143 @@ body.finale #notice{bottom:8%}
     }
   }
 
+  // Monumental landmarks for the three realms: Frozen Viaduct, Sunken Astrolabe, and Aqueduct Amphitheater.
+  function monuments(b, w) {
+    // 1. SNOW MEGALITH: 12m-tall Frozen Viaduct spanning the snow valley at z ≈ -26 with a 14m central gap
+    const deckY = w.height(-6, -26) + 9.2;
+    const bridgeSpans = [[-34, -12], [2, 22]];
+    for (const [x0, x1] of bridgeSpans) {
+      const piers = 3, stepX = (x1 - x0) / (piers - 1);
+      for (let i = 0; i < piers; i++) {
+        const px = x0 + i * stepX, pz = -26, gy = w.height(px, pz);
+        const h = Math.max(3, deckY - gy);
+        // Tall tapered granite pier + frost cap + bronze collar
+        b.box(px, gy - 0.8, pz, 2.5, h + 0.8, 3.2, stone[3]);
+        b.box(px, gy + h * 0.45, pz, 2.8, 0.38, 3.5, stone[1]);
+        b.box(px, deckY - 0.55, pz, 2.9, 0.24, 3.6, verdigris[0]);
+        block(w, px, pz, 1.45, h);
+        // Arch ribs between piers
+        if (i < piers - 1) {
+          const nx = px + stepX, midX = (px + nx) * 0.5;
+          for (const sz of [-1.25, 1.25]) {
+            b.beam([px + 0.8, deckY - 3.6, pz + sz], [midX, deckY - 0.65, pz + sz], 0.46, stone[0]);
+            b.beam([midX, deckY - 0.65, pz + sz], [nx - 0.8, deckY - 3.6, pz + sz], 0.46, stone[0]);
+          }
+        }
+      }
+      // Walkable deck slab + snow crust + low notched parapets
+      const cx = (x0 + x1) * 0.5, len = x1 - x0 + 2.4;
+      b.box(cx, deckY - 0.42, -26, len, 0.48, 3.6, stone[2]);
+      b.box(cx, deckY + 0.05, -26, len - 0.2, 0.10, 3.3, snow);
+      for (const sz of [-1.62, 1.62]) {
+        b.box(cx, deckY + 0.10, -26 + sz, len, 0.52, 0.34, stone[0]);
+        b.box(cx, deckY + 0.62, -26 + sz, len, 0.09, 0.36, snowShade);
+      }
+      // Glowing bronze survey beacons at the broken bridge lips
+      const lipX = x0 < 0 ? x1 : x0;
+      for (const sz of [-1.45, 1.45]) {
+        b.column(lipX, deckY + 0.12, -26 + sz, 0.22, 0.15, 1.65, 8, brass);
+        b.column(lipX, deckY + 1.77, -26 + sz, 0.26, 0.06, 0.32, 8, brassBright);
+      }
+    }
+
+    // 2. DESERT MEGALITH: 26m-diameter Sunken Bronze Astrolabe Arena at (-18, -114)
+    const ax = -18, az = -114, ay = w.height(ax, az);
+    // Stepped sandstone sanctuary floor & central sundial-astrolabe plinth
+    b.column(ax, ay - 0.5, az, 12.6, 12.2, 0.65, 24, sandstone[2]);
+    b.column(ax, ay + 0.15, az, 10.4, 10.1, 0.22, 24, sandstone[0]);
+    b.column(ax, ay + 0.37, az, 2.1, 1.7, 0.55, 12, sandstone[3]);
+    b.column(ax, ay + 0.92, az, 1.5, 1.4, 0.14, 12, verdigris[0]);
+    // 8 towering weathered radial sandstone obelisks framing the arena
+    for (let i = 0; i < 8; i++) {
+      const ang = tau * i / 8 + 0.2;
+      const rx = ax + Math.cos(ang) * 11.4, rz = az + Math.sin(ang) * 11.4, ry = w.height(rx, rz);
+      const h = 6.2 + (i % 3) * 2.4;
+      b.column(rx, ry - 0.6, rz, 0.95, 0.62, h + 0.6, 8, sandstone[i % 4], ang);
+      b.column(rx, ry + h - 0.18, rz, 0.72, 0.72, 0.22, 8, verdigris[0], ang);
+      block(w, rx, rz, 0.95, h);
+    }
+    // Giant fixed tilted outer bronze astrolabe ring (radius 13.5m, half-buried in dunes!)
+    const segs = 36, R = 13.5, tilt = 0.52, yaw = 0.38;
+    const ct = Math.cos(tilt), st = Math.sin(tilt), cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const ringPt = (a, rad) => {
+      const lx = Math.cos(a) * rad, ly = Math.sin(a) * rad;
+      const ty = ly * ct, tz = ly * st;
+      return [ax + lx * cy + tz * sy, ay + 4.4 + ty, az - lx * sy + tz * cy];
+    };
+    for (let i = 0; i < segs; i++) {
+      const a0 = tau * i / segs, a1 = tau * (i + 1) / segs;
+      const p0 = ringPt(a0, R), p1 = ringPt(a1, R);
+      if (p0[1] < ay - 2.5 && p1[1] < ay - 2.5) continue;
+      b.beam(p0, p1, 0.58, i % 3 === 0 ? brassBright : brass);
+      b.beam(ringPt(a0, R - 0.75), ringPt(a1, R - 0.75), 0.24, verdigris[0]);
+      if (i % 4 === 0) b.beam(ringPt(a0, R - 1.3), ringPt(a0, R + 0.6), 0.16, brassBright);
+    }
+
+    // 3. GOBI MEGALITH: 34m-radius Semi-Circular Aqueduct Amphitheater embracing the oasis basin
+    const gx = -6, gz = -256, gRad = 34, gDeck = w.height(gx, gz) + 10.6;
+    const archCount = 11;
+    const gPts = [];
+    for (let i = 0; i <= archCount; i++) {
+      const a = Math.PI * (0.04 + 0.92 * i / archCount); // spans East -> North behind Spring -> West
+      const px = gx + Math.cos(a) * gRad, pz = gz - Math.sin(a) * gRad;
+      gPts.push([px, pz, a]);
+    }
+    for (let i = 0; i < gPts.length; i++) {
+      const [px, pz, a] = gPts[i], py = w.height(px, pz), h = Math.max(4, gDeck - py);
+      b.box(px, py - 0.8, pz, 2.3, h + 0.8, 2.3, gobiStone[i % 4], -a);
+      b.box(px, py + h * 0.5, pz, 2.6, 0.35, 2.6, sandstone[2], -a);
+      b.box(px, gDeck - 0.4, pz, 2.7, 0.26, 2.7, verdigris[0], -a);
+      block(w, px, pz, 1.3, h);
+      if (i < gPts.length - 1 && i !== 5) { // leave dramatic broken crown gap directly behind spring
+        const [nx, nz] = gPts[i + 1];
+        const mx = (px + nx) * 0.5, mz = (pz + nz) * 0.5;
+        b.beam([px, gDeck - 3.4, pz], [mx, gDeck - 0.5, mz], 0.52, gobiStone[1]);
+        b.beam([mx, gDeck - 0.5, mz], [nx, gDeck - 3.4, nz], 0.52, gobiStone[1]);
+        b.beam([px, gDeck + 0.15, pz], [nx, gDeck + 0.15, nz], 1.35, sandstone[2]);
+        b.beam([px, gDeck + 0.95, pz], [nx, gDeck + 0.95, nz], 0.24, verdigris[1]);
+      }
+    }
+
+    // 4. Four Bronze Updraft Wind-Vent Rings (daytime super-jump pads to reach monumental heights)
+    if (w.updrafts) {
+      for (const u of w.updrafts) {
+        const uy = w.height(u.x, u.z);
+        b.column(u.x, uy - 0.15, u.z, 2.1, 1.9, 0.26, 16, stone[3]);
+        b.column(u.x, uy + 0.11, u.z, 1.75, 1.65, 0.12, 16, brass);
+        b.column(u.x, uy + 0.22, u.z, 1.35, 1.35, 0.05, 16, verdigris[1]);
+      }
+    }
+  }
+
+  // Rotating inner golden astrolabe ring (drawn dynamically by game.js)
+  function astrolabeRing(b) {
+    const segs = 32, R = 9.4;
+    for (let i = 0; i < segs; i++) {
+      const a0 = tau * i / segs, a1 = tau * (i + 1) / segs;
+      const p0 = [Math.cos(a0) * R, Math.sin(a0) * R, 0], p1 = [Math.cos(a1) * R, Math.sin(a1) * R, 0];
+      b.beam(p0, p1, 0.34, i % 2 ? brassBright : '#96efe0');
+      if (i % 4 === 0) b.beam([Math.cos(a0) * (R - 1.1), Math.sin(a0) * (R - 1.1), 0], [Math.cos(a0) * (R + 0.4), Math.sin(a0) * (R + 0.4), 0], 0.14, brassBright);
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = tau * i / 4;
+      b.beam([Math.cos(a) * R, Math.sin(a) * R, 0], [0, 0, 0], 0.12, verdigris[1]);
+    }
+  }
+
+  // Night-only solidified spectral star-bridge spanning the 14m Frozen Viaduct gap!
+  function starBridge(b, w) {
+    const deckY = w.height(-6, -26) + 9.2;
+    const x0 = -12, x1 = 2, cx = (x0 + x1) * 0.5, len = x1 - x0;
+    b.box(cx, deckY - 0.14, -26, len, 0.22, 3.0, '#72f0dc');
+    for (const sz of [-1.42, 1.42]) {
+      b.beam([x0, deckY + 0.16, -26 + sz], [x1, deckY + 0.16, -26 + sz], 0.11, '#ffe399');
+    }
+    for (let x = x0 + 1.5; x < x1; x += 2.2) {
+      b.beam([x, deckY + 0.08, -27.4], [x, deckY + 0.08, -24.6], 0.08, '#c5fff2');
+    }
+  }
+
   // Jumpable stepped overlooks and outer Gobi basin aqueduct piers for the bead-on-a-string micro-hubs.
   function beadOverlooks(b, w) {
     // 1. Snow micro-basin western overlook (x=-24, z=-26): 3 walkable jump tiers
@@ -1361,6 +1498,7 @@ body.finale #notice{bottom:8%}
     ancientRoad(b, w);
     microPOIs(b, w);
     beadOverlooks(b, w);
+    monuments(b, w);
     if (w.campfire) campfire(b, w, w.campfire.x, w.campfire.z);
     if (w.sundial) sundial(b, w, w.sundial.x, w.sundial.z);
     // Low octagonal carved trail markers (keep height <= 0.28 so glowing glyph chevrons stay clear)
@@ -1716,7 +1854,7 @@ body.finale #notice{bottom:8%}
     b.column(0, -0.02, 0, 0.21, 0.21, 0.04, 8, brassBright);
   }
 
-  window.TracesLandmarks = { build, buildFoliage, channelWater, relic, traveler, flame, sundialHand, bird, tumbleweed, shard };
+  window.TracesLandmarks = { build, buildFoliage, channelWater, relic, traveler, flame, sundialHand, bird, tumbleweed, shard, astrolabeRing, starBridge };
 })();
 
 
@@ -3591,18 +3729,26 @@ const world={
   pass:{x:4,z:-194},
   campfire:{x:-3.5,z:-14},
   sundial:{x:-6.5,z:-132},
+  astrolabe:{x:-18,z:-114},
+  updrafts:[
+    {x:-20,z:-24,label:'雪谷上升风柱'},
+    {x:14,z:-26,label:'东桥上升风柱'},
+    {x:-18,z:-104,label:'星仪上升风柱'},
+    {x:14,z:-236,label:'戈壁上升风柱'}
+  ],
   pois:[
     {x:-7.5,z:4,title:'废弃探险营地',note:'前人留下的防风木架与补给箱，积雪已掩去大半。'},
-    {x:-24,z:-26,title:'雪脊残垣瞭望台',note:'登上残垣石阶，可越过雪坡远远望见沙漠石门与风口剪影。'},
+    {x:-24,z:-26,title:'冰川断桥西阶',note:'十余米高的古石桥横跨雪谷却在中央断裂。白昼可借风柱跃上桥面，入夜后断口似有星光凝聚。'},
     {x:8.5,z:-74,title:'经幡木桩阵',note:'褪色的经幡在融雪坡的风里猎猎作响，垭口之外便是风沙盆地。'},
-    {x:-23.5,z:-102,title:'高沙脊测风台',note:'西侧沙脊地势较高，跳上石台可短暂越过贴地飞沙辨认方向。'},
+    {x:-18,z:-114,title:'沉沙巨型星仪',note:'半埋沙海的青铜星环随昼夜缓缓转动。可于此切换昼夜：白昼风柱托举登高，入夜沙暴平息、星桥浮现。'},
+    {x:-23.5,z:-102,title:'高沙脊测风台',note:'西侧沙脊地势较高，跳上石台可越过贴地飞沙辨认方向。'},
     {x:8.2,z:-118,title:'商队木车残骸',note:'断轴与车轮半埋在沙丘中，指向南方的旧商道。'},
     {x:-9.5,z:-146,title:'古驿站枯井',note:'井口早已干涸，井壁仍留着绳索磨出的深痕。'},
-    {x:6.8,z:-236,title:'风铃石阵',note:'风穿过石缝，铜铃发出清越的回响。'},
-    {x:-26,z:-236,title:'西翼古渠残墩',note:'干涸的水渠曾环绕整座戈壁盆地，如今只剩青铜嵌条的断墩。'}
+    {x:6.8,z:-236,title:'风铃石阵',note:'风穿过石缝，铜铃发出清越的回响，外围环绕着巨型古水渠回廊。'},
+    {x:-26,z:-236,title:'西翼古渠残墩',note:'宏伟的半圆水渠曾环抱整座戈壁盆地，将泉水引向远方。'}
   ],
   shards:[
-    {x:-8.0,z:-24},{x:-24.0,z:-26},{x:12.0,z:-56},{x:-23.5,z:-102},
+    {x:-8.0,z:-24},{x:-5.0,z:-26,sky:true},{x:-24.0,z:-26},{x:12.0,z:-56},{x:-23.5,z:-102},
     {x:18.5,z:-112},{x:14.0,z:-138},{x:-23.8,z:-236},{x:18.0,z:-260}
   ],
   signs:terrain.pilgrimPath.flatMap((p,i,path)=>p.marker?[{x:p.x+1.05,z:p.z,next:path[i+1]}]:[]),
@@ -3654,7 +3800,7 @@ const jumpSpeed=6.1,gravity=18.5;
 const audio=window.TracesAudio?new window.TracesAudio():null;
 let surfaces,finalShot,faceTarget=null;
 let dragToLook=false;
-let phase='menu',page='',stage=0,paused=false,clock=0,menuClock=0,last=0,simAccum=0,renderer,meshes,scanAt=-100,windAt=-100,rustleAt=-10,chimeAt=-10,tod=0,targetTod=0,echo=[0,0,0],echoDistance=Infinity,located=false,passed=false,finishAt=0,msgUntil=0,drag=null,ignoreUnlock=false,walking=0,step=0,ended=false,jumpCount=0,actionType='',actionUntil=-1;
+let phase='menu',page='',stage=0,paused=false,clock=0,menuClock=0,last=0,simAccum=0,renderer,meshes,scanAt=-100,windAt=-100,boostAt=-100,rustleAt=-10,chimeAt=-10,tod=0,targetTod=0,echo=[0,0,0],echoDistance=Infinity,located=false,passed=false,finishAt=0,msgUntil=0,drag=null,ignoreUnlock=false,walking=0,step=0,ended=false,jumpCount=0,actionType='',actionUntil=-1;
 let riftSeen=false,riftDistance=Infinity,lastBeat=-100,nextBeat=0,springAwake=false;
 let marksSeen=0,marksAligned=false,sandOpenedAt=null;
 const uncoverTime=1.1;
@@ -3683,30 +3829,23 @@ const region=()=>{
 const lookAngle=(from,to)=>Math.atan2(to.x-from.x,from.z-to.z);
 const moduloAngle=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
 function objectiveText(){
-  if(ended)return '泉眼已经苏醒';
-  if(stage===0)return '前往雪脊观测塔，寻找圣人的左眼';
+  if(ended)return '干渠复苏 · 泉眼苏醒';
+  if(stage===0)return '雪脊 · 寻目（高塔与断桥）';
   if(stage===1){
-    if(trackingTrail()){
-      if(trailLitAt!==null)return '找到穿过沙暴的路';
-      return trailScanned?'寻找附近的旧脚印':'向塔东按 Q，显出旧脚印';
-    }
-    if(located)return '前往石门，拾取圣人的左臂';
-    if(player.z>-62)return '从塔前向东，按 Q 寻找经幡方向的脚印';
-    if(player.z>world.sundial.z+3)return '按 Q 照出前方的脚印，沿足迹穿过沙暴，前往日晷';
-    return tod<.72?'在日晷等待入夜，再用左眼察看石门':'在石门附近按 Q，寻找圣人的左臂';
+    if(trackingTrail())return trailLitAt!==null?'沙海 · 循迹':'沙海 · 启目';
+    if(located)return '石门 · 寻臂';
+    return tod<.72?'古驿 · 候夜（日晷 / 星仪）':'星夜 · 映门';
   }
   if(stage===2){
     if(passed){
-      if(exposedHeart())return '前往两柱之间，拾取圣人的心脏';
-      if(sandOpenedAt!==null)return '沙层正在裂开';
-      if(marksAligned)return '刻痕已合成金色螺旋，按 F 施展回旋';
-      if(marksSeen===3)return atPillarBank()?'面向双柱，左右移动让两段刻痕接合':'回到双柱前的浅滩，面向刻痕';
-      return '前往双柱前的浅滩，按 Q 显出两道刻痕';
+      if(exposedHeart())return '双柱 · 取心';
+      if(sandOpenedAt!==null)return '沙层裂开';
+      if(marksAligned)return '双柱 · 金纹已合';
+      return marksSeen===3?'双柱 · 合纹':'浅滩 · 察柱';
     }
-    if(clock-windAt<calmDuration)return '沿分开的沙墙穿过风口';
-    return riftSeen?'按 F 旋开沙墙，穿过风口':'前往风口，按 Q 辨认沙墙裂隙';
+    return clock-windAt<calmDuration?'风口 · 穿壁':riftSeen?'风口 · 旋沙':'风口 · 辨隙';
   }
-  return '循心跳寻找最后的足迹';
+  return '戈壁 · 听心';
 }
 function compassTarget(){
   if(trackingTrail())return recoveryPrint;
@@ -3735,7 +3874,7 @@ function reset(){
   Object.assign(orbit,{yaw:-.19,pitch:-.24,actualPitch:-.24,zoom:5.4,arm:5.4,followY:y});
   document.body.classList.remove('finale');
   riftSeen=false;riftDistance=Infinity;marksSeen=0;marksAligned=false;sandOpenedAt=null;lastBeat=-100;nextBeat=0;springAwake=false;echo=[0,0,0];finalShot=null;
-  stage=0;clock=0;simAccum=0;scanAt=windAt=-100;rustleAt=-10;chimeAt=-10;faceTarget=null;tod=0;targetTod=0;echoDistance=Infinity;located=false;passed=false;ended=false;walking=step=finishAt=0;msgUntil=0;jumpCount=0;actionType='';actionUntil=-1;foundSteles.clear();foundShards.clear();particles.length=0;footprints.length=0;keys.clear();drag=null;$('notice').textContent='';$('prompt').hidden=true;
+  stage=0;clock=0;simAccum=0;scanAt=windAt=boostAt=-100;rustleAt=-10;chimeAt=-10;faceTarget=null;tod=0;targetTod=0;echoDistance=Infinity;located=false;passed=false;ended=false;walking=step=finishAt=0;msgUntil=0;jumpCount=0;actionType='';actionUntil=-1;foundSteles.clear();foundShards.clear();particles.length=0;footprints.length=0;keys.clear();drag=null;$('notice').textContent='';$('prompt').hidden=true;
 }
 function scene(next){phase=next;document.body.dataset.scene=next;$('menu').hidden=next!=='menu';$('caption').hidden=next!=='menu';$('play').hidden=next!=='play';}
 function tell(message,duration=3){$('notice').textContent=message;msgUntil=clock+duration;}
@@ -3943,7 +4082,13 @@ function ability(key){
       audio?.calm();spawnBurst('windWave',h.x,y+.35,h.z);spawnBurst('calm',h.x,y+.24,h.z);
       tell('回旋沿刻痕穿入地面。去两柱之间取回心脏。',5);hud();return;
     }
-    if(distance(player,world.pass)>riftReach){tell('要靠近峡谷风口，左臂才能触及沙墙。');return;}
+    if(distance(player,world.pass)>riftReach){
+      if(clock-boostAt<4)return;
+      boostAt=clock;actionType='calm';actionUntil=clock+.55;
+      player.grounded=false;player.vy=Math.max(player.vy,jumpSpeed*1.65);player.airTime=0;
+      audio?.calm();spawnBurst('windWave',player.x,player.y+.35,player.z);spawnBurst('calm',player.x,player.y+.8,player.z);
+      tell('左臂回旋托起一阵疾风！',2.4);return;
+    }
     if(!riftSeen){tell('先按 Q，用左眼辨认沙墙裂隙。');return;}
     if(clock-windAt<calmCooldown)return;
     windAt=clock;actionType='calm';actionUntil=clock+.55;
@@ -3952,20 +4097,21 @@ function ability(key){
   }
 }
 function nearTimeAnchor(){
-  const cf=world.campfire, sd=world.sundial;
-  if(cf&&distance(player,cf)<=2.9)return {label:'篝火',obj:cf};
-  if(sd&&distance(player,sd)<=2.9)return {label:'古老日晷',obj:sd};
+  const cf=world.campfire, sd=world.sundial, as=world.astrolabe;
+  if(cf&&distance(player,cf)<=3.1)return {label:'篝火',obj:cf};
+  if(sd&&distance(player,sd)<=3.1)return {label:'古老日晷',obj:sd};
+  if(as&&distance(player,as)<=5.8)return {label:'巨型星仪',obj:as};
   return null;
 }
 function toggleTimeOfDay(){
   const anchor=nearTimeAnchor();
-  if(!anchor){tell('需靠近篝火或古老日晷才能切换时间。');return;}
+  if(!anchor){tell('需靠近篝火、古老日晷或巨型星仪才能切换时间。');return;}
   faceTarget={x:anchor.obj.x,z:anchor.obj.z,until:clock+.45};
   const nextStep=(Math.round(targetTod*2)+1)%3;
   targetTod=nextStep*0.5;
   actionType='pick';actionUntil=clock+.45;
   audio?.timeShift(targetTod>.7);
-  tell(nextStep===1?'黄昏将至，长影斜照沙海。':nextStep===2?'夜幕降临，星轨与荧光显现。':'晨光破晓，山谷重归明亮。',4.5);
+  tell(nextStep===1?'黄昏将至，长影斜照沙海，星仪缓缓转动。':nextStep===2?'夜幕降临：风沙平息，星桥与星轨在夜空凝聚。':'晨光破晓：白昼风柱苏醒，可乘风跃上高台。',4.5);
   hud();
 }
 function nearPoi(){
@@ -4079,6 +4225,9 @@ function createMeshes(){
   const bird=landmarks.bird?renderer.mesh(b=>landmarks.bird(b)):null;
   const tumbleweed=landmarks.tumbleweed?renderer.mesh(b=>landmarks.tumbleweed(b)):null;
   const shard=landmarks.shard?renderer.mesh(b=>landmarks.shard(b)):null;
+  const astrolabeRing=landmarks.astrolabeRing?renderer.mesh(b=>landmarks.astrolabeRing(b)):null;
+  let starBridgeGrid=null;
+  const starBridge=landmarks.starBridge?renderer.mesh(b=>{landmarks.starBridge(b,world);starBridgeGrid=new terrain.SurfaceGrid(b.data);}):null;
   const glyph=renderer.mesh(b=>{b.beam([-.32,.02,.16],[0,.04,-.25],.1,'#94ffe1');b.beam([0,.04,-.25],[.32,.02,.16],.1,'#94ffe1');});
   const oldTracks=renderer.swayMesh(b=>pilgrimTracks.forEach((t,i)=>{
     b.setSway(i);ancientPrint(b,t);
@@ -4124,7 +4273,7 @@ function createMeshes(){
       for(let j=1;j<rings;j++)b.quad(point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1),color);
     }
   });
-  return {stat,foliage,items,engravings,sandLids,flame,sundialHand,bird,tumbleweed,shard,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler};
+  return {stat,foliage,items,engravings,sandLids,flame,sundialHand,bird,tumbleweed,shard,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler};
 }
 function drawTrail(routes,end,age){
   for(let i=0;i<routes.length;i++){
@@ -4138,7 +4287,11 @@ function drawTrail(routes,end,age){
 function footing(x,z,ceiling=player.y+.46){
   const ground=terrain.height(x,z);
   const top=Math.max(ground+.01,ceiling);
-  return top-surfaces.cast(x,top,z,0,-1,0,top-ground);
+  let hit=surfaces.cast(x,top,z,0,-1,0,top-ground);
+  if(tod>=.62&&meshes?.starBridgeGrid&&z>-29&&z<-23&&x>-14&&x<4){
+    hit=Math.min(hit,meshes.starBridgeGrid.cast(x,top,z,0,-1,0,hit));
+  }
+  return top-hit;
 }
 function advanceHeight(dt){
   const support=footing(player.x,player.z,player.y+(player.grounded?.46:.025));
@@ -4350,9 +4503,13 @@ function simulate(dt){
   const f=Number(keys.has('KeyW'))-Number(keys.has('KeyS')),s=Number(keys.has('KeyD'))-Number(keys.has('KeyA')),len=Math.hypot(f,s);
   const oldX=player.x,oldZ=player.z;
   const surf=surfaceKind(player.x,player.z);
+  const nearUpdraft=world.updrafts?.find(u=>distance(player,u)<=2.4);
   if(player.grounded&&player.jumpUntil>=clock){
-    player.grounded=false;player.vy=jumpSpeed;player.airTime=0;player.jumpUntil=-1;
-    jumpCount++;stampFootprint(-1,1.15);stampFootprint(1,1.15);audio?.jump();spawnBurst('jump',player.x,player.y+.06,player.z);
+    const boost=nearUpdraft&&tod<.62?2.25:1;
+    player.grounded=false;player.vy=jumpSpeed*boost;player.airTime=0;player.jumpUntil=-1;
+    jumpCount++;stampFootprint(-1,1.15);stampFootprint(1,1.15);
+    if(boost>1){audio?.calm();spawnBurst('windWave',player.x,player.y+.2,player.z);tell('乘白昼上升风柱凌空跃起！',2.2);}
+    else{audio?.jump();spawnBurst('jump',player.x,player.y+.06,player.z);}
   }
   const sprint=keys.has('ShiftLeft')||keys.has('ShiftRight');
   const hL=footing(player.x-.35,player.z),hR=footing(player.x+.35,player.z);
@@ -4489,13 +4646,26 @@ function simulate(dt){
       const fx=player.x+(Math.random()-.5)*14, fz=player.z+(Math.random()-.5)*14;
       spawnBurst('firefly',fx,terrain.height(fx,fz)+.35+Math.random()*1.2,fz);
     }
+    if(tod<.62&&world.updrafts){
+      for(const u of world.updrafts){
+        if(distance(player,u)<46&&Math.random()<dt*16){
+          const a=clock*5+Math.random()*6.28, r=.4+Math.random()*1.3;
+          particles.push({x:u.x+Math.cos(a)*r,y:terrain.height(u.x,u.z)+.2,z:u.z+Math.sin(a)*r,
+            vx:-Math.sin(a)*2.2,vy:5.8+Math.random()*2.8,vz:Math.cos(a)*2.2,
+            r:1.0,g:.92,b:.66,size:1.9,life:1.1,age:0,alpha:.82,grav:-1.2});
+        }
+      }
+    }
   }
   if(world.shards){
     world.shards.forEach((sh,i)=>{
-      if(!foundShards.has(i)&&distance(player,sh)<=1.8){
+      if(foundShards.has(i))return;
+      if(sh.sky&&player.y<terrain.height(-6,-26)+7.5)return;
+      if(distance(player,sh)<=1.9){
         foundShards.add(i);
         audio?.stele();
-        spawnBurst('stele',sh.x,terrain.height(sh.x,sh.z)+.6,sh.z);
+        const sy=sh.sky?terrain.height(-6,-26)+9.8:terrain.height(sh.x,sh.z)+.6;
+        spawnBurst('stele',sh.x,sy,sh.z);
         tell('拾取星光碎片 ('+foundShards.size+' / '+world.shards.length+') · 左眼显迹延长至 '+trailDuration().toFixed(1)+' 秒',3.6);
       }
     });
@@ -4526,7 +4696,8 @@ function frame(t){
   const basinLimitFrame=terrain.corridorWidth?terrain.corridorWidth(player.z):27;
   const edgeWrap=menu?0:clamp(Math.max(Math.abs(player.x-valleyMid(player.z))-basinLimitFrame,player.z-26,-276-player.z,0)/9.5,0,1);
   const haze=menu?0:Math.min(1,windStrengthAt(player.z)+edgeWrap*.85);
-  const sandWind=menu?0:clamp((-player.z-64)/24,0,1)*clamp((player.z-world.sundial.z)/9,0,1);
+  const nightCalm=clamp((tod-.45)/.45,0,1);
+  const sandWind=menu?0:clamp((-player.z-64)/24,0,1)*clamp((player.z-world.sundial.z)/9,0,1)*(1-.70*nightCalm);
   const floor=sandWind>0?terrain.height(player.x,player.z):0;
   const sandPlane=sandWind>0?[terrain.height(player.x+1,player.z)-floor,terrain.height(player.x,player.z+1)-floor,floor]:[0,0,0];
   musicZone = musicRegion(player.z, musicZone);
@@ -4587,9 +4758,16 @@ function frame(t){
   if(meshes.shard&&world.shards){
     world.shards.forEach((sh,i)=>{
       if(foundShards.has(i))return;
-      const shY=surfaces?footing(sh.x,sh.z,terrain.height(sh.x,sh.z)+3.2):terrain.height(sh.x,sh.z);
+      const shY=sh.sky?terrain.height(-6,-26)+9.2:(surfaces?footing(sh.x,sh.z,terrain.height(sh.x,sh.z)+3.2):terrain.height(sh.x,sh.z));
       renderer.draw(meshes.shard,2,[sh.x,shY+.58+Math.sin(now*2.4+i)*.12,sh.z],now*1.4);
     });
+  }
+  if(meshes.astrolabeRing&&world.astrolabe){
+    const as=world.astrolabe, ay=terrain.height(as.x,as.z)+6.2;
+    renderer.draw(meshes.astrolabeRing,tod>=.62?4:0,[as.x,ay,as.z],now*.14+tod*Math.PI,.42+Math.sin(now*.25)*.12,now*.09);
+  }
+  if(meshes.starBridge&&tod>=.62){
+    renderer.draw(meshes.starBridge,4,[0,0,0],0);
   }
   if(activeRelic){
     const r=activeRelic,rise=stage===2?clamp((clock-sandOpenedAt-uncoverTime)/.48,0,1):1;
