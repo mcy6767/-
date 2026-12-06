@@ -757,6 +757,46 @@
     }
   }
 
+  // Jumpable stepped overlooks and outer Gobi basin aqueduct piers for the bead-on-a-string micro-hubs.
+  function beadOverlooks(b, w) {
+    // 1. Snow micro-basin western overlook (x=-24, z=-26): 3 walkable jump tiers
+    const sx = -24, sz = -26, sy = w.height(sx, sz);
+    const snowSteps = [
+      [sx + 2.3, sz + 1.2, 1.7, 0.65, 1.7],
+      [sx + 1.2, sz + 0.5, 1.8, 1.32, 1.8],
+      [sx, sz, 2.3, 1.98, 2.3]
+    ];
+    for (let i = 0; i < snowSteps.length; i++) {
+      const [px, pz, pw, ph, pd] = snowSteps[i], base = Math.min(sy, w.height(px, pz)) - 0.5;
+      b.box(px, base, pz, pw, sy + ph - base, pd, stone[i % stone.length]);
+      b.box(px, sy + ph - 0.06, pz, pw + 0.08, 0.07, pd + 0.08, i === 2 ? snow : snowShade);
+    }
+    b.column(sx - 0.8, sy + 1.98, sz - 0.8, 0.16, 0.10, 1.35, 8, brass);
+    b.beam([sx - 0.8, sy + 3.15, sz - 0.8], [sx - 0.8, sy + 3.15, sz - 1.45], 0.04, brassBright);
+
+    // 2. Desert western high sand-ridge overlook (-23.5, -102) & eastern caravan lookout (18.5, -112)
+    for (const [ox, oz, dir] of [[-23.5, -102, 1], [18.5, -112, -1]]) {
+      const oy = w.height(ox, oz);
+      for (const [dx, dz, pw, ph] of [[dir * 1.65, 0.8, 1.65, 0.64], [0, 0, 2.2, 1.30]]) {
+        const px = ox + dx, pz = oz + dz, base = Math.min(oy, w.height(px, pz)) - 0.55;
+        b.box(px, base, pz, pw, oy + ph - base, pw, sandstone[ph > 1 ? 0 : 2]);
+        b.box(px, oy + ph - 0.05, pz, pw * 0.84, 0.06, pw * 0.84, verdigris[0]);
+      }
+      b.column(ox - dir * 0.72, oy + 1.30, oz - 0.72, 0.12, 0.08, 1.15, 8, sandstone[1]);
+      b.column(ox - dir * 0.72, oy + 2.45, oz - 0.72, 0.16, 0.04, 0.22, 8, brass);
+    }
+
+    // 3. Wide Gobi terminal basin aqueduct piers framing the 90m oasis basin
+    const piers = [[-26, -236, 0.25], [-22, -258, -0.35], [24, -244, -0.22], [18, -262, 0.40]];
+    for (let i = 0; i < piers.length; i++) {
+      const [px, pz, yaw] = piers[i], py = w.height(px, pz), h = 2.6 + (i % 2) * 0.9;
+      b.box(px, py - 0.45, pz, 1.55, h + 0.45, 1.35, gobiStone[i % 4], yaw);
+      b.box(px, py + h - 0.12, pz, 1.72, 0.18, 1.52, verdigris[0], yaw);
+      b.box(px, py + h + 0.06, pz, 1.22, 0.28, 1.12, sandstone[1], yaw);
+      block(w, px, pz, 0.95, h + 0.3);
+    }
+  }
+
   function build(b, w) {
     flag(b, w);
     tower(b, w);
@@ -766,6 +806,7 @@
     midgroundRuins(b, w);
     ancientRoad(b, w);
     microPOIs(b, w);
+    beadOverlooks(b, w);
     if (w.campfire) campfire(b, w, w.campfire.x, w.campfire.z);
     if (w.sundial) sundial(b, w, w.sundial.x, w.sundial.z);
     // Low octagonal carved trail markers (keep height <= 0.28 so glowing glyph chevrons stay clear)

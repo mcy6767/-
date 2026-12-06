@@ -15,14 +15,17 @@ const world={
   sundial:{x:-6.5,z:-132},
   pois:[
     {x:-7.5,z:4,title:'废弃探险营地',note:'前人留下的防风木架与补给箱，积雪已掩去大半。'},
-    {x:8.5,z:-74,title:'经幡木桩阵',note:'褪色的经幡在融雪坡的风里猎猎作响。'},
+    {x:-24,z:-26,title:'雪脊残垣瞭望台',note:'登上残垣石阶，可越过雪坡远远望见沙漠石门与风口剪影。'},
+    {x:8.5,z:-74,title:'经幡木桩阵',note:'褪色的经幡在融雪坡的风里猎猎作响，垭口之外便是风沙盆地。'},
+    {x:-23.5,z:-102,title:'高沙脊测风台',note:'西侧沙脊地势较高，跳上石台可短暂越过贴地飞沙辨认方向。'},
     {x:8.2,z:-118,title:'商队木车残骸',note:'断轴与车轮半埋在沙丘中，指向南方的旧商道。'},
     {x:-9.5,z:-146,title:'古驿站枯井',note:'井口早已干涸，井壁仍留着绳索磨出的深痕。'},
-    {x:6.8,z:-236,title:'风铃石阵',note:'风穿过石缝，铜铃发出清越的回响。'}
+    {x:6.8,z:-236,title:'风铃石阵',note:'风穿过石缝，铜铃发出清越的回响。'},
+    {x:-26,z:-236,title:'西翼古渠残墩',note:'干涸的水渠曾环绕整座戈壁盆地，如今只剩青铜嵌条的断墩。'}
   ],
   shards:[
-    {x:-8.0,z:-24},{x:12.0,z:-56},{x:-14.0,z:-98},
-    {x:14.0,z:-138},{x:-2.0,z:-212},{x:8.0,z:-254}
+    {x:-8.0,z:-24},{x:-24.0,z:-26},{x:12.0,z:-56},{x:-23.5,z:-102},
+    {x:18.5,z:-112},{x:14.0,z:-138},{x:-23.8,z:-236},{x:18.0,z:-260}
   ],
   signs:terrain.pilgrimPath.flatMap((p,i,path)=>p.marker?[{x:p.x+1.05,z:p.z,next:path[i+1]}]:[]),
   carvings:[{x:1.5,z:-218},{x:-.8,z:-224.5},{x:-2.5,z:-229}],
@@ -299,10 +302,12 @@ function showPanel(type){
   if(!panel.open)panel.showModal();
 }
 function windZone(z){return clamp((z+212)/10,0,1)*clamp((-z-178)/12,0,1);}
+function trailDuration(){return 3.5+foundShards.size*.3;}
 function walkBounds(z){
   const narrow=clamp((-z-178)/12,0,1)*clamp((z+212)/10,0,1);
   const axis=valleyMid(z);
-  return {mid:axis+(4-axis)*narrow,width:36-31.2*narrow};
+  const dynamicW=terrain.corridorWidth?terrain.corridorWidth(z)+10:36;
+  return {mid:axis+(4-axis)*narrow,width:dynamicW*(1-narrow)+4.8*narrow};
 }
 function move(dx,dz){
   let z=clamp(player.z+dz,-280,34);
@@ -805,14 +810,15 @@ function simulate(dt){
   if(windPush>.04)player.vz+=windPush*12.2*dt;
   // Soft outer wind boundary: first narrow vision & wrap in storm, then push back
   const axisX=valleyMid(player.z), offX=player.x-axisX;
-  const edgeDist=Math.max(Math.abs(offX)-27,player.z-26,-270-player.z,0);
+  const basinLimit=terrain.corridorWidth?terrain.corridorWidth(player.z):27;
+  const edgeDist=Math.max(Math.abs(offX)-basinLimit,player.z-26,-276-player.z,0);
   const edgeWrap=clamp(edgeDist/9.5,0,1);
   if(edgeWrap>.72){
     const push=(edgeWrap-.72)*24*dt;
-    if(Math.abs(offX)>27)player.vx-=Math.sign(offX)*push;
+    if(Math.abs(offX)>basinLimit)player.vx-=Math.sign(offX)*push;
     if(player.z>26)player.vz-=push;
-    if(player.z<-270)player.vz+=push;
-    if($('notice').textContent===''||clock>=msgUntil)tell(surfaceKind(player.x,player.z)==='snow'?'风雪包裹了视野，正将你推回山谷。':'风沙包裹了视野，正将你推回山谷。',2.2);
+    if(player.z<-276)player.vz+=push;
+    if($('notice').textContent===''||clock>=msgUntil)tell(surfaceKind(player.x,player.z)==='snow'?'风雪包裹了视野，正将你推回山谷。':'风沙包裹了视野，正将你推回盆地。',2.2);
   }
 
   if(Math.hypot(player.vx,player.vz)>.005)move(player.vx*dt,player.vz*dt);
@@ -867,10 +873,11 @@ function simulate(dt){
     }
     if(sprint&&speedNow>6.2&&Math.random()<dt*18)spawnBurst('plume',player.x,player.y+.05,player.z);
   }
-  if(world.pois&&world.pois[4]&&distance(player,world.pois[4])<=3.8&&clock-chimeAt>2.8){
+  const chimePoi=world.pois?.find(p=>p.title==='风铃石阵');
+  if(chimePoi&&distance(player,chimePoi)<=3.8&&clock-chimeAt>2.8){
     chimeAt=clock;
     audio?.chime();
-    spawnBurst('stele',world.pois[4].x,terrain.height(world.pois[4].x,world.pois[4].z)+1.3,world.pois[4].z);
+    spawnBurst('stele',chimePoi.x,terrain.height(chimePoi.x,chimePoi.z)+1.3,chimePoi.z);
   }
   if(particles.length<400){
     if(windPush>.15&&Math.random()<dt*22*windPush){
@@ -911,7 +918,7 @@ function simulate(dt){
         foundShards.add(i);
         audio?.stele();
         spawnBurst('stele',sh.x,terrain.height(sh.x,sh.z)+.6,sh.z);
-        tell('拾取星光碎片 ('+foundShards.size+' / '+world.shards.length+')',3.2);
+        tell('拾取星光碎片 ('+foundShards.size+' / '+world.shards.length+') · 左眼显迹延长至 '+trailDuration().toFixed(1)+' 秒',3.6);
       }
     });
   }
@@ -938,7 +945,8 @@ function frame(t){
     if(t>=nextHud){hud();nextHud=t+90;}
   }
   const menu=phase==='menu',now=menu?menuClock:clock;
-  const edgeWrap=menu?0:clamp(Math.max(Math.abs(player.x-valleyMid(player.z))-27,player.z-26,-270-player.z,0)/9.5,0,1);
+  const basinLimitFrame=terrain.corridorWidth?terrain.corridorWidth(player.z):27;
+  const edgeWrap=menu?0:clamp(Math.max(Math.abs(player.x-valleyMid(player.z))-basinLimitFrame,player.z-26,-276-player.z,0)/9.5,0,1);
   const haze=menu?0:Math.min(1,windStrengthAt(player.z)+edgeWrap*.85);
   const sandWind=menu?0:clamp((-player.z-64)/24,0,1)*clamp((player.z-world.sundial.z)/9,0,1);
   const floor=sandWind>0?terrain.height(player.x,player.z):0;
@@ -1001,7 +1009,8 @@ function frame(t){
   if(meshes.shard&&world.shards){
     world.shards.forEach((sh,i)=>{
       if(foundShards.has(i))return;
-      renderer.draw(meshes.shard,2,[sh.x,terrain.height(sh.x,sh.z)+.58+Math.sin(now*2.4+i)*.12,sh.z],now*1.4);
+      const shY=surfaces?footing(sh.x,sh.z,terrain.height(sh.x,sh.z)+3.2):terrain.height(sh.x,sh.z);
+      renderer.draw(meshes.shard,2,[sh.x,shY+.58+Math.sin(now*2.4+i)*.12,sh.z],now*1.4);
     });
   }
   if(activeRelic){
@@ -1016,12 +1025,12 @@ function frame(t){
       if(marksSeen&(1<<i))renderer.draw(meshes.engravings[i],marksAligned||open>0?13:12);
     }
   }
-  const age=clock-scanAt;
-  if(trackingTrail()&&trailLitAt!==null&&age<3.5){
+  const age=clock-scanAt,visDur=trailDuration();
+  if(trackingTrail()&&trailLitAt!==null&&age<visDur){
     const gl=renderer.gl;
-    gl.uniform3f(renderer.scene.u.trailWindow,trailIndex,age,dialPrint);
+    gl.uniform3f(renderer.scene.u.trailWindow,trailIndex,age*(3.5/visDur),dialPrint);
     renderer.draw(meshes.oldTracks,9);
-  }else if(stage===1&&!trackingTrail()&&age<3.5){
+  }else if(stage===1&&!trackingTrail()&&age<visDur){
     renderer.gl.uniform3f(renderer.scene.u.trailWindow,-1,0,0);
     renderer.draw(meshes.oldTracks,9);
     drawTrail(world.signs,world.relics[1],age);

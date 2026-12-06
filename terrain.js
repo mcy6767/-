@@ -28,6 +28,15 @@
     return -3 + 10.5 * Math.sin((z + 185) * 0.028) + 3.2 * Math.cos((z + 40) * 0.017);
   }
 
+  // Bead-on-a-string corridor half-width: wide micro-basins (snow, desert, gobi) linked by two natural necks.
+  function corridorWidth(z) {
+    const neckPass = Math.exp(-Math.pow((z + 70) / 11.5, 2));
+    const neckCanyon = Math.exp(-Math.pow((z + 194) / 13.5, 2));
+    const desertExpand = smooth(-82, -106, z) * (1 - smooth(-168, -184, z));
+    const gobiExpand = smooth(-206, -224, z);
+    return 40 + 4 * desertExpand + 4 * gobiExpand - 18 * neckPass - 28 * neckCanyon;
+  }
+
   // Organic noise-warped biome transitions across the 300m+ valley.
   function snowCover(x, z) {
     const warp = (fbm(x * 0.045, z * 0.045) - 0.5) * 28 + 4.5 * Math.sin(x * 0.085);
@@ -56,7 +65,9 @@
     const snow = snowCover(x, z), gobi = gobiCover(x, z), tundra = tundraCover(x, z);
     const axis = valleyAxis(z);
     const distAxis = Math.abs(x - axis);
-    const side = smooth(9, 42, distAxis) * (1 - 0.42 * smooth(95, 220, distAxis));
+    const halfW = corridorWidth(z);
+    // Keep basin interiors broad & walkable; gently rise toward natural windward rims past the dynamic half-width.
+    const side = smooth(halfW * 0.32, halfW * 1.18, distAxis) * (1 - 0.42 * smooth(95, 220, distAxis));
     const base = 0.6 + 4.2 * smooth(-260, -90, z) + 13.5 * smooth(-92, 26, z) + 6.5 * smooth(28, 105, z);
     const grain = fbm(x * 0.11, z * 0.11) - 0.5;
     let mountain = 0;
@@ -68,11 +79,14 @@
     const ridgeDetail = mountain * (0.92 + 0.24 * fbm(x * 0.09, z * 0.08));
     const snowDrift = Math.sin(x * 0.15 + z * 0.08) * (0.28 + side * 0.92) + grain * 0.42;
     const phase = x * 0.14 + z * 0.11 + 1.9 * Math.sin(z * 0.042) + 0.42 * Math.sin(x * 0.095);
-    const dune = Math.pow(0.5 + 0.5 * Math.cos(phase), 1.55) * (0.42 + 5.8 * side);
+    const dune = Math.pow(0.5 + 0.5 * Math.cos(phase), 1.55) * (0.42 + 5.6 * side);
+    // Gentle western high sand ridge parallel to the eastern caravan trail, plus subtle prayer-flag pass shoulders.
+    const westSandRidge = 2.1 * Math.exp(-Math.pow((x + 23.5) / 8.5, 2)) * smooth(-152, -134, z) * (1 - smooth(-98, -82, z));
+    const passShoulders = 2.6 * Math.exp(-Math.pow((z + 70) / 10, 2)) * smooth(15, 30, distAxis);
     const gravel = grain * (0.30 + 0.85 * side) + side * (1.1 + 2.2 * fbm(x * 0.032, z * 0.042));
     const tundraShelf = tundra * (grain * 0.45 + Math.sin(x * 0.22 - z * 0.14) * 0.24);
     const sandWeight = Math.max(0, 1 - snow - gobi);
-    return base + ridgeDetail + snow * snowDrift + sandWeight * dune + gobi * gravel + tundraShelf;
+    return base + ridgeDetail + snow * snowDrift + sandWeight * dune + westSandRidge + passShoulders + gobi * gravel + tundraShelf;
   }
 
   function mixColor(a, b, amount) {
@@ -157,9 +171,9 @@
 
   // High-density terrain grid (~1.3m spacing across playable corridor, wide open horizon).
   function terrainGrid(builder) {
-    const xs = [-460, -370, -290, -230, -170, -128, -98, -78, -66];
-    for (let x = -57; x <= 57; x += 1.35) xs.push(x);
-    xs.push(66, 78, 98, 128, 170, 230, 290, 370, 460);
+    const xs = [-460, -370, -290, -230, -170, -128, -98, -78];
+    for (let x = -65; x <= 65; x += 1.45) xs.push(x);
+    xs.push(78, 98, 128, 170, 230, 290, 370, 460);
     const zs = [-560, -470, -400, -350, -315, -296];
     for (let z = -284; z <= 46; z += 1.4) zs.push(z);
     zs.push(56, 72, 95, 126, 168, 220, 290, 380);
@@ -419,5 +433,5 @@
     if (builder.setSway) builder.setSway(0, 0);
   }
 
-  window.TracesTerrain = {height:groundHeight, build, buildFoliage, SurfaceGrid, grassPatches, snowCover, gobiCover, pilgrimPath};
+  window.TracesTerrain = {height:groundHeight, build, buildFoliage, SurfaceGrid, grassPatches, snowCover, gobiCover, corridorWidth, pilgrimPath};
 })();
