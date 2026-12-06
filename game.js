@@ -1,7 +1,7 @@
 (function(){
 "use strict";
 const $=id=>document.getElementById(id),canvas=$('landscape'),panel=$('panel');
-const terrain=window.TracesTerrain,landmarks=window.TracesLandmarks;
+const terrain=window.TracesTerrain,landmarks=window.TracesLandmarks,wildlife=window.TracesWildlife;
 const spiral=window.TracesSpiral;
 const barriers=[];
 const world={
@@ -82,7 +82,7 @@ function updateTrail(dt){
 const player={},orbit={},keys=new Set(),foundSteles=new Set(),foundShards=new Set(),particles=[],footprints=[];
 const jumpSpeed=6.1,gravity=18.5;
 const audio=window.TracesAudio?new window.TracesAudio():null;
-let surfaces,finalShot,faceTarget=null;
+let surfaces,finalShot,faceTarget=null,fauna=null;
 let dragToLook=false;
 let phase='menu',page='',stage=0,paused=false,clock=0,menuClock=0,last=0,simAccum=0,renderer,meshes,scanAt=-100,windAt=-100,boostAt=-100,rustleAt=-10,chimeAt=-10,tod=0,targetTod=0,echo=[0,0,0],echoDistance=Infinity,located=false,passed=false,finishAt=0,msgUntil=0,drag=null,ignoreUnlock=false,walking=0,step=0,ended=false,jumpCount=0,actionType='',actionUntil=-1;
 let riftSeen=false,riftDistance=Infinity,lastBeat=-100,nextBeat=0,springAwake=false;
@@ -154,11 +154,12 @@ function beat(strength){
 function reset(){
   trailIndex=0;trailScanned=false;trailLitAt=null;dialReached=false;offTrailTime=0;recoveryPrint=null;
   const y=surfaces?footing(world.spawn.x,world.spawn.z,terrain.height(world.spawn.x,world.spawn.z)+.45):terrain.height(world.spawn.x,world.spawn.z);
-  Object.assign(player,world.spawn,{yaw:-.19,y,vx:0,vz:0,vy:0,grounded:true,airTime:0,landTime:1,landImpact:1,jumpUntil:-1,leanForward:0,leanSide:0});
+  Object.assign(player,world.spawn,{yaw:-.19,y,vx:0,vz:0,vy:0,grounded:true,gliding:false,airTime:0,landTime:1,landImpact:1,jumpUntil:-1,leanForward:0,leanSide:0});
   Object.assign(orbit,{yaw:-.19,pitch:-.24,actualPitch:-.24,zoom:5.4,arm:5.4,followY:y});
   document.body.classList.remove('finale');
   riftSeen=false;riftDistance=Infinity;marksSeen=0;marksAligned=false;sandOpenedAt=null;lastBeat=-100;nextBeat=0;springAwake=false;echo=[0,0,0];finalShot=null;
   stage=0;clock=0;simAccum=0;scanAt=windAt=boostAt=-100;rustleAt=-10;chimeAt=-10;faceTarget=null;tod=0;targetTod=0;echoDistance=Infinity;located=false;passed=false;ended=false;walking=step=finishAt=0;msgUntil=0;jumpCount=0;actionType='';actionUntil=-1;foundSteles.clear();foundShards.clear();particles.length=0;footprints.length=0;keys.clear();drag=null;$('notice').textContent='';$('prompt').hidden=true;
+  fauna=wildlife?wildlife.createState(world,terrain):null;
 }
 function scene(next){phase=next;document.body.dataset.scene=next;$('menu').hidden=next!=='menu';$('caption').hidden=next!=='menu';$('play').hidden=next!=='play';}
 function tell(message,duration=3){$('notice').textContent=message;msgUntil=clock+duration;}
@@ -284,7 +285,7 @@ function showPanel(type){
   const config={help:['操作说明','探索操作'],map:['勘探手记','探索路线'],pause:['探索暂停',region()],end:['勘探完成','泉眼苏醒'],error:['图形初始化','无法进入场景']};
   $('sheetLabel').textContent=config[type][0];$('sheetTitle').textContent=config[type][1];
   if(type==='help'){
-    $('sheetBody').innerHTML='<dl><dt>W A S D</dt><dd>按镜头朝向移动旅人，按住 Shift 奔跑</dd><dt>Space</dt><dd>跳跃，可跃上矮箱、井沿、石堆与残垣</dd><dt>鼠标 / 方向键</dt><dd>绕旅人转动镜头。鼠标未锁定时按住左键拖动</dd><dt>滚轮</dt><dd>向上拉近，向下拉远</dd><dt>罗盘</dt><dd>文字显示镜头朝向与时段，金色标记指向下一目标，集齐遗体后改循心跳与胸口的光</dd><dt>E / T</dt><dd>拾取遗体、辨认足迹或查看石碑，或于篝火、日晷切换昼夜</dd><dt>Q / F</dt><dd>用左眼显出足迹与裂隙（石门需在夜间察看），再用左臂旋开风沙</dd><dt>V / M / Esc</dt><dd>静音开关 / 查看地图 / 暂停探索</dd></dl>';
+    $('sheetBody').innerHTML='<dl><dt>W A S D</dt><dd>按镜头朝向移动旅人，按住 Shift 奔跑</dd><dt>Space</dt><dd>跳跃；高空下落时按住 Space 展开御风滑翔，踩中白昼金色风柱可触发超级风跃</dd><dt>鼠标 / 方向键</dt><dd>绕旅人转动镜头。鼠标未锁定时按住左键拖动</dd><dt>滚轮</dt><dd>向上拉近，向下拉远</dd><dt>罗盘</dt><dd>文字显示镜头朝向与时段，金色标记指向下一目标，集齐遗体后改循心跳与胸口的光</dd><dt>E / T</dt><dd>拾取遗体、辨认足迹或查看石碑，或于篝火、日晷切换昼夜</dd><dt>Q / F</dt><dd>用左眼显出足迹与裂隙（石门需在夜间察看），再用左臂旋开风沙</dd><dt>V / M / Esc</dt><dd>静音开关 / 查看地图 / 暂停探索</dd></dl>';
     button(phase==='menu'?'返回':'继续探索',()=>hidePanel(),true);
     const modeLabel=()=>dragToLook?'鼠标模式 · 左键拖拽':'鼠标模式 · 锁定指针';
     button(modeLabel(),e=>{dragToLook=!dragToLook;e.currentTarget.textContent=modeLabel();});
@@ -509,6 +510,7 @@ function createMeshes(){
   const bird=landmarks.bird?renderer.mesh(b=>landmarks.bird(b)):null;
   const tumbleweed=landmarks.tumbleweed?renderer.mesh(b=>landmarks.tumbleweed(b)):null;
   const shard=landmarks.shard?renderer.mesh(b=>landmarks.shard(b)):null;
+  const faunaMeshes=wildlife?wildlife.buildMeshes(renderer):null;
   const astrolabeRing=landmarks.astrolabeRing?renderer.mesh(b=>landmarks.astrolabeRing(b)):null;
   let starBridgeGrid=null;
   const starBridge=landmarks.starBridge?renderer.mesh(b=>{landmarks.starBridge(b,world);starBridgeGrid=new terrain.SurfaceGrid(b.data);}):null;
@@ -556,7 +558,7 @@ function createMeshes(){
       for(let j=1;j<rings;j++)b.quad(point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1),color);
     }
   });
-  return {stat,foliage,items,engravings,sandLids,flame,sundialHand,bird,tumbleweed,shard,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler};
+  return {stat,foliage,items,engravings,sandLids,flame,sundialHand,bird,tumbleweed,shard,faunaMeshes,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler};
 }
 function drawTrail(routes,end,age){
   for(let i=0;i<routes.length;i++){
@@ -579,19 +581,24 @@ function footing(x,z,ceiling=player.y+.46){
 function advanceHeight(dt){
   const support=footing(player.x,player.z,player.y+(player.grounded?.46:.025));
   player.landTime+=dt;
-  if(player.grounded&&player.y-support<.18){player.y=support;return;}
+  if(player.grounded&&player.y-support<.18){player.y=support;player.gliding=false;return;}
   if(player.grounded){player.grounded=false;player.airTime=0;}
   player.airTime+=dt;
-  let next=player.y+player.vy*dt-.5*gravity*dt*dt;
+  // Wind Gliding (#5): hold Space while airborne after ascent apex to deploy scarf/cloak glide!
+  const wantGlide=!player.grounded&&keys.has('Space')&&player.airTime>.18&&player.vy<1.2&&(player.y-support)>.65;
+  player.gliding=wantGlide;
+  const effGrav=wantGlide?gravity*.22:gravity;
+  let next=player.y+player.vy*dt-.5*effGrav*dt*dt;
   if(next>player.y){
     const head=player.y+2.02, rise=next-player.y;
     const clear=surfaces.cast(player.x,head,player.z,0,1,0,rise);
     if(clear<rise){next=player.y+clear;player.vy=0;}
   }
-  player.vy-=gravity*dt;
+  player.vy-=effGrav*dt;
+  if(wantGlide&&player.vy<-2.15)player.vy+=(-2.15-player.vy)*(1-Math.exp(-dt*10));
   if(player.vy<=0&&next<=support){
     const impact=-player.vy;
-    player.y=support;player.vy=0;player.grounded=true;player.landTime=0;
+    player.y=support;player.vy=0;player.grounded=true;player.gliding=false;player.landTime=0;
     player.landImpact=clamp((impact-1.6)/7.5,.25,1.35);
     if(impact>2.1){
       const d=clamp(impact/6,.9,1.35);
@@ -652,8 +659,9 @@ function travelerPose(time){
   }
   const torso=hip-.83+.012*Math.sin(time*2.2);
   const windGust=(phase==='play'&&!passed&&clock-windAt>=calmDuration)?windZone(player.z)*windGustAt(time):0;
-  part('coat',0,torso,0,player.leanForward||0,player.leanSide||0);
-  part('scarf',.18,.95+torso,.092,-.19-.16*walking-.36*tuck-.58*windGust+clamp(player.vy*.03,-.25,.25)-(.10+.13*windGust)*Math.sin(time*(4+windGust*9)+step));
+  const glide=player.gliding?1:0;
+  part('coat',0,torso,0,(player.leanForward||0)+glide*.32,player.leanSide||0);
+  part('scarf',.18,.95+torso,.092,-.19-.16*walking-.36*tuck-.58*windGust-glide*.85+clamp(player.vy*.03,-.25,.25)-(.10+.13*windGust+glide*.14)*Math.sin(time*(4+windGust*9+glide*8)+step));
   for(const {side,x,z,tilt,bank,ankle} of legs){
     const drop=hip-ankle, reach=clamp(Math.hypot(z,drop),.025,.8);
     const upper=Math.atan2(-z,drop)+Math.acos(clamp((reach*reach+.41**2-.39**2)/(2*reach*.41),-1,1));
@@ -668,7 +676,7 @@ function travelerPose(time){
     const actSwing=actionType==='scan'?-1.28*act:actionType==='calm'?-.72*act:-.88*act;
     const actSpread=actionType==='calm'?side*1.05*act:.22*act;
     const swing=(side*walking*.74*Math.cos(step)*(1-tuck)+(.12+clamp(player.vy*.04,-.18,.24))*tuck+idleArm)*(1-act)+actSwing-brace*(1-act);
-    const spread=side*(.10+.88*tuck+.22*landing+.18*windGust)+actSpread;
+    const spread=side*(.10+.88*tuck+.22*landing+.18*windGust+glide*.65)+actSpread;
     const sx=side*.285, sy=1.38+torso, length=.257;
     part('arm',sx,sy,0,swing,spread);
     const elbowDrop=length*Math.cos(swing);
@@ -808,10 +816,10 @@ function simulate(dt){
   // Smooth downhill skiing / sand-surfing momentum across the 560m basins!
   const downhillSurf=climb<-.06&&sprint?(1+Math.min(.52,-climb*1.65)):1;
   const slopeFactor=climb>0?1/(1+climb*.38):(1+Math.min(.22,-climb*.25))*downhillSurf;
-  const maxSpeed=(sprint?11.6:6.4)*slopeFactor;
+  const maxSpeed=player.gliding?(sprint?15.5:13.4):(sprint?11.6:6.4)*slopeFactor;
   const tx=ix*maxSpeed, tz=iz*maxSpeed;
-  const traction=player.grounded?(surf==='snow'?25:surf==='sand'?21:32):7.2;
-  const damp=player.grounded?(surf==='snow'?8.5:surf==='sand'?10.5:12.5):.85;
+  const traction=player.grounded?(surf==='snow'?25:surf==='sand'?21:32):(player.gliding?10.5:7.2);
+  const damp=player.grounded?(surf==='snow'?8.5:surf==='sand'?10.5:12.5):(player.gliding?1.6:.85);
   const blend=1-Math.exp(-dt*(len?traction:damp));
   player.vx+=(tx-player.vx)*blend;
   player.vz+=(tz-player.vz)*blend;
@@ -931,6 +939,12 @@ function simulate(dt){
       const fx=player.x+(Math.random()-.5)*14, fz=player.z+(Math.random()-.5)*14;
       spawnBurst('firefly',fx,terrain.height(fx,fz)+.35+Math.random()*1.2,fz);
     }
+    if(player.gliding&&Math.random()<dt*26){
+      const side=Math.random()<.5?-1:1, sn=Math.sin(player.yaw), cs=Math.cos(player.yaw);
+      particles.push({x:player.x+cs*side*.55,y:player.y+1.15,z:player.z+sn*side*.55,
+        vx:-player.vx*.15+(Math.random()-.5)*.4,vy:.35,vz:-player.vz*.15+(Math.random()-.5)*.4,
+        r:.75,g:1.05,b:.96,size:1.55,life:.72,age:0,alpha:.76,grav:.2});
+    }
     if(tod<.62&&world.updrafts){
       for(const u of world.updrafts){
         if(distance(player,u)<46&&Math.random()<dt*16){
@@ -954,6 +968,9 @@ function simulate(dt){
         tell('拾取星光碎片 ('+foundShards.size+' / '+world.shards.length+') · 左眼显迹延长至 '+trailDuration().toFixed(1)+' 秒',3.6);
       }
     });
+  }
+  if(wildlife&&fauna){
+    wildlife.update(fauna,dt,{player,world,terrain,tod,scanAge:clock-scanAt,scanOrigin:echo,clock,stage,particles,maxParticles:renderer.maxParticles});
   }
   if(clock>=msgUntil)$('notice').textContent='';
 }
@@ -1087,6 +1104,9 @@ function frame(t){
   if(springAwake){
     renderer.draw(meshes.water,5,[0,fill*.14,0]);
     if(channelFill>0)renderer.draw(meshes.channel,19);
+  }
+  if(wildlife&&fauna&&meshes.faunaMeshes){
+    wildlife.draw(fauna,meshes.faunaMeshes,renderer,now,menu?0:tod);
   }
   for(const part of pose.parts)renderer.draw(...part);
   renderer.finish(c,meshes.blowingSand);requestAnimationFrame(frame);

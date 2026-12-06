@@ -1860,6 +1860,215 @@ body.finale #notice{bottom:8%}
 
 
 </script><script>
+// Low-poly living wayfinder wildlife: Snow Foxes (snow basin) and Luminous Sky Rays (desert & gobi basins).
+(() => {
+  'use strict';
+
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const dist2D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  const modAng = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+  // Build crisp low-poly Snow Fox mesh (local -Z is forward, origin at paws).
+  function buildFox(b) {
+    const fur = '#eef6fa', shade = '#cfe2eb', glow = '#9af3e6', dark = '#243540', tip = '#ffffff';
+    // Sleek torso & chest
+    b.box(0, 0.42, 0.05, 0.34, 0.30, 0.72, fur);
+    b.box(0, 0.44, -0.22, 0.36, 0.32, 0.28, tip);
+    // Neck & pointed fox head + snout + nose
+    b.beam([0, 0.48, -0.28], [0, 0.68, -0.44], 0.17, fur);
+    b.box(0, 0.70, -0.50, 0.28, 0.24, 0.30, fur);
+    b.box(0, 0.65, -0.68, 0.14, 0.12, 0.20, shade);
+    b.box(0, 0.66, -0.78, 0.06, 0.06, 0.06, dark);
+    // Tall pointed ears & glowing eyes
+    for (const s of [-1, 1]) {
+      b.tri([s * 0.06, 0.82, -0.44], [s * 0.15, 0.82, -0.44], [s * 0.13, 1.04, -0.48], fur);
+      b.tri([s * 0.15, 0.82, -0.44], [s * 0.06, 0.82, -0.44], [s * 0.13, 1.04, -0.48], shade);
+      b.box(s * 0.11, 0.72, -0.63, 0.04, 0.04, 0.03, glow);
+      // Four slender paws
+      b.beam([s * 0.11, 0.34, -0.24], [s * 0.12, 0.02, -0.26], 0.065, shade);
+      b.beam([s * 0.11, 0.34, 0.28], [s * 0.12, 0.02, 0.30], 0.065, shade);
+      b.box(s * 0.12, 0.01, -0.27, 0.08, 0.05, 0.10, dark);
+      b.box(s * 0.12, 0.01, 0.29, 0.08, 0.05, 0.10, dark);
+    }
+    // Fluffy arched glowing-tipped tail
+    b.beam([0, 0.46, 0.38], [0, 0.64, 0.66], 0.13, fur);
+    b.beam([0, 0.64, 0.66], [0, 0.74, 0.92], 0.15, glow);
+    b.beam([0, 0.74, 0.92], [0, 0.70, 1.08], 0.08, tip);
+  }
+
+  // Build graceful low-poly Luminous Sky Ray (manta-kite silhouette, local -Z forward).
+  function buildRay(b) {
+    const core = '#e7cf8e', wing = '#67d4c8', edge = '#b5fff1', tail = '#f5de9a';
+    const nose = [0, 0.04, -1.05], midTop = [0, 0.20, -0.15], midBot = [0, -0.10, -0.15], rear = [0, 0.02, 0.85];
+    for (const s of [-1, 1]) {
+      const wMid = [s * 1.15, 0.10, -0.05], wTip = [s * 2.05, 0.18, 0.35], wBack = [s * 0.75, 0.02, 0.58];
+      // Upper & lower diamond wing surfaces (double-sided for viewing from below and above)
+      b.tri(nose, midTop, wMid, core);
+      b.tri(nose, wMid, midTop, core);
+      b.tri(midTop, rear, wBack, wing);
+      b.tri(midTop, wBack, rear, wing);
+      b.tri(midTop, wBack, wMid, wing);
+      b.tri(midTop, wMid, wBack, wing);
+      b.tri(wMid, wBack, wTip, edge);
+      b.tri(wMid, wTip, wBack, edge);
+      b.tri(nose, wMid, midBot, wing);
+      b.tri(midBot, wMid, rear, core);
+    }
+    // Ribbon-like luminous tail streaming behind
+    b.beam(rear, [0, -0.02, 1.75], 0.075, tail);
+    b.beam([0, -0.02, 1.75], [0, 0.04, 2.55], 0.045, edge);
+  }
+
+  function buildMeshes(renderer) {
+    return {
+      fox: renderer.mesh(buildFox),
+      ray: renderer.mesh(buildRay)
+    };
+  }
+
+  function createState(world, terrain) {
+    const foxRoute = [
+      { x: -10, z: 6 },
+      { x: -24, z: -20 },
+      { x: -28, z: -40.5 }, // Snow updraft vent for Frozen Viaduct
+      { x: -22, z: -60 },
+      { x: -16, z: -74 },   // Observation Tower
+      { x: -4, z: -104 },
+      { x: 4, z: -132 }     // Neck 1 Prayer-Flag Gorge
+    ];
+    const foxStart = foxRoute[0];
+    const foxes = [{
+      x: foxStart.x, z: foxStart.z, y: terrain.height(foxStart.x, foxStart.z),
+      yaw: Math.PI, wp: 0, state: 'wait', hopPhase: 0, idleLook: 0, route: foxRoute
+    }];
+
+    // Four graceful Sky Rays: two soaring over the 160m desert basin, two over the 152m gobi basin
+    const rays = [
+      { region: 'desert', cx: -28, cz: -222, rx: 32, rz: 24, alt: 7.5, speed: 0.24, phase: 0.4, x: -28, y: 12, z: -222, yaw: 0, bank: 0, tilt: 0, guideUntil: -10, gx: -12, gz: -264 },
+      { region: 'desert', cx: 14, cz: -256, rx: 28, rz: 34, alt: 6.5, speed: -0.21, phase: 2.8, x: 14, y: 12, z: -256, yaw: 0, bank: 0, tilt: 0, guideUntil: -10, gx: 22, gz: -304 },
+      { region: 'gobi', cx: 6, cz: -432, rx: 34, rz: 26, alt: 7.0, speed: 0.23, phase: 1.5, x: 6, y: 10, z: -432, yaw: 0, bank: 0, tilt: 0, guideUntil: -10, gx: -8, gz: -445 },
+      { region: 'gobi', cx: -12, cz: -486, rx: 30, rz: 24, alt: 6.2, speed: -0.25, phase: 4.1, x: -12, y: 10, z: -486, yaw: 0, bank: 0, tilt: 0, guideUntil: -10, gx: -10, gz: -502 }
+    ];
+    for (const r of rays) r.y = terrain.height(r.x, r.z) + r.alt;
+
+    return { foxes, rays };
+  }
+
+  function update(state, dt, ctx) {
+    if (!state) return;
+    const { player, world, terrain, scanAge, scanOrigin, clock, stage, particles, maxParticles } = ctx;
+
+    // 1. Update Snow Fox wayfinder
+    for (const fox of state.foxes) {
+      const pDist = dist2D(fox, player);
+      const scanHit = scanAge < 3.5 && Math.hypot(fox.x - scanOrigin[0], fox.z - scanOrigin[2]) < scanAge * 24 + 4;
+      const target = fox.route[fox.wp];
+      const tDist = dist2D(fox, target);
+
+      if (fox.state === 'wait') {
+        // Face player gently while waiting, then bound ahead when player approaches or scans!
+        const toPlayer = Math.atan2(player.x - fox.x, fox.z - player.z);
+        fox.yaw += modAng(toPlayer - fox.yaw) * (1 - Math.exp(-dt * 5));
+        fox.hopPhase = Math.sin(clock * 3.2) * 0.03;
+        if ((pDist < 22 || scanHit) && fox.wp < fox.route.length - 1) {
+          fox.wp++;
+          fox.state = 'run';
+        }
+      } else {
+        const dx = target.x - fox.x, dz = target.z - fox.z;
+        if (tDist < 1.6) {
+          fox.state = 'wait';
+        } else {
+          const speed = pDist < 14 ? 11.2 : 8.6;
+          const step = Math.min(tDist, speed * dt);
+          fox.x += (dx / tDist) * step;
+          fox.z += (dz / tDist) * step;
+          const moveYaw = Math.atan2(dx, -dz);
+          fox.yaw += modAng(moveYaw - fox.yaw) * (1 - Math.exp(-dt * 10));
+          fox.hopPhase = Math.abs(Math.sin(clock * 11.5)) * 0.36;
+          if (particles.length < maxParticles - 4 && Math.random() < dt * 14) {
+            particles.push({
+              x: fox.x + (Math.random() - 0.5) * 0.25, y: fox.y + 0.35, z: fox.z + (Math.random() - 0.5) * 0.25,
+              vx: (Math.random() - 0.5) * 0.6, vy: 0.7 + Math.random() * 0.5, vz: (Math.random() - 0.5) * 0.6,
+              r: 0.68, g: 1.05, b: 1.0, size: 1.35, life: 0.85, age: 0, alpha: 0.78, grav: 0.2
+            });
+          }
+        }
+      }
+      fox.y = terrain.height(fox.x, fox.z) + fox.hopPhase;
+    }
+
+    // 2. Update Luminous Sky Rays (desert & gobi aerial wayfinders)
+    for (const r of state.rays) {
+      const pDist = dist2D(r, player);
+      const scanHit = scanAge < 3.5 && Math.hypot(r.x - scanOrigin[0], r.z - scanOrigin[2]) < scanAge * 26 + 8;
+      if (pDist < 42 || scanHit) {
+        r.guideUntil = clock + 5.5;
+        // Pick active landmark beacon in the ray's realm
+        if (r.region === 'desert') {
+          const dest = stage < 2 ? (world.sundial && dist2D(player, world.sundial) > 25 ? world.sundial : world.relics[1]) : world.pass;
+          r.gx = dest.x; r.gz = dest.z;
+        } else {
+          const dest = stage < 3 ? world.relics[2] : world.lastTrack;
+          r.gx = dest.x; r.gz = dest.z;
+        }
+      }
+
+      const prevX = r.x, prevZ = r.z, prevY = r.y;
+      if (clock < r.guideUntil) {
+        // Swoop gracefully toward the active realm landmark, then orbit near it
+        const dx = r.gx - r.x, dz = r.gz - r.z, d = Math.hypot(dx, dz);
+        const orbitAngle = clock * 0.9 + r.phase;
+        const tx = r.gx + Math.cos(orbitAngle) * 10, tz = r.gz + Math.sin(orbitAngle) * 10;
+        const gx = tx - r.x, gz = tz - r.z, gd = Math.max(0.1, Math.hypot(gx, gz));
+        const spd = clamp(gd * 0.85, 6.5, 13.5);
+        r.x += (gx / gd) * spd * dt;
+        r.z += (gz / gd) * spd * dt;
+        const wantY = terrain.height(r.x, r.z) + r.alt + Math.sin(clock * 1.9 + r.phase) * 1.2 + (d > 14 ? 1.5 : 0);
+        r.y += (wantY - r.y) * (1 - Math.exp(-dt * 3));
+      } else {
+        const a = clock * r.speed + r.phase;
+        const tx = r.cx + Math.cos(a) * r.rx, tz = r.cz + Math.sin(a) * r.rz;
+        r.x += (tx - r.x) * (1 - Math.exp(-dt * 2.2));
+        r.z += (tz - r.z) * (1 - Math.exp(-dt * 2.2));
+        const wantY = terrain.height(r.x, r.z) + r.alt + Math.sin(clock * 1.4 + r.phase) * 1.5;
+        r.y += (wantY - r.y) * (1 - Math.exp(-dt * 2.5));
+      }
+
+      const vx = r.x - prevX, vz = r.z - prevZ, vy = r.y - prevY;
+      const horiz = Math.hypot(vx, vz);
+      if (horiz > 0.001) {
+        const targetYaw = Math.atan2(vx, -vz);
+        const turn = modAng(targetYaw - r.yaw);
+        r.yaw += turn * (1 - Math.exp(-dt * 6));
+        r.bank += (clamp(-turn * 2.2, -0.42, 0.42) - r.bank) * (1 - Math.exp(-dt * 5));
+        r.tilt += (clamp(vy / Math.max(0.05, horiz) * 0.65, -0.28, 0.28) - r.tilt) * (1 - Math.exp(-dt * 5));
+      }
+      if (pDist < 75 && particles.length < maxParticles - 4 && Math.random() < dt * (clock < r.guideUntil ? 16 : 6)) {
+        particles.push({
+          x: r.x + (Math.random() - 0.5) * 0.9, y: r.y - 0.1, z: r.z + (Math.random() - 0.5) * 0.9,
+          vx: (Math.random() - 0.5) * 0.4, vy: -0.25, vz: (Math.random() - 0.5) * 0.4,
+          r: 0.72, g: 1.08, b: 0.98, size: 1.6, life: 1.15, age: 0, alpha: 0.75, grav: 0.05
+        });
+      }
+    }
+  }
+
+  function draw(state, meshes, renderer, clock, tod) {
+    if (!state || !meshes) return;
+    for (const fox of state.foxes) {
+      renderer.draw(meshes.fox, tod >= 0.62 ? 4 : 6, [fox.x, fox.y, fox.z], -fox.yaw, 0, Math.sin(clock * 6) * 0.04);
+    }
+    for (const r of state.rays) {
+      const mode = tod >= 0.55 ? 4 : 2;
+      renderer.draw(meshes.ray, mode, [r.x, r.y, r.z], -r.yaw, r.tilt, r.bank + Math.sin(clock * 3.1 + r.phase) * 0.14);
+    }
+  }
+
+  window.TracesWildlife = { buildMeshes, createState, update, draw };
+})();
+
+</script><script>
 (function(){
 "use strict";
 // Shared camera depth transform for scene geometry, footprints and particles.
@@ -3718,7 +3927,7 @@ window.TracesScore = {
 (function(){
 "use strict";
 const $=id=>document.getElementById(id),canvas=$('landscape'),panel=$('panel');
-const terrain=window.TracesTerrain,landmarks=window.TracesLandmarks;
+const terrain=window.TracesTerrain,landmarks=window.TracesLandmarks,wildlife=window.TracesWildlife;
 const spiral=window.TracesSpiral;
 const barriers=[];
 const world={
@@ -3799,7 +4008,7 @@ function updateTrail(dt){
 const player={},orbit={},keys=new Set(),foundSteles=new Set(),foundShards=new Set(),particles=[],footprints=[];
 const jumpSpeed=6.1,gravity=18.5;
 const audio=window.TracesAudio?new window.TracesAudio():null;
-let surfaces,finalShot,faceTarget=null;
+let surfaces,finalShot,faceTarget=null,fauna=null;
 let dragToLook=false;
 let phase='menu',page='',stage=0,paused=false,clock=0,menuClock=0,last=0,simAccum=0,renderer,meshes,scanAt=-100,windAt=-100,boostAt=-100,rustleAt=-10,chimeAt=-10,tod=0,targetTod=0,echo=[0,0,0],echoDistance=Infinity,located=false,passed=false,finishAt=0,msgUntil=0,drag=null,ignoreUnlock=false,walking=0,step=0,ended=false,jumpCount=0,actionType='',actionUntil=-1;
 let riftSeen=false,riftDistance=Infinity,lastBeat=-100,nextBeat=0,springAwake=false;
@@ -3871,11 +4080,12 @@ function beat(strength){
 function reset(){
   trailIndex=0;trailScanned=false;trailLitAt=null;dialReached=false;offTrailTime=0;recoveryPrint=null;
   const y=surfaces?footing(world.spawn.x,world.spawn.z,terrain.height(world.spawn.x,world.spawn.z)+.45):terrain.height(world.spawn.x,world.spawn.z);
-  Object.assign(player,world.spawn,{yaw:-.19,y,vx:0,vz:0,vy:0,grounded:true,airTime:0,landTime:1,landImpact:1,jumpUntil:-1,leanForward:0,leanSide:0});
+  Object.assign(player,world.spawn,{yaw:-.19,y,vx:0,vz:0,vy:0,grounded:true,gliding:false,airTime:0,landTime:1,landImpact:1,jumpUntil:-1,leanForward:0,leanSide:0});
   Object.assign(orbit,{yaw:-.19,pitch:-.24,actualPitch:-.24,zoom:5.4,arm:5.4,followY:y});
   document.body.classList.remove('finale');
   riftSeen=false;riftDistance=Infinity;marksSeen=0;marksAligned=false;sandOpenedAt=null;lastBeat=-100;nextBeat=0;springAwake=false;echo=[0,0,0];finalShot=null;
   stage=0;clock=0;simAccum=0;scanAt=windAt=boostAt=-100;rustleAt=-10;chimeAt=-10;faceTarget=null;tod=0;targetTod=0;echoDistance=Infinity;located=false;passed=false;ended=false;walking=step=finishAt=0;msgUntil=0;jumpCount=0;actionType='';actionUntil=-1;foundSteles.clear();foundShards.clear();particles.length=0;footprints.length=0;keys.clear();drag=null;$('notice').textContent='';$('prompt').hidden=true;
+  fauna=wildlife?wildlife.createState(world,terrain):null;
 }
 function scene(next){phase=next;document.body.dataset.scene=next;$('menu').hidden=next!=='menu';$('caption').hidden=next!=='menu';$('play').hidden=next!=='play';}
 function tell(message,duration=3){$('notice').textContent=message;msgUntil=clock+duration;}
@@ -4001,7 +4211,7 @@ function showPanel(type){
   const config={help:['操作说明','探索操作'],map:['勘探手记','探索路线'],pause:['探索暂停',region()],end:['勘探完成','泉眼苏醒'],error:['图形初始化','无法进入场景']};
   $('sheetLabel').textContent=config[type][0];$('sheetTitle').textContent=config[type][1];
   if(type==='help'){
-    $('sheetBody').innerHTML='<dl><dt>W A S D</dt><dd>按镜头朝向移动旅人，按住 Shift 奔跑</dd><dt>Space</dt><dd>跳跃，可跃上矮箱、井沿、石堆与残垣</dd><dt>鼠标 / 方向键</dt><dd>绕旅人转动镜头。鼠标未锁定时按住左键拖动</dd><dt>滚轮</dt><dd>向上拉近，向下拉远</dd><dt>罗盘</dt><dd>文字显示镜头朝向与时段，金色标记指向下一目标，集齐遗体后改循心跳与胸口的光</dd><dt>E / T</dt><dd>拾取遗体、辨认足迹或查看石碑，或于篝火、日晷切换昼夜</dd><dt>Q / F</dt><dd>用左眼显出足迹与裂隙（石门需在夜间察看），再用左臂旋开风沙</dd><dt>V / M / Esc</dt><dd>静音开关 / 查看地图 / 暂停探索</dd></dl>';
+    $('sheetBody').innerHTML='<dl><dt>W A S D</dt><dd>按镜头朝向移动旅人，按住 Shift 奔跑</dd><dt>Space</dt><dd>跳跃；高空下落时按住 Space 展开御风滑翔，踩中白昼金色风柱可触发超级风跃</dd><dt>鼠标 / 方向键</dt><dd>绕旅人转动镜头。鼠标未锁定时按住左键拖动</dd><dt>滚轮</dt><dd>向上拉近，向下拉远</dd><dt>罗盘</dt><dd>文字显示镜头朝向与时段，金色标记指向下一目标，集齐遗体后改循心跳与胸口的光</dd><dt>E / T</dt><dd>拾取遗体、辨认足迹或查看石碑，或于篝火、日晷切换昼夜</dd><dt>Q / F</dt><dd>用左眼显出足迹与裂隙（石门需在夜间察看），再用左臂旋开风沙</dd><dt>V / M / Esc</dt><dd>静音开关 / 查看地图 / 暂停探索</dd></dl>';
     button(phase==='menu'?'返回':'继续探索',()=>hidePanel(),true);
     const modeLabel=()=>dragToLook?'鼠标模式 · 左键拖拽':'鼠标模式 · 锁定指针';
     button(modeLabel(),e=>{dragToLook=!dragToLook;e.currentTarget.textContent=modeLabel();});
@@ -4226,6 +4436,7 @@ function createMeshes(){
   const bird=landmarks.bird?renderer.mesh(b=>landmarks.bird(b)):null;
   const tumbleweed=landmarks.tumbleweed?renderer.mesh(b=>landmarks.tumbleweed(b)):null;
   const shard=landmarks.shard?renderer.mesh(b=>landmarks.shard(b)):null;
+  const faunaMeshes=wildlife?wildlife.buildMeshes(renderer):null;
   const astrolabeRing=landmarks.astrolabeRing?renderer.mesh(b=>landmarks.astrolabeRing(b)):null;
   let starBridgeGrid=null;
   const starBridge=landmarks.starBridge?renderer.mesh(b=>{landmarks.starBridge(b,world);starBridgeGrid=new terrain.SurfaceGrid(b.data);}):null;
@@ -4273,7 +4484,7 @@ function createMeshes(){
       for(let j=1;j<rings;j++)b.quad(point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1),color);
     }
   });
-  return {stat,foliage,items,engravings,sandLids,flame,sundialHand,bird,tumbleweed,shard,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler};
+  return {stat,foliage,items,engravings,sandLids,flame,sundialHand,bird,tumbleweed,shard,faunaMeshes,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler};
 }
 function drawTrail(routes,end,age){
   for(let i=0;i<routes.length;i++){
@@ -4296,19 +4507,24 @@ function footing(x,z,ceiling=player.y+.46){
 function advanceHeight(dt){
   const support=footing(player.x,player.z,player.y+(player.grounded?.46:.025));
   player.landTime+=dt;
-  if(player.grounded&&player.y-support<.18){player.y=support;return;}
+  if(player.grounded&&player.y-support<.18){player.y=support;player.gliding=false;return;}
   if(player.grounded){player.grounded=false;player.airTime=0;}
   player.airTime+=dt;
-  let next=player.y+player.vy*dt-.5*gravity*dt*dt;
+  // Wind Gliding (#5): hold Space while airborne after ascent apex to deploy scarf/cloak glide!
+  const wantGlide=!player.grounded&&keys.has('Space')&&player.airTime>.18&&player.vy<1.2&&(player.y-support)>.65;
+  player.gliding=wantGlide;
+  const effGrav=wantGlide?gravity*.22:gravity;
+  let next=player.y+player.vy*dt-.5*effGrav*dt*dt;
   if(next>player.y){
     const head=player.y+2.02, rise=next-player.y;
     const clear=surfaces.cast(player.x,head,player.z,0,1,0,rise);
     if(clear<rise){next=player.y+clear;player.vy=0;}
   }
-  player.vy-=gravity*dt;
+  player.vy-=effGrav*dt;
+  if(wantGlide&&player.vy<-2.15)player.vy+=(-2.15-player.vy)*(1-Math.exp(-dt*10));
   if(player.vy<=0&&next<=support){
     const impact=-player.vy;
-    player.y=support;player.vy=0;player.grounded=true;player.landTime=0;
+    player.y=support;player.vy=0;player.grounded=true;player.gliding=false;player.landTime=0;
     player.landImpact=clamp((impact-1.6)/7.5,.25,1.35);
     if(impact>2.1){
       const d=clamp(impact/6,.9,1.35);
@@ -4369,8 +4585,9 @@ function travelerPose(time){
   }
   const torso=hip-.83+.012*Math.sin(time*2.2);
   const windGust=(phase==='play'&&!passed&&clock-windAt>=calmDuration)?windZone(player.z)*windGustAt(time):0;
-  part('coat',0,torso,0,player.leanForward||0,player.leanSide||0);
-  part('scarf',.18,.95+torso,.092,-.19-.16*walking-.36*tuck-.58*windGust+clamp(player.vy*.03,-.25,.25)-(.10+.13*windGust)*Math.sin(time*(4+windGust*9)+step));
+  const glide=player.gliding?1:0;
+  part('coat',0,torso,0,(player.leanForward||0)+glide*.32,player.leanSide||0);
+  part('scarf',.18,.95+torso,.092,-.19-.16*walking-.36*tuck-.58*windGust-glide*.85+clamp(player.vy*.03,-.25,.25)-(.10+.13*windGust+glide*.14)*Math.sin(time*(4+windGust*9+glide*8)+step));
   for(const {side,x,z,tilt,bank,ankle} of legs){
     const drop=hip-ankle, reach=clamp(Math.hypot(z,drop),.025,.8);
     const upper=Math.atan2(-z,drop)+Math.acos(clamp((reach*reach+.41**2-.39**2)/(2*reach*.41),-1,1));
@@ -4385,7 +4602,7 @@ function travelerPose(time){
     const actSwing=actionType==='scan'?-1.28*act:actionType==='calm'?-.72*act:-.88*act;
     const actSpread=actionType==='calm'?side*1.05*act:.22*act;
     const swing=(side*walking*.74*Math.cos(step)*(1-tuck)+(.12+clamp(player.vy*.04,-.18,.24))*tuck+idleArm)*(1-act)+actSwing-brace*(1-act);
-    const spread=side*(.10+.88*tuck+.22*landing+.18*windGust)+actSpread;
+    const spread=side*(.10+.88*tuck+.22*landing+.18*windGust+glide*.65)+actSpread;
     const sx=side*.285, sy=1.38+torso, length=.257;
     part('arm',sx,sy,0,swing,spread);
     const elbowDrop=length*Math.cos(swing);
@@ -4525,10 +4742,10 @@ function simulate(dt){
   // Smooth downhill skiing / sand-surfing momentum across the 560m basins!
   const downhillSurf=climb<-.06&&sprint?(1+Math.min(.52,-climb*1.65)):1;
   const slopeFactor=climb>0?1/(1+climb*.38):(1+Math.min(.22,-climb*.25))*downhillSurf;
-  const maxSpeed=(sprint?11.6:6.4)*slopeFactor;
+  const maxSpeed=player.gliding?(sprint?15.5:13.4):(sprint?11.6:6.4)*slopeFactor;
   const tx=ix*maxSpeed, tz=iz*maxSpeed;
-  const traction=player.grounded?(surf==='snow'?25:surf==='sand'?21:32):7.2;
-  const damp=player.grounded?(surf==='snow'?8.5:surf==='sand'?10.5:12.5):.85;
+  const traction=player.grounded?(surf==='snow'?25:surf==='sand'?21:32):(player.gliding?10.5:7.2);
+  const damp=player.grounded?(surf==='snow'?8.5:surf==='sand'?10.5:12.5):(player.gliding?1.6:.85);
   const blend=1-Math.exp(-dt*(len?traction:damp));
   player.vx+=(tx-player.vx)*blend;
   player.vz+=(tz-player.vz)*blend;
@@ -4648,6 +4865,12 @@ function simulate(dt){
       const fx=player.x+(Math.random()-.5)*14, fz=player.z+(Math.random()-.5)*14;
       spawnBurst('firefly',fx,terrain.height(fx,fz)+.35+Math.random()*1.2,fz);
     }
+    if(player.gliding&&Math.random()<dt*26){
+      const side=Math.random()<.5?-1:1, sn=Math.sin(player.yaw), cs=Math.cos(player.yaw);
+      particles.push({x:player.x+cs*side*.55,y:player.y+1.15,z:player.z+sn*side*.55,
+        vx:-player.vx*.15+(Math.random()-.5)*.4,vy:.35,vz:-player.vz*.15+(Math.random()-.5)*.4,
+        r:.75,g:1.05,b:.96,size:1.55,life:.72,age:0,alpha:.76,grav:.2});
+    }
     if(tod<.62&&world.updrafts){
       for(const u of world.updrafts){
         if(distance(player,u)<46&&Math.random()<dt*16){
@@ -4671,6 +4894,9 @@ function simulate(dt){
         tell('拾取星光碎片 ('+foundShards.size+' / '+world.shards.length+') · 左眼显迹延长至 '+trailDuration().toFixed(1)+' 秒',3.6);
       }
     });
+  }
+  if(wildlife&&fauna){
+    wildlife.update(fauna,dt,{player,world,terrain,tod,scanAge:clock-scanAt,scanOrigin:echo,clock,stage,particles,maxParticles:renderer.maxParticles});
   }
   if(clock>=msgUntil)$('notice').textContent='';
 }
@@ -4804,6 +5030,9 @@ function frame(t){
   if(springAwake){
     renderer.draw(meshes.water,5,[0,fill*.14,0]);
     if(channelFill>0)renderer.draw(meshes.channel,19);
+  }
+  if(wildlife&&fauna&&meshes.faunaMeshes){
+    wildlife.draw(fauna,meshes.faunaMeshes,renderer,now,menu?0:tod);
   }
   for(const part of pose.parts)renderer.draw(...part);
   renderer.finish(c,meshes.blowingSand);requestAnimationFrame(frame);
