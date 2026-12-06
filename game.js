@@ -87,7 +87,7 @@ let surfaces,finalShot,faceTarget=null,fauna=null;
 let dragToLook=false;
 let phase='menu',page='',stage=0,paused=false,clock=0,menuClock=0,last=0,simAccum=0,renderer,meshes,scanAt=-100,windAt=-100,boostAt=-100,rustleAt=-10,chimeAt=-10,tod=0,targetTod=0,echo=[0,0,0],echoDistance=Infinity,located=false,passed=false,finishAt=0,msgUntil=0,drag=null,ignoreUnlock=false,walking=0,step=0,ended=false,jumpCount=0,actionType='',actionUntil=-1;
 let riftSeen=false,riftDistance=Infinity,lastBeat=-100,nextBeat=0,springAwake=false;
-let treeLit=false,hasApple=false,hasFoxHat=false;
+let treeLit=false,hasApple=false,hasFoxHat=false,treeFxAt=-100,treePeakDone=false,foxFxAt=-100,foxFxOrigin=null;
 let marksSeen=0,marksAligned=false,sandOpenedAt=null;
 const uncoverTime=1.1;
 function exposedHeart(){return sandOpenedAt!==null&&clock-sandOpenedAt>=uncoverTime;}
@@ -160,7 +160,7 @@ function reset(){
   Object.assign(orbit,{yaw:-.19,pitch:-.24,actualPitch:-.24,zoom:5.4,arm:5.4,followY:y});
   document.body.classList.remove('finale');
   riftSeen=false;riftDistance=Infinity;marksSeen=0;marksAligned=false;sandOpenedAt=null;lastBeat=-100;nextBeat=0;springAwake=false;echo=[0,0,0];finalShot=null;
-  treeLit=false;hasApple=false;hasFoxHat=false;
+  treeLit=false;hasApple=false;hasFoxHat=false;treeFxAt=-100;treePeakDone=false;foxFxAt=-100;foxFxOrigin=null;
   stage=0;clock=0;simAccum=0;scanAt=windAt=boostAt=-100;rustleAt=-10;chimeAt=-10;faceTarget=null;tod=0;targetTod=0;echoDistance=Infinity;located=false;passed=false;ended=false;walking=step=finishAt=0;msgUntil=0;jumpCount=0;actionType='';actionUntil=-1;foundSteles.clear();foundShards.clear();particles.length=0;footprints.length=0;keys.clear();drag=null;$('notice').textContent='';$('prompt').hidden=true;
   fauna=wildlife?wildlife.createState(world,terrain):null;
 }
@@ -455,13 +455,25 @@ function collect(){
   if(hasApple){
     const fox=nearFox();
     if(fox){
-      hasApple=false;hasFoxHat=true;fox.happyUntil=clock+3.6;
+      hasApple=false;hasFoxHat=true;fox.happyUntil=clock+4.0;
+      foxFxAt=clock;foxFxOrigin=[fox.x,fox.y+.55,fox.z];
       faceTarget={x:fox.x,z:fox.z,until:clock+.55};
       actionType='pick';actionUntil=clock+.55;
-      audio?.relic(1);
-      spawnBurst('relic',fox.x,fox.y+.55,fox.z);
-      spawnBurst('scanStar',player.x,player.y+2.2,player.z);
-      tell('雪狐开心地收下了平安果，并为你戴上了一顶「小雪狐帽」！',5.5);
+      audio?.relic(1);audio?.chime();
+      // Warm pink-gold spiral burst around the joyful fox + crown burst above traveler's head!
+      for(let i=0;i<36&&particles.length<renderer.maxParticles;i++){
+        const a=i/36*Math.PI*2, spd=1.6+Math.random()*2.4;
+        const rose=i%2===0;
+        particles.push({x:fox.x,y:fox.y+.45,z:fox.z,vx:Math.cos(a)*spd,vy:2.2+Math.random()*2.2,vz:Math.sin(a)*spd,
+          r:rose?1.15:1.15,g:rose?.68:.96,b:rose?.82:.52,size:2.1+Math.random()*.9,life:1.25+Math.random()*.4,age:0,alpha:.95,grav:2.2});
+      }
+      for(let i=0;i<24&&particles.length<renderer.maxParticles;i++){
+        const a=i/24*Math.PI*2;
+        particles.push({x:player.x+Math.cos(a)*.35,y:player.y+2.25,z:player.z+Math.sin(a)*.35,
+          vx:Math.cos(a)*2.2,vy:1.1+Math.random()*.9,vz:Math.sin(a)*2.2,
+          r:.72,g:1.15,b:1.05,size:1.9,life:1.1,age:0,alpha:.95,grav:1.1});
+      }
+      tell('雪狐开心地收下了平安果，伴随星光为你戴上了一顶「小雪狐帽」！',5.5);
       hud();return;
     }
   }
@@ -469,14 +481,23 @@ function collect(){
   if(tree){
     faceTarget={x:tree.x,z:tree.z,until:clock+.55};
     actionType='pick';actionUntil=clock+.5;
-    audio?.relic(1);
+    audio?.relic(1);audio?.chime();
     const ty=terrain.height(tree.x,tree.z);
-    spawnBurst('relic',tree.x,ty+3.2,tree.z);
-    spawnBurst('scanStar',tree.x,ty+5.8,tree.z);
-    treeLit=true;
+    if(!treeLit){
+      treeLit=true;treeFxAt=clock;treePeakDone=false;
+      // Expanding golden ground ripple at tree base
+      for(let i=0;i<32&&particles.length<renderer.maxParticles;i++){
+        const a=i/32*Math.PI*2;
+        particles.push({x:tree.x+Math.cos(a)*1.6,y:ty+.25,z:tree.z+Math.sin(a)*1.6,
+          vx:Math.cos(a)*5.5,vy:.55,vz:Math.sin(a)*5.5,
+          r:1.15,g:.92,b:.48,size:2.2,life:.95,age:0,alpha:.92,grav:.4});
+      }
+    }else{
+      spawnBurst('scanStar',tree.x,ty+5.9,tree.z);
+    }
     if(!hasApple&&!hasFoxHat){
       hasApple=true;
-      tell('圣诞树点亮了！你获得一颗「平安果」，似乎能吸引附近的雪狐。',5.5);
+      tell('星光沿树冠盘旋升腾，圣诞树点亮了！获得一颗「平安果」，似乎能吸引附近的雪狐。',5.5);
     }else if(hasApple){
       tell('圣诞树的彩灯在雪地里闪闪发光。手里正拿着平安果，去找雪狐吧！',4);
     }else{
@@ -1020,11 +1041,47 @@ function simulate(dt){
       }
     });
   }
-    if(treeLit&&world.christmasTree&&distance(player,world.christmasTree)<48&&Math.random()<dt*12){
-      const ct=world.christmasTree, a=Math.random()*6.28, r=.4+Math.random()*2.1;
-      particles.push({x:ct.x+Math.cos(a)*r,y:terrain.height(ct.x,ct.z)+1.2+Math.random()*4.6,z:ct.z+Math.sin(a)*r,
-        vx:(Math.random()-.5)*.4,vy:.65+Math.random()*.5,vz:(Math.random()-.5)*.4,
-        r:1.05,g:.86,b:.42,size:1.45,life:1.2,age:0,alpha:.85,grav:-.15});
+    // Christmas Tree lighting spiral-ascend & star-crown firework celebration!
+    if(treeLit&&world.christmasTree){
+      const ct=world.christmasTree, ty=terrain.height(ct.x,ct.z), ageTree=clock-treeFxAt;
+      if(ageTree>=0&&ageTree<1.35){
+        const p=ageTree/1.35, rad=2.3*(1-p)+.25, h=1.0+p*4.95;
+        for(const arm of [0,Math.PI]){
+          const a=p*Math.PI*6.5+arm;
+          if(particles.length<renderer.maxParticles){
+            particles.push({x:ct.x+Math.cos(a)*rad,y:ty+h,z:ct.z+Math.sin(a)*rad,
+              vx:-Math.sin(a)*1.4,vy:1.1,vz:Math.cos(a)*1.4,
+              r:arm?0.62:1.18,g:arm?1.12:.95,b:arm?.98:.48,size:2.3,life:.9,age:0,alpha:.95,grav:-.2});
+          }
+        }
+      }else if(ageTree>=1.35&&!treePeakDone){
+        treePeakDone=true;audio?.chime();
+        const fwCols=[[1.2,.96,.42],[1.2,.42,.42],[.58,1.15,1.08],[1.15,.68,.88],[1.18,1.12,.92]];
+        for(let i=0;i<56&&particles.length<renderer.maxParticles;i++){
+          const phi=Math.acos(1-2*(i+.5)/56), th=i*2.39996, spd=2.8+Math.random()*3.2;
+          const c=fwCols[i%fwCols.length];
+          particles.push({x:ct.x,y:ty+5.92,z:ct.z,
+            vx:Math.sin(phi)*Math.cos(th)*spd,vy:Math.cos(phi)*spd+1.4,vz:Math.sin(phi)*Math.sin(th)*spd,
+            r:c[0],g:c[1],b:c[2],size:2.4+Math.random()*1.1,life:1.35+Math.random()*.55,age:0,alpha:.98,grav:2.4});
+        }
+      }else if(distance(player,ct)<48&&Math.random()<dt*14){
+        const a=Math.random()*6.28, r=.4+Math.random()*2.2, warm=Math.random()<.65;
+        particles.push({x:ct.x+Math.cos(a)*r,y:ty+1.2+Math.random()*4.7,z:ct.z+Math.sin(a)*r,
+          vx:(Math.random()-.5)*.45,vy:.55+Math.random()*.55,vz:(Math.random()-.5)*.45,
+          r:warm?1.1:.68,g:warm?.86:1.08,b:warm?.44:1.0,size:1.55,life:1.25,age:0,alpha:.86,grav:-.15});
+      }
+    }
+    // Fox gift luminous ribbon arc leaping from fox to traveler's head!
+    if(foxFxOrigin&&clock-foxFxAt<1.25){
+      const t=(clock-foxFxAt)/1.25, u=t*t*(3-2*t);
+      const sx=foxFxOrigin[0], sy=foxFxOrigin[1], sz=foxFxOrigin[2];
+      const ex=player.x, ey=player.y+2.25, ez=player.z;
+      const mx=sx+(ex-sx)*u, mz=sz+(ez-sz)*u, my=sy+(ey-sy)*u+Math.sin(t*Math.PI)*1.5;
+      for(let k=0;k<2&&particles.length<renderer.maxParticles;k++){
+        particles.push({x:mx+(Math.random()-.5)*.18,y:my+(Math.random()-.5)*.18,z:mz+(Math.random()-.5)*.18,
+          vx:(Math.random()-.5)*.5,vy:.45,vz:(Math.random()-.5)*.5,
+          r:k?1.18:.72,g:k?.75:1.15,b:k?.85:1.05,size:2.0,life:.65,age:0,alpha:.95,grav:.2});
+      }
     }
     if(wildlife&&fauna){
     wildlife.update(fauna,dt,{player,world,terrain,tod,scanAge:clock-scanAt,scanOrigin:echo,clock,stage,particles,maxParticles:renderer.maxParticles,hasApple});
