@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#17272a"><link rel="icon" href="data:,"><title>三境寻迹 · 探索手记</title><link rel="stylesheet" href="game.css"></head>
+<body data-scene="menu">
+<canvas id="landscape" aria-label="跟随旅人探索雪地、沙漠与戈壁的第三人称三维场景"></canvas>
+<div class="shade" aria-hidden="true"></div>
+<header><div class="brand"><span class="emblem" aria-hidden="true">◈</span><span>勘探手记</span></div><button class="quiet" id="help">操作说明 <kbd>H</kbd></button></header>
+<main id="menu"><div class="biomes">雪地<span></span>沙漠<span></span>戈壁</div><h1>三境寻迹</h1><p>观测塔下，一只眼睛仍望着山路。<br>循着圣人的足迹，越过雪脊，穿过风沙。</p><div class="actions"><button id="start" class="primary">开始探索</button><button id="menuMap" class="secondary">查看地图 <kbd>M</kbd></button></div></main>
+<div class="caption" id="caption">出发地<span>雪脊 · 观测塔</span></div>
+<section id="play" hidden aria-label="游戏状态"><div class="objective"><small id="region"></small><strong id="objective"></strong></div><div id="compass" aria-label="镜头朝向与目标方位"><span id="direction"></span><span id="needle">◆</span><b></b></div><div class="collection">圣人遗体 <strong id="count">0 / 3</strong></div><div id="notice" role="status"></div><div id="prompt" hidden></div><div class="talents"><span id="lens"></span><span id="wind"></span></div><div class="playtools"><button id="mute" class="quiet">声音 <kbd>V</kbd></button><button id="gameMap" class="quiet">地图 <kbd>M</kbd></button><button id="pause" class="quiet">暂停 <kbd>Esc</kbd></button></div></section>
+<dialog id="panel"><div class="sheet"><button id="close" class="close" aria-label="关闭">×</button><small id="sheetLabel"></small><h2 id="sheetTitle"></h2><div id="sheetBody"></div><div id="sheetActions" class="actions"></div></div></dialog>
+<template id="mapArt"><div class="route-map"><img src="三地形探索地图草图.png" alt="雪地、沙漠与戈壁的三境手绘路线图"></div></template>
+<noscript>请启用 JavaScript 以运行游戏。</noscript>
+<script src="terrain.js"></script><script src="spiral.js"></script><script src="landmarks.js"></script><script src="render.js"></script><script src="instrument-bank.js"></script><script src="score.js"></script><script src="music.js"></script><script src="audio.js"></script><script src="game.js"></script></body></html>

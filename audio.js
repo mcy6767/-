@@ -1,0 +1,204 @@
+// Environmental foley and the live mix for the chamber score.
+(() => {
+  'use strict';
+
+  class SoundEngine {
+    constructor() {
+      this.ctx = null;
+      this.master = null;
+      this.noiseBuffer = null;
+      this.windGain = null;
+      this.windFilter = null;
+      this.muted = false;
+      this.chamber = null;
+    }
+
+    ensure() {
+      if (this.ctx) {
+        if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+        return true;
+      }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+      try {
+        const ctx = new AC();
+        const master = ctx.createGain();
+        master.gain.value = this.muted ? 0 : 0.72;
+        master.connect(ctx.destination);
+        this.chamber = new window.TracesChamberMusic(ctx, master);
+
+        const length = Math.floor(ctx.sampleRate * 1.8);
+        const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        let b0 = 0, b1 = 0, b2 = 0;
+        for (let i = 0; i < length; i++) {
+          const white = Math.random() * 2 - 1;
+          b0 = 0.997 * b0 + white * 0.029;
+          b1 = 0.985 * b1 + white * 0.032;
+          b2 = 0.950 * b2 + white * 0.048;
+          data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.18) * 1.4));
+        }
+
+        const windSrc = ctx.createBufferSource();
+        windSrc.buffer = buffer;
+        windSrc.loop = true;
+        const windFilter = ctx.createBiquadFilter();
+        windFilter.type = 'bandpass';
+        windFilter.frequency.value = 320;
+        windFilter.Q.value = 0.85;
+        const windGain = ctx.createGain();
+        windGain.gain.value = 0.0001;
+        windSrc.connect(windFilter);
+        windFilter.connect(windGain);
+        windGain.connect(master);
+        windSrc.start();
+
+        this.ctx = ctx;
+        this.master = master;
+        this.noiseBuffer = buffer;
+        this.windFilter = windFilter;
+        this.windGain = windGain;
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    toggleMute() {
+      this.muted = !this.muted;
+      if (this.muted && this.chamber) {
+        this.chamber.select(null);
+        this.chamber.clearCues();
+      }
+      if (this.master && this.ctx) {
+        this.master.gain.setTargetAtTime(this.muted ? 0 : 0.72, this.ctx.currentTime, 0.04);
+      }
+      return this.muted;
+    }
+
+    resetScore() { this.chamber?.reset(); }
+
+    playCue(key, duck = true) {
+      if (!this.muted) this.chamber?.cue(key, duck);
+    }
+
+    setAmbient(haze, active, zone, night) {
+      if (!this.ctx || !this.windGain || !this.windFilter) return;
+      const now = this.ctx.currentTime;
+      const section = zone === 'road' && night ? 'nightRoad' : zone;
+      this.chamber.select(active && !this.muted ? section : null);
+      const level = active ? (0.009 + Math.min(1,haze) * 0.095) : 0.0001;
+      const freq = 225 + Math.min(1,haze) * 270;
+      this.windGain.gain.setTargetAtTime(level, now, 0.14);
+      this.windFilter.frequency.setTargetAtTime(freq, now, 0.16);
+    }
+
+    burstNoise(duration, filterType, freqStart, freqEnd, q, peakGain, delay = 0) {
+      if (!this.ensure() || this.muted) return;
+      const ctx = this.ctx, t = ctx.currentTime + delay;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = filterType;
+      filter.Q.value = q;
+      filter.frequency.setValueAtTime(freqStart, t);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), t + duration);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(peakGain, t + Math.min(0.018, duration * 0.25));
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.master);
+      src.start(t, Math.random() * 0.8, duration + 0.03);
+    }
+
+    step(surface, sprint) {
+      const vol = sprint ? 0.20 : 0.15;
+      const jitter = 0.92 + Math.random() * 0.16;
+      if (surface === 'snow') {
+        this.burstNoise(0.11, 'bandpass', 1850 * jitter, 980 * jitter, 1.5, vol);
+        this.burstNoise(.056, 'lowpass', 330, 220, .7, vol * .65);
+      } else if (surface === 'sand') {
+        this.burstNoise(0.14, 'bandpass', 1100 * jitter, 520 * jitter, 1.1, vol * 0.9);
+        this.burstNoise(.064, 'lowpass', 290, 195, .7, vol * .60);
+      } else if (surface === 'stone') {
+        this.burstNoise(0.06, 'highpass', 1500 * jitter, 1050, .85, vol * 1.22);
+        this.burstNoise(.045, 'bandpass', 700, 570, .85, vol * .92);
+      } else {
+        this.burstNoise(0.08, 'bandpass', 1450 * jitter, 760 * jitter, 1.4, vol * 0.9);
+        this.burstNoise(.050, 'lowpass', 410, 255, .75, vol * .78);
+      }
+    }
+
+    jump() {
+      this.burstNoise(0.16, 'bandpass', 520, 1380, 1.2, 0.13);
+      this.burstNoise(.065, 'lowpass', 360, 215, .7, .082);
+    }
+
+    land(impact, surface) {
+      const power = Math.max(0.35, Math.min(1.25, impact / 8));
+      this.burstNoise(.13, 'lowpass', 360, 140, .75, .26 * power);
+      this.burstNoise(0.15, 'bandpass', surface === 'snow' ? 1600 : 950, 420, 1.2, 0.11 * power);
+    }
+
+    scan() {
+      this.playCue('scan');
+      this.burstNoise(.29, 'bandpass', 900, 2300, 1.1, .030);
+    }
+
+    reveal() { this.playCue('reveal'); }
+
+    calm() {
+      this.playCue('calm');
+      this.burstNoise(.48, 'lowpass', 1250, 180, .9, .075);
+    }
+
+    relic(stage) { this.playCue(stage === 1 ? 'lens' : 'stone'); }
+
+    stele() { this.playCue('stele', false); }
+
+    heartbeat(strength) {
+      if (!this.ctx || this.muted) return;
+      const ctx = this.ctx;
+      // Two short, fixed-pitch knocks. The higher partial also carries on small speakers.
+      for (const [delay, pitch, level] of [[0, 82, 1], [.22, 108, .64]]) {
+        const t = ctx.currentTime + delay, osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.value = pitch;
+        gain.gain.setValueAtTime(.0001, t);
+        gain.gain.exponentialRampToValueAtTime((.115 + .15 * strength) * level, t + .014);
+        gain.gain.exponentialRampToValueAtTime(.0001, t + .15);
+        osc.connect(gain);gain.connect(this.master);
+        osc.onended = () => { osc.disconnect();gain.disconnect(); };
+        osc.start(t);osc.stop(t + .16);
+      }
+    }
+
+    spring() {
+      if (!this.muted) this.chamber?.finish();
+      this.burstNoise(1.2, 'bandpass', 650, 1250, 1.3, .065, .12);
+    }
+
+    rustle(snow) {
+      if (!this.ctx || this.muted) return;
+      const f = snow ? 2800 : 1850;
+      this.burstNoise(0.11, 'bandpass', f, f * 0.68, 1.6, 0.074, 0);
+    }
+
+    timeShift(night) {
+      this.playCue(night ? 'night' : 'dusk', false);
+      this.burstNoise(.36, 'lowpass', 620, 260, .8, .025, .04);
+    }
+
+    chime() { this.playCue('chime', false); }
+
+    splash() {
+      if (!this.ctx || this.muted) return;
+      this.burstNoise(0.22, 'bandpass', 950, 2200, 1.4, 0.135);
+      this.burstNoise(.12, 'lowpass', 550, 190, .8, .095, .03);
+    }
+  }
+
+  window.TracesAudio = SoundEngine;
+})();
