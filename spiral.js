@@ -57,6 +57,19 @@
       prior=next;
     }
   }
+  // Elevated golden spiral crest on the upper pillar faces for Stage 2 High-Overlook parallax
+  function highEngraving(b,m,index){
+    const lift=1.55*m.scale;
+    const start=index?Math.PI:-Math.PI,end=index?tau:Math.PI,steps=index?28:48;
+    let prior=m.point(start);
+    prior=[prior[0],prior[1]+lift,prior[2]];
+    for(let i=1;i<=steps;i++){
+      const raw=m.point(start+(end-start)*i/steps);
+      const next=[raw[0],raw[1]+lift,raw[2]];
+      b.beam(prior,next,.12*m.scale,index?'#ffe28a':'#84f5ea');
+      prior=next;
+    }
+  }
   function sandHalf(b,height,side){
     const radii=[0,.47,1.12,1.83],heights=[.56,.50,.31,.035],colors=['#b58a66','#d1a276','#ae815f'];
     function p(i,j){
@@ -69,20 +82,38 @@
       b.quad(...q,colors[i-1]);
     }
   }
-  function aligned(marks,view,player,aspect,surfaces){
-    if(!player.grounded||Math.hypot(player.x-bank.x,player.z-bank.z)>8.5)return false;
+  function alignmentScore(marks,view,player,aspect,surfaces){
+    if(!player.grounded||Math.hypot(player.x-bank.x,player.z-bank.z)>8.5)return 0;
     const e=view.eye,[near,far]=marks;
-    if(e[2]<near.join[2]+4)return false;
+    if(e[2]<near.join[2]+4)return 0;
     const t=(near.join[2]-e[2])/(far.join[2]-e[2]);
     const dx=e[0]+t*(far.join[0]-e[0])-near.join[0],dy=e[1]+t*(far.join[1]-e[1])-near.join[1];
-    if(Math.hypot(dx/.32,dy/.42)>1)return false;
+    const err=Math.hypot(dx/.38,dy/.48);
+    if(err>=2.8)return 0;
     const sn=Math.sin(view.yaw),cs=Math.cos(view.yaw),sp=Math.sin(view.pitch),cp=Math.cos(view.pitch);
-    return marks.every(m=>{
+    const inView=marks.every(m=>{
       const [x,y,z]=m.sample.map((v,i)=>v-e[i]),forward=x*sn-z*cs,depth=forward*cp+y*sp;
-      if(depth<=0||Math.abs((x*cs+z*sn)*1.43)>depth*aspect*.74||Math.abs((y*cp-forward*sp)*1.43)>depth*.78)return false;
+      if(depth<=0||Math.abs((x*cs+z*sn)*1.43)>depth*aspect*.82||Math.abs((y*cp-forward*sp)*1.43)>depth*.84)return false;
       const len=Math.hypot(x,y,z);
       return surfaces.cast(...e,x/len,y/len,z/len,len)>=len-.055;
     });
+    if(!inView)return 0;
+    return Math.max(0,Math.min(1,1-(err-.95)/1.85));
   }
-  window.TracesSpiral={bank,heart,layout,pillar,engraving,sandHalf,aligned};
+  function aligned(marks,view,player,aspect,surfaces){
+    return alignmentScore(marks,view,player,aspect,surfaces)>=.98;
+  }
+  function highAlignedScore(view,player,overlook,height){
+    if(!overlook||!player.grounded)return 0;
+    const d=Math.hypot(player.x-overlook.x,player.z-overlook.z);
+    const minY=height(overlook.x,overlook.z)+overlook.h-1.0;
+    if(d>4.4||player.y<minY)return 0;
+    const dx=heart.x-view.eye[0], dz=heart.z-view.eye[2];
+    const wantYaw=Math.atan2(dx,-dz);
+    const yawErr=Math.abs(Math.atan2(Math.sin(view.yaw-wantYaw),Math.cos(view.yaw-wantYaw)));
+    const pitchOk=view.pitch>=-1.38&&view.pitch<=0.25;
+    if(!pitchOk||yawErr>.72)return 0;
+    return Math.max(0,Math.min(1,1-(yawErr-.26)/.46));
+  }
+  window.TracesSpiral={bank,heart,layout,pillar,engraving,highEngraving,sandHalf,aligned,alignmentScore,highAlignedScore};
 })();

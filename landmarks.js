@@ -1349,6 +1349,90 @@
     }
   }
 
+  // Gobi 120-degree Bronze Wind-Wheels (static pedestals) & High Overlook Dais for Stage 2 Parallax
+  function gobiPuzzleBase(b, w) {
+    if (w.gobiWheels) {
+      for (const wh of w.gobiWheels) {
+        const y = w.height(wh.x, wh.z);
+        b.column(wh.x, y - 0.30, wh.z, 1.32, 1.12, 0.42, 9, gobiStone[3]);
+        b.column(wh.x, y + 0.12, wh.z, 0.92, 0.72, 1.45, 9, gobiStone[1]);
+        b.column(wh.x, y + 1.56, wh.z, 0.78, 0.78, 0.14, 9, brass);
+        b.column(wh.x, y + 1.70, wh.z, 0.24, 0.20, 0.85, 9, '#5e4432');
+        block(w, wh.x, wh.z, 1.05, 2.8);
+      }
+    }
+    if (w.gobiOverlook) {
+      const ov = w.gobiOverlook, y = w.height(ov.x, ov.z);
+      // 2 stepped approach terraces on the east side (leaves +Z behind player wide open for smooth camera framing!)
+      const steps = [
+        [ov.x + 6.0, ov.z, 2.4, 1.50, 3.6],
+        [ov.x + 3.8, ov.z, 2.6, 3.00, 4.0],
+        [ov.x, ov.z, 5.4, ov.h, 4.6]
+      ];
+      for (let i = 0; i < steps.length; i++) {
+        const [px, pz, pw, ph, pd] = steps[i], base = Math.min(y, w.height(px, pz)) - 0.65;
+        b.box(px, base, pz, pw, y + ph - base, pd, gobiStone[i % 4]);
+        b.box(px, y + ph - 0.08, pz, pw + 0.12, 0.10, pd + 0.12, sandstone[i % 2 ? 1 : 2]);
+      }
+      // Golden & turquoise elevated parallax medallion on top of the overlook dais
+      b.column(ov.x, y + ov.h + 0.02, ov.z, 1.45, 1.38, 0.06, 12, verdigris[0]);
+      b.column(ov.x, y + ov.h + 0.08, ov.z, 0.92, 0.88, 0.04, 12, brass);
+      // Flanking low stone lanterns on east/west edges (clear of southern sightline to pillars!)
+      for (const side of [-1, 1]) {
+        b.column(ov.x + side * 2.2, y + ov.h + 0.02, ov.z - 1.6, 0.24, 0.18, 1.25, 8, gobiStone[2]);
+        b.column(ov.x + side * 2.2, y + ov.h + 1.27, ov.z - 1.6, 0.28, 0.08, 0.30, 8, brassBright);
+      }
+    }
+  }
+
+  // Rotating 3-vane (120-degree) Bronze Wind-Wheel Rotor (primary gold pointer vane faces local -Z!)
+  function windWheelRotor(b) {
+    // Central hub & 3 radial bronze sails spaced 120 deg apart
+    b.column(0, -0.14, 0, 0.34, 0.30, 0.28, 9, brassBright);
+    for (let k = 0; k < 3; k++) {
+      const a = k * tau / 3; // k=0 points along local -Z
+      const dx = Math.sin(a), dz = -Math.cos(a);
+      const isMain = k === 0;
+      const len = isMain ? 1.85 : 1.35;
+      b.beam([0, 0, 0], [dx * len, 0.10, dz * len], isMain ? 0.12 : 0.085, isMain ? brassBright : brass);
+      // Angled wind sail blade
+      const sx = -dz * 0.26, sz = dx * 0.26;
+      const p0 = [dx * 0.45, -0.14, dz * 0.45];
+      const p1 = [dx * len, -0.04, dz * len];
+      const p2 = [dx * len + sx, 0.56, dz * len + sz];
+      const p3 = [dx * 0.45 + sx, 0.42, dz * 0.45 + sz];
+      const col = isMain ? '#78efe2' : verdigris[0];
+      b.quad(p0, p1, p2, p3, col);
+      b.quad(p3, p2, p1, p0, col);
+      if (isMain) {
+        // Prominent glowing spearhead tip on the main pointer vane
+        b.tri([dx * (len + 0.38), 0.14, dz * (len + 0.38)],
+          [dx * (len - 0.12) - dz * 0.22, 0.14, dz * (len - 0.12) + dx * 0.22],
+          [dx * (len - 0.12) + dz * 0.22, 0.14, dz * (len - 0.12) - dx * 0.22], '#ffe89c');
+      }
+    }
+  }
+
+  // Target alignment rune & ground wind-vein from wheel idx toward the Dual Pillars (revealed by Q Left Eye or when locked!)
+  function windWheelVein(b, w, idx) {
+    const wh = w.gobiWheels?.[idx];
+    if (!wh) return;
+    const tx = -8.5, tz = -459;
+    const dx = tx - wh.x, dz = tz - wh.z, dist = Math.hypot(dx, dz);
+    const ux = dx / dist, uz = dz / dist;
+    // Target cyan marker notch right in front of the wheel pointing toward the Dual Pillars
+    const mx = wh.x + ux * 1.95, mz = wh.z + uz * 1.95, my = w.height(wh.x, wh.z) + 2.25;
+    b.box(mx, my - 0.25, mz, 0.32, 0.55, 0.32, '#84f5ea', Math.atan2(ux, -uz));
+    // Ground wind-vein dashed glow strip connecting wheel to Dual Pillars
+    const segs = 12;
+    for (let i = 1; i < segs; i++) {
+      const t0 = i / segs, t1 = (i + 0.58) / segs;
+      const x0 = wh.x + dx * t0, z0 = wh.z + dz * t0;
+      const x1 = wh.x + dx * t1, z1 = wh.z + dz * t1;
+      b.beam([x0, w.height(x0, z0) + 0.16, z0], [x1, w.height(x1, z1) + 0.16, z1], 0.12, i % 2 ? '#84f5ea' : '#ffe38e');
+    }
+  }
+
   function build(b, w) {
     flag(b, w);
     tower(b, w);
@@ -1364,6 +1448,7 @@
     musicStoneCircleBase(b, w);
     sluiceGateBase(b, w);
     snowPrismBase(b, w);
+    gobiPuzzleBase(b, w);
     if (w.campfire) campfire(b, w, w.campfire.x, w.campfire.z);
     if (w.sundial) sundial(b, w, w.sundial.x, w.sundial.z);
     // Low octagonal carved trail markers (keep height <= 0.28 so glowing glyph chevrons stay clear)
@@ -1746,6 +1831,6 @@
     b.column(0, -0.02, 0, 0.21, 0.21, 0.04, 8, brassBright);
   }
 
-  window.TracesLandmarks = { build, buildFoliage, channelWater, relic, traveler, flame, sundialHand, bird, tumbleweed, shard, astrolabeRing, starBridge, christmasTreeLights, peaceApple, musicStoneLayout, musicStoneGlow, sluiceDoor, sluiceWheel, sluiceRune, oasisBloom, snowPrismCore, snowPrismBeam, towerAwakenBeam, eyeIceSeal, desertGateSeal, astrolabeStarBeam };
+  window.TracesLandmarks = { build, buildFoliage, channelWater, relic, traveler, flame, sundialHand, bird, tumbleweed, shard, astrolabeRing, starBridge, christmasTreeLights, peaceApple, musicStoneLayout, musicStoneGlow, sluiceDoor, sluiceWheel, sluiceRune, oasisBloom, snowPrismCore, snowPrismBeam, towerAwakenBeam, eyeIceSeal, desertGateSeal, astrolabeStarBeam, windWheelRotor, windWheelVein };
 })();
 

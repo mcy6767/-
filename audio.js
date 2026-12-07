@@ -301,6 +301,38 @@
       osc.start(t); osc.stop(t + 1.7);
       this.burstNoise(0.32, 'bandpass', 900, 1950, 1.3, 0.085);
     }
+
+    // 120-degree bronze wind-wheel spin & lock chime
+    wheelSpin(locked = false, lockedCount = 0) {
+      if (!this.ensure() || this.muted) return;
+      const ctx = this.ctx, t = ctx.currentTime;
+      const osc = ctx.createOscillator(), g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(118, t);
+      osc.frequency.exponentialRampToValueAtTime(locked ? 196 : 152, t + 0.32);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.20, t + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
+      osc.connect(g); g.connect(this.master);
+      osc.onended = () => { osc.disconnect(); g.disconnect(); };
+      osc.start(t); osc.stop(t + 0.42);
+      this.burstNoise(0.28, 'bandpass', 520, 1320, 1.2, 0.09);
+      if (locked) {
+        const chord = lockedCount >= 3 ? [329.63, 440, 587.33, 880] : [329.63, 493.88];
+        chord.forEach((f, i) => {
+          const dt = 0.14 + i * 0.08;
+          const s = ctx.createOscillator(), sg = ctx.createGain();
+          s.type = 'sine';
+          s.frequency.setValueAtTime(f, t + dt);
+          sg.gain.setValueAtTime(0.0001, t + dt);
+          sg.gain.linearRampToValueAtTime(0.16, t + dt + 0.014);
+          sg.gain.exponentialRampToValueAtTime(0.0001, t + dt + 1.25);
+          s.connect(sg); sg.connect(this.master);
+          s.onended = () => { s.disconnect(); sg.disconnect(); };
+          s.start(t + dt); s.stop(t + dt + 1.3);
+        });
+      }
+    }
   }
 
   window.TracesAudio = SoundEngine;

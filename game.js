@@ -31,6 +31,12 @@ const world={
     {id:'west',x:-17.5,z:-46,label:'西桥引光棱镜'},
     {id:'east',x:9.5,z:-46,label:'东桥引光棱镜'}
   ],
+  gobiWheels:[
+    {id:'north',x:12,z:-414,init:1,label:'北翼回旋风轮'},
+    {id:'east',x:22,z:-476,init:2,label:'东翼回旋风轮'},
+    {id:'west',x:-32,z:-471,init:1,label:'西翼回旋风轮'}
+  ],
+  gobiOverlook:{x:-10,z:-434,h:4.5},
   pois:[
     {x:-14,z:6,title:'废弃探险营地',note:'前人留下的防风木架与补给箱，积雪已掩去大半。'},
     {x:-36,z:-46,title:'冰川断桥西阶',note:'十余米高的古石桥横跨百米雪谷却在中央断裂。可随时乘风柱跃上桥面：白昼需御风滑翔飞越断口，入夜后断口自凝星桥。'},
@@ -51,7 +57,7 @@ const world={
   steles:[
     {x:10,z:-8,yaw:-.35,title:'雪脊铭文',note:'“高塔下之目封于寒冰。乘风柱登冰川断桥，唤醒东西两座引光棱镜汇聚高塔灯塔，寒冰方融；白昼可御风越隙，入夜则星桥自现。”'},
     {x:-18,z:-234,yaw:.45,title:'商道石碑',note:'“白昼风沙吞没星轨与回响。往西寻巨型星仪静待入夜，星环将映出古谱；再于星夜赴东侧音乐石阵奏响星谱，石门沙封自破，左臂显现。”'},
-    {x:6,z:-432,yaw:-.28,title:'双柱刻石',note:'“两道刻痕，共一条回旋。立于浅滩，待金线相连，沙下之心便会回应左臂。”'}
+    {x:6,z:-432,yaw:-.28,title:'双柱刻石',note:'“先以左眼识三翼风脉，再以左臂拨转三座青铜风轮（每次 120°）汇聚双柱；浅滩合纹破表沙，登北侧高台俯视合龙，方见沙下之心。”'}
   ],
   block:(x,z,r,h=9)=>barriers.push({x,z,r,topY:terrain.height(x,z)+h}),
 };
@@ -152,6 +158,11 @@ const litPrisms=new Set();
 let eyeUnsealedAt=-100;
 let astrolabeRead=false,desertSealBroken=false,sealShattered=false,sealBeamAt=-100,sealStep=0;
 const starSealTarget=[[0,1],[2,1],[4,1],[0,2]];
+const wheelStep=[1,2,1],wheelTurns=[1,2,1],wheelAngle=[0,0,0];
+let wheelSeen=false,sandStage=0,heartCutAt=-100,alignScore=0,highAlignScore=0;
+function wheelsLockedCount(){return wheelStep.filter(s=>s===0).length;}
+function allWheelsLocked(){return wheelsLockedCount()>=3;}
+function wheelBaseYaw(wh){return Math.atan2(spiral.heart.x-wh.x,wh.z-spiral.heart.z);}
 let marksSeen=0,marksAligned=false,sandOpenedAt=null;
 const uncoverTime=1.1;
 function exposedHeart(){return sandOpenedAt!==null&&clock-sandOpenedAt>=uncoverTime;}
@@ -161,8 +172,11 @@ function visibleRelic(){
 }
 function atPillarBank(){return distance(player,spiral.bank)<=8.5;}
 function readAlignment(view){
-  return stage===2&&passed&&marksSeen===3&&sandOpenedAt===null&&
-    spiral.aligned(world.pillarMarks,view,player,canvas.clientWidth/Math.max(1,canvas.clientHeight),surfaces);
+  alignScore=stage===2&&passed&&allWheelsLocked()&&marksSeen===3&&sandStage===0?
+    spiral.alignmentScore(world.pillarMarks,view,player,canvas.clientWidth/Math.max(1,canvas.clientHeight),surfaces):0;
+  highAlignScore=stage===2&&passed&&sandStage===1?
+    spiral.highAlignedScore(view,player,world.gobiOverlook,terrain.height):0;
+  return sandStage===0?alignScore>=.98:sandStage===1?highAlignScore>=.95:false;
 }
 const riftReach=18,trackReach=1.9;
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
@@ -192,8 +206,10 @@ function objectiveText(){
     if(passed){
       if(exposedHeart())return '双柱 · 取心';
       if(sandOpenedAt!==null)return '沙层裂开';
-      if(marksAligned)return '双柱 · 金纹已合';
-      return marksSeen===3?'双柱 · 合纹':'浅滩 · 察柱';
+      if(!allWheelsLocked())return '戈壁 · 拨转三座风轮（'+wheelsLockedCount()+' / 3）';
+      if(sandStage===1)return marksAligned?'高台 · 俯视金纹已合':'高台 · 俯视双柱合纹';
+      if(marksAligned)return '浅滩 · 青铜刻痕已合';
+      return marksSeen===3?'浅滩 · 横移合纹':'浅滩 · 左眼察柱';
     }
     return clock-windAt<calmDuration?'风口 · 穿壁':riftSeen?'风口 · 旋沙':'风口 · 辨隙';
   }
@@ -211,7 +227,14 @@ function compassTarget(){
     return world.relics[1];
   }
   if(stage===2&&!passed)return world.pass;
-  if(stage===2&&sandOpenedAt===null)return marksSeen===3&&atPillarBank()?{x:world.pillarMarks[0].origin[0],z:world.pillarMarks[0].origin[2]}:spiral.bank;
+  if(stage===2&&sandOpenedAt===null){
+    if(!allWheelsLocked()&&world.gobiWheels){
+      const nextWh=world.gobiWheels.find((_,i)=>wheelStep[i]!==0);
+      if(nextWh)return nextWh;
+    }
+    if(sandStage===1)return world.gobiOverlook;
+    return marksSeen===3&&atPillarBank()?{x:world.pillarMarks[0].origin[0],z:world.pillarMarks[0].origin[2]}:spiral.bank;
+  }
   return world.relics[stage];
 }
 function heartbeatStrength(){return clamp(1-distance(player,world.lastTrack)/58,0,1);}
@@ -236,6 +259,8 @@ function reset(){
   openedSluices.clear();sluiceOpenAt.fill(-10);finaleSluices=[];finaleCueStep=0;
   litPrisms.clear();eyeUnsealedAt=-100;
   astrolabeRead=false;desertSealBroken=false;sealShattered=false;sealBeamAt=-100;sealStep=0;
+  wheelSeen=false;sandStage=0;heartCutAt=-100;alignScore=0;highAlignScore=0;
+  if(world.gobiWheels)world.gobiWheels.forEach((wh,i)=>{wheelStep[i]=wh.init;wheelTurns[i]=wh.init;wheelAngle[i]=wheelBaseYaw(wh)+wh.init*(Math.PI*2/3);});
   document.body.classList.remove('music-focus');
   if($('musicBar')){$('musicBar').hidden=true;$('musicBar').dataset.reg='1';}
   if($('musicExit'))$('musicExit').hidden=true;
@@ -436,7 +461,14 @@ function ability(key){
     actionType='scan';actionUntil=clock+.55;
     audio?.scan();spawnBurst('scan',player.x,player.y+1.05,player.z);spawnBurst('scanStar',player.x,player.y+1.25,player.z);
     if(stage===2&&passed&&sandOpenedAt===null){
-      tell(marksSeen===3?'站在浅滩上，横移让青纹与铜纹首尾相接。':distance(player,spiral.bank)>20?'沿地上的刻痕靠近双柱前的浅滩。':'扫描波会照亮浅滩前方的石柱。');
+      if(!allWheelsLocked()){
+        wheelSeen=true;
+        tell('左眼显出了三座青铜风轮的目标刻度与风脉！靠近风轮按 F 每次旋转 120°，全部对准双柱（当前 '+wheelsLockedCount()+' / 3）。',5.5);
+      }else if(sandStage===1){
+        tell('双柱顶部的深层金纹已显现！登上北侧 4.5m 高台俯视双柱对齐后按 F 彻底裂沙。',5);
+      }else{
+        tell(marksSeen===3?'站在浅滩上，横移让青纹与铜纹首尾相接。':distance(player,spiral.bank)>20?'沿地上的刻痕靠近双柱前的浅滩。':'扫描波会照亮浅滩前方的石柱。');
+      }
     }else if(stage===1){
       if(trackingTrail()){trailScanned=true;updateTrail(0);}
       tell(player.z>-63?'塔东的脚印通向经幡。':'风沙间露出了成行的旧脚印。');
@@ -444,13 +476,65 @@ function ability(key){
   }else{
     if(stage<2){tell('在石门拾取圣人的左臂后可旋开风沙。');return;}
     if(passed){
+      // Priority 1: Rotate nearby 120-degree Gobi Bronze Wind-Wheel with Left Arm F (always positive +120 deg turn)!
+      const wh=nearGobiWheel();
+      if(wh&&stage===2&&sandOpenedAt===null){
+        actionType='calm';actionUntil=clock+.45;
+        faceTarget={x:wh.w.x,z:wh.w.z,until:clock+.45};
+        if(wheelStep[wh.i]===0){
+          audio?.chime();
+          tell('「'+wh.w.label+'」已锁定对准中央双柱（'+wheelsLockedCount()+' / 3）。',2.8);
+          return;
+        }
+        wheelStep[wh.i]=(wheelStep[wh.i]+1)%3;
+        wheelTurns[wh.i]++;
+        const locked=wheelStep[wh.i]===0, cnt=wheelsLockedCount();
+        audio?.wheelSpin(locked,cnt);
+        const wy=terrain.height(wh.w.x,wh.w.z)+2.1;
+        spawnBurst(locked?'scanStar':'calm',wh.w.x,wy,wh.w.z);
+        if(locked&&cnt>=3){
+          audio?.reveal();
+          const h=spiral.heart, hy=terrain.height(h.x,h.z);
+          spawnBurst('windWave',h.x,hy+.4,h.z);spawnBurst('scanStar',h.x,hy+2.0,h.z);
+          tell('三座回旋风轮全部锁定 (3 / 3)！三道风脉汇聚双柱，前往浅滩按 Q 显出刻痕！',6);
+        }else if(locked){
+          tell('「'+wh.w.label+'」旋转 120° 咔哒锁定，风脉直连双柱（'+cnt+' / 3）！',4);
+        }else{
+          tell('左臂拨动「'+wh.w.label+'」旋转 120°（再按 F 继续对准青色刻度）。',2.6);
+        }
+        hud();return;
+      }
       if(stage!==2||sandOpenedAt!==null)return;
-      if(marksSeen!==3){tell('先到双柱前，用左眼显出两道刻痕。');return;}
-      if(!readAlignment(orbitView(travelerPose(clock),0))){tell('面向双柱横移，等两段刻痕接成金色螺旋。');return;}
-      sandOpenedAt=clock;marksAligned=false;actionType='calm';actionUntil=clock+.55;
-      const h=spiral.heart,y=terrain.height(h.x,h.z);
-      audio?.calm();spawnBurst('windWave',h.x,y+.35,h.z);spawnBurst('calm',h.x,y+.24,h.z);
-      tell('回旋沿刻痕穿入地面。去两柱之间取回心脏。',5);hud();return;
+      if(!allWheelsLocked()){
+        tell('双柱仍被风沙锁住：先按 Q 显出三座青铜风轮目标刻度，靠近按 F 旋转 120° 对准双柱（'+wheelsLockedCount()+' / 3）。',5);
+        return;
+      }
+      const curView=orbitView(travelerPose(clock),0);
+      if(sandStage===0){
+        if(marksSeen!==3){tell('先到双柱前浅滩，按 Q 用左眼显出两道刻痕。');return;}
+        if(!readAlignment(curView)){tell('面向双柱左右横移，待青纹与铜纹渐亮并接成金色螺旋（当前共鸣 '+Math.round(alignScore*100)+'%）。',3.2);return;}
+        sandStage=1;marksAligned=false;actionType='calm';actionUntil=clock+.55;
+        const h=spiral.heart,y=terrain.height(h.x,h.z);
+        audio?.calm();audio?.reveal();
+        spawnBurst('windWave',h.x,y+.35,h.z);spawnBurst('calm',h.x,y+.45,h.z);
+        tell('表层沙壳裂开！双柱顶部浮现深层金纹——登上北侧 4.5m 高台俯视双柱合纹，再按 F 彻底裂沙取心！',6.5);
+        hud();return;
+      }
+      if(sandStage===1){
+        if(!readAlignment(curView)){
+          const ov=world.gobiOverlook;
+          const onOv=distance(player,ov)<=4.4&&player.y>=terrain.height(ov.x,ov.z)+ov.h-1.0;
+          tell(onOv?'在高台上调整镜头俯视南方双柱，待深层金纹合龙后再按 F（共鸣 '+Math.round(highAlignScore*100)+'%）。':'需沿石阶或乘风柱登上北侧 4.5m 高台，俯视双柱对齐深层金纹！',4);
+          return;
+        }
+        sandStage=2;sandOpenedAt=clock;heartCutAt=clock;marksAligned=false;actionType='calm';actionUntil=clock+.6;
+        const h=spiral.heart,y=terrain.height(h.x,h.z);
+        audio?.calm();audio?.reveal();
+        spawnBurst('windWave',h.x,y+.35,h.z);spawnBurst('scanStar',h.x,y+1.2,h.z);
+        tell('高台俯视金纹合龙！沙层轰然裂开，「圣人的心脏」自地底升起！',6);
+        hud();return;
+      }
+      return;
     }
     if(distance(player,world.pass)>riftReach){
       if(clock-boostAt<4)return;
@@ -557,6 +641,12 @@ function nearSnowPrism(){
   if(Math.abs(player.y-deckY)>3.2)return null;
   let best=null,bestDist=3.6;
   world.snowPrisms.forEach((p,i)=>{const d=distance(player,p);if(d<=bestDist){bestDist=d;best={p,i};}});
+  return best;
+}
+function nearGobiWheel(){
+  if(!world.gobiWheels)return null;
+  let best=null,bestDist=4.2;
+  world.gobiWheels.forEach((w,i)=>{const d=distance(player,w);if(d<=bestDist){bestDist=d;best={w,i};}});
   return best;
 }
 function setMusicReg(reg,silent=false){
@@ -919,26 +1009,32 @@ function hud(){
   const dirs=['北','东北','东','东南','南','西南','西','西北'];$('direction').textContent=dirs[(Math.round(orbit.yaw/(Math.PI/4))%8+8)%8];$('needle').style.left=(50+clamp(delta/1.5,-1,1)*46)+'%';$('needle').textContent=Math.abs(delta)>1.5?(delta<0?'◀':'▶'):'◆';
   const abilityLabel=(key,label,age,on,cooldown)=>'<kbd>'+key+'</kbd>'+label+' · '+(age<on?'生效中':age<cooldown?Math.ceil(cooldown-age)+' 秒':'就绪');
   $('lens').innerHTML=stage>=1?abilityLabel('Q','左眼显迹',clock-scanAt,3.5,4):'';$('wind').innerHTML=stage===2&&!passed?abilityLabel('F','左臂回旋',clock-windAt,calmDuration,calmCooldown):'';
-  if(stage===2&&passed&&marksSeen===3&&sandOpenedAt===null)$('wind').innerHTML=marksAligned?'<kbd>F</kbd> 回旋开沙':'左臂 · 等待刻痕相合';
+  if(stage===2&&passed&&sandOpenedAt===null){
+    if(!allWheelsLocked())$('wind').innerHTML='<kbd>F</kbd> 拨转风轮 120°（'+wheelsLockedCount()+' / 3）';
+    else if(sandStage===0&&marksSeen===3)$('wind').innerHTML=marksAligned?'<kbd>F</kbd> 旋破表层沙壳':'左臂 · 浅滩合纹（'+Math.round(alignScore*100)+'%）';
+    else if(sandStage===1)$('wind').innerHTML=marksAligned?'<kbd>F</kbd> 高台俯视裂沙取心':'左臂 · 高台俯视合纹（'+Math.round(highAlignScore*100)+'%）';
+  }
   const nearTrack=stage===3&&!ended&&distance(player,world.lastTrack)<=trackReach;
   const nearRelic=!!target&&!ended&&distance(player,target)<=2.9;
   const nearGiftFox=!ended&&hasApple?nearFox():null;
   const nearTree=!ended&&!nearRelic&&!nearGiftFox?nearChristmasTree():null;
   const nearMusic=!ended&&!nearRelic&&!nearGiftFox&&!nearTree?nearMusicStones():null;
   const nearPr=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic?nearSnowPrism():null;
-  const nearSl=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearPr?nearSluice():null;
-  const sealCutActive=desertSealBroken&&clock-sealBeamAt>=0&&clock-sealBeamAt<3.9;
+  const nearWh=!ended&&stage===2&&passed&&sandOpenedAt===null&&!nearRelic?nearGobiWheel():null;
+  const nearSl=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearPr&&!nearWh?nearSluice():null;
+  const sealCutActive=(desertSealBroken&&clock-sealBeamAt>=0&&clock-sealBeamAt<3.9)||(sandOpenedAt!==null&&clock-heartCutAt>=0&&clock-heartCutAt<3.6);
   if(musicMode&&!nearMusic)setMusicMode(false);
   if($('musicBar')){$('musicBar').hidden=!nearMusic||ended||phase!=='play'||sealCutActive;if(nearMusic&&!sealCutActive)syncSealHint();}
-  const stele=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearPr&&!nearSl?nearStele():null;
-  const timeAnchor=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearPr&&!nearSl&&!stele?nearTimeAnchor():null;
-  const poi=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearPr&&!nearSl&&!stele&&!timeAnchor?nearPoi():null;
-  $('prompt').hidden=sealCutActive||(!nearTrack&&!nearRelic&&!nearGiftFox&&!nearTree&&!(nearMusic&&!musicMode)&&!nearPr&&!nearSl&&!stele&&!timeAnchor&&!poi);
+  const stele=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearPr&&!nearWh&&!nearSl?nearStele():null;
+  const timeAnchor=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearPr&&!nearWh&&!nearSl&&!stele?nearTimeAnchor():null;
+  const poi=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearPr&&!nearWh&&!nearSl&&!stele&&!timeAnchor?nearPoi():null;
+  $('prompt').hidden=sealCutActive||(!nearTrack&&!nearRelic&&!nearGiftFox&&!nearTree&&!(nearMusic&&!musicMode)&&!nearPr&&!nearWh&&!nearSl&&!stele&&!timeAnchor&&!poi);
   if(nearTrack)$('prompt').innerHTML='<kbd>E</kbd> 辨认最后的足迹';
   else if(nearGiftFox)$('prompt').innerHTML='<kbd>E</kbd> 将平安果送给雪狐';
   else if(nearTree)$('prompt').innerHTML=treeLit?(hasApple?'<kbd>E</kbd> 欣赏发光圣诞树':'<kbd>E</kbd> 触摸圣诞树'):'<kbd>E</kbd> 点亮圣诞树并领取平安果';
   else if(nearMusic&&!musicMode)$('prompt').innerHTML='<kbd>E</kbd> 进入音乐石阵自由演奏（1–7 弹奏 · Z/X/C 切音区）';
   else if(nearPr)$('prompt').innerHTML=litPrisms.has(nearPr.i)?'<kbd>E</kbd> 察看已点亮的'+nearPr.p.label:'<kbd>E</kbd> 唤醒'+nearPr.p.label+'（'+litPrisms.size+' / 2）';
+  else if(nearWh)$('prompt').innerHTML=wheelStep[nearWh.i]===0?nearWh.w.label+'已锁定对准双柱（'+wheelsLockedCount()+' / 3）':'<kbd>F</kbd> 旋转'+nearWh.w.label+' 120°（<kbd>Q</kbd> 可显目标刻度）';
   else if(nearSl)$('prompt').innerHTML=openedSluices.has(nearSl.i)?'<kbd>E</kbd> 察看已开启的'+nearSl.s.label:'<kbd>E</kbd> 转动青铜水闸 · 开启'+nearSl.s.label;
   else if(nearRelic)$('prompt').innerHTML=stage===0&&litPrisms.size<2?'寒冰封印：需登断桥点亮两座引光棱镜（'+litPrisms.size+' / 2）':stage===1&&!located?(!astrolabeRead?'古音封印：需于西侧巨型星仪入夜解读古谱':tod<.72?'古音封印：需入夜后于东侧音乐石阵奏响《星仪古谱》':'前往东侧音乐石阵弹奏或自动演奏《星仪古谱》解封'):'<kbd>E</kbd> 拾取'+names[stage];
   else if(stele)$('prompt').innerHTML='<kbd>E</kbd> '+(foundSteles.has(stele.i)?'重读':'查阅')+stele.s.title;
@@ -966,6 +1062,9 @@ function createMeshes(){
   const traveler=Object.fromEntries(Object.entries(landmarks.traveler).map(([name,build])=>[name,renderer.mesh(build)]));
   const items=[0,1,2].map(i=>renderer.mesh(b=>landmarks.relic(b,i)));
   const engravings=world.pillarMarks.map((m,i)=>renderer.mesh(b=>spiral.engraving(b,m,i)));
+  const highEngravings=spiral.highEngraving?world.pillarMarks.map((m,i)=>renderer.mesh(b=>spiral.highEngraving(b,m,i))):[];
+  const windWheelRotor=landmarks.windWheelRotor?renderer.mesh(b=>landmarks.windWheelRotor(b)):null;
+  const windWheelVeins=landmarks.windWheelVein&&world.gobiWheels?world.gobiWheels.map((_,i)=>renderer.mesh(b=>landmarks.windWheelVein(b,world,i))):[];
   const sandLids=[-1,1].map(side=>renderer.mesh(b=>spiral.sandHalf(b,terrain.height,side)));
   const flame=landmarks.flame?renderer.mesh(b=>landmarks.flame(b)):null;
   const sundialHand=landmarks.sundialHand?renderer.mesh(b=>landmarks.sundialHand(b)):null;
@@ -1034,7 +1133,7 @@ function createMeshes(){
       for(let j=1;j<rings;j++)b.quad(point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1),color);
     }
   });
-  return {stat,foliage,items,engravings,sandLids,flame,sundialHand,bird,tumbleweed,shard,faunaMeshes,treeLights,musicStoneGlows,sluiceDoor,sluiceWheel,sluiceRunes,oasisBlooms,prismCores,prismBeams,towerAwakenBeam,eyeIceSeal,desertGateSeal,astrolabeStarBeam,appleMesh,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler};
+  return {stat,foliage,items,engravings,highEngravings,windWheelRotor,windWheelVeins,sandLids,flame,sundialHand,bird,tumbleweed,shard,faunaMeshes,treeLights,musicStoneGlows,sluiceDoor,sluiceWheel,sluiceRunes,oasisBlooms,prismCores,prismBeams,towerAwakenBeam,eyeIceSeal,desertGateSeal,astrolabeStarBeam,appleMesh,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler};
 }
 function drawTrail(routes,end,age){
   for(let i=0;i<routes.length;i++){
@@ -1266,7 +1365,7 @@ function simulate(dt){
     return;
   }
   const scanProgress=clock-scanAt;
-  if(stage===2&&passed&&marksSeen!==3&&scanProgress<=3.5&&Math.hypot(echo[0]-spiral.bank.x,echo[2]-spiral.bank.z)<=20){
+  if(stage===2&&passed&&allWheelsLocked()&&marksSeen!==3&&scanProgress<=3.5&&Math.hypot(echo[0]-spiral.bank.x,echo[2]-spiral.bank.z)<=20){
     for(const [i,m] of world.pillarMarks.entries()){
       const reach=Math.hypot(echo[0]-m.origin[0],echo[2]-m.origin[2]);
       if(reach<=44&&reach<=scanProgress*17)marksSeen|=1<<i;
@@ -1301,6 +1400,12 @@ function simulate(dt){
     const targetYaw=distance(player,aimStone)>1.2?lookAngle(player,aimStone):0;
     orbit.yaw+=moduloAngle(targetYaw-orbit.yaw)*(1-Math.exp(-dt*4.5));
     orbit.pitch+=(-0.15-orbit.pitch)*(1-Math.exp(-dt*4.5));
+  }
+  if(world.gobiWheels){
+    for(let i=0;i<world.gobiWheels.length;i++){
+      const targetA=wheelBaseYaw(world.gobiWheels[i])+wheelTurns[i]*(Math.PI*2/3);
+      wheelAngle[i]+=(targetA-wheelAngle[i])*(1-Math.exp(-dt*7.5));
+    }
   }
   updateAutoPlay();
   const f=Number(keys.has('KeyW'))-Number(keys.has('KeyS')),s=Number(keys.has('KeyD'))-Number(keys.has('KeyA')),len=Math.hypot(f,s);
@@ -1653,6 +1758,27 @@ function frame(t){
       pitch:baseView.pitch+(camPitch-baseView.pitch)*w
     };
   }
+  // Cinematic camera choreography during Gobi Heart Sand-Split Reveal (0..3.6s)
+  if(!menu&&sandOpenedAt!==null&&clock-heartCutAt>=0&&clock-heartCutAt<3.6){
+    const ct=clock-heartCutAt;
+    const h=spiral.heart, hy=terrain.height(h.x,h.z);
+    const orbitDrift=Math.sin(clamp(ct/3.0,0,1)*Math.PI)*1.6;
+    const camEye=[h.x+2.2-orbitDrift,hy+3.8,h.z+8.2];
+    const aim=[h.x,hy+1.15,h.z];
+    const dx=aim[0]-camEye[0], dy=aim[1]-camEye[1], dz=aim[2]-camEye[2];
+    const camYaw=Math.atan2(dx,-dz), camPitch=Math.atan2(dy,Math.hypot(dx,dz));
+    const inT=clamp(ct/.95,0,1), outT=clamp((3.6-ct)/.85,0,1);
+    const w=Math.min(inT*inT*(3-2*inT),outT*outT*(3-2*outT));
+    view={
+      eye:[
+        baseView.eye[0]+(camEye[0]-baseView.eye[0])*w,
+        baseView.eye[1]+(camEye[1]-baseView.eye[1])*w,
+        baseView.eye[2]+(camEye[2]-baseView.eye[2])*w
+      ],
+      yaw:baseView.yaw+moduloAngle(camYaw-baseView.yaw)*w,
+      pitch:baseView.pitch+(camPitch-baseView.pitch)*w
+    };
+  }
   marksAligned=!menu&&readAlignment(view);
   const activeRelic=visibleRelic();
   const relicPos=activeRelic?[activeRelic.x,terrain.height(activeRelic.x,activeRelic.z)+.72,activeRelic.z]:[0,-999,0];
@@ -1721,13 +1847,23 @@ function frame(t){
     const r=activeRelic,rise=stage===2?clamp((clock-sandOpenedAt-uncoverTime)/.48,0,1):1;
     renderer.draw(meshes.items[stage],stage+1,[r.x,terrain.height(r.x,r.z)+.06+rise*(.50+Math.sin(now*1.8+stage)*.13),r.z],now*.7);
   }
-  if(!menu&&distance(player,spiral.heart)<56){
-    const t=sandOpenedAt===null?0:clamp((clock-sandOpenedAt)/uncoverTime,0,1),open=t*t*(3-2*t);
+  if(!menu&&distance(player,spiral.heart)<66){
+    const t=sandOpenedAt===null?(sandStage===1?.24:0):clamp((clock-sandOpenedAt)/uncoverTime,0,1),open=t*t*(3-2*t);
     for(const [i,lid] of meshes.sandLids.entries()){
       const side=i===0?-1:1;
       renderer.draw(lid,14,[side*1.28*open,-.24*open,0]);
-      if(marksSeen&(1<<i))renderer.draw(meshes.engravings[i],marksAligned||open>0?13:12);
+      if(marksSeen&(1<<i))renderer.draw(meshes.engravings[i],(sandStage===0&&(marksAligned||alignScore>.65))||sandStage>=1?13:12);
+      if(sandStage>=1&&meshes.highEngravings?.[i])renderer.draw(meshes.highEngravings[i],(sandStage===1&&(marksAligned||highAlignScore>.65))||open>.3?13:12);
     }
+  }
+  if(world.gobiWheels&&meshes.windWheelRotor){
+    world.gobiWheels.forEach((wh,i)=>{
+      const wy=terrain.height(wh.x,wh.z)+2.32, locked=wheelStep[i]===0;
+      renderer.draw(meshes.windWheelRotor,locked?2:0,[wh.x,wy,wh.z],wheelAngle[i]);
+      if((locked||wheelSeen)&&meshes.windWheelVeins?.[i]){
+        renderer.draw(meshes.windWheelVeins[i],locked?4:12,[0,0,0],0);
+      }
+    });
   }
   const age=clock-scanAt,visDur=trailDuration();
   if(trackingTrail()&&trailLitAt!==null&&age<visDur){
