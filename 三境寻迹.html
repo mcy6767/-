@@ -4473,9 +4473,9 @@ const world={
   ],
   pois:[
     {x:-14,z:6,title:'废弃探险营地',note:'前人留下的防风木架与补给箱，积雪已掩去大半。'},
-    {x:-36,z:-46,title:'冰川断桥西阶',note:'十余米高的古石桥横跨百米雪谷却在中央断裂。白昼可借风柱跃上桥面，入夜后断口凝聚星桥。'},
+    {x:-36,z:-46,title:'冰川断桥西阶',note:'十余米高的古石桥横跨百米雪谷却在中央断裂。可随时乘风柱跃上桥面：白昼需御风滑翔飞越断口，入夜后断口自凝星桥。'},
     {x:4,z:-136,title:'经幡冰川峡口',note:'高耸岩壁收束成一道狭窄峡口，穿过经幡阵后，辽阔沙海便在眼前骤然铺开。'},
-    {x:-34,z:-225,title:'沉沙巨型星仪',note:'半埋沙海的三十六米青铜星环随昼夜缓缓转动。可于此切换昼夜：白昼风柱登高，入夜风沙平息。'},
+    {x:-34,z:-225,title:'沉沙巨型星仪',note:'半埋沙海的三十六米青铜星环随昼夜缓缓转动。可于此切换昼夜：入夜后风沙平息、星桥与星轨显现。'},
     {x:-42,z:-206,title:'高沙脊测风台',note:'西侧高沙脊地势开阔，跳上石台可俯瞰整座沙漠盆地。'},
     {x:22,z:-218,title:'商队木车残骸',note:'断轴与车轮半埋在沙丘中，指向南方的旧商道。'},
     {x:-16,z:-278,title:'古驿站枯井',note:'井口早已干涸，井壁仍留着绳索磨出的深痕。'},
@@ -4489,7 +4489,7 @@ const world={
   signs:terrain.pilgrimPath.flatMap((p,i,path)=>p.marker?[{x:p.x+1.05,z:p.z,next:path[i+1]}]:[]),
   carvings:[{x:2.0,z:-418},{x:-2.5,z:-430},{x:-5.5,z:-440}],
   steles:[
-    {x:10,z:-8,yaw:-.35,title:'雪脊铭文',note:'“穿过经幡峡口，便是百米沙海。白昼可乘风柱登断桥，入夜则星桥自现。”'},
+    {x:10,z:-8,yaw:-.35,title:'雪脊铭文',note:'“穿过经幡峡口，便是百米沙海。乘风柱可登断桥：白昼御风越隙，入夜则星桥自现。”'},
     {x:-18,z:-234,yaw:.45,title:'商道石碑',note:'“白昼烈日与沙暴遮蔽星轨，唯有在日晷或巨型星仪静待入夜，左眼才看得见石门下的左臂。”'},
     {x:6,z:-432,yaw:-.28,title:'双柱刻石',note:'“两道刻痕，共一条回旋。立于浅滩，待金线相连，沙下之心便会回应左臂。”'}
   ],
@@ -4788,7 +4788,7 @@ function showPanel(type){
   const config={help:['操作说明','探索操作'],map:['勘探手记','探索路线'],pause:['探索暂停',region()],end:['勘探完成','泉眼苏醒'],error:['图形初始化','无法进入场景']};
   $('sheetLabel').textContent=config[type][0];$('sheetTitle').textContent=config[type][1];
   if(type==='help'){
-    $('sheetBody').innerHTML='<dl><dt>W A S D</dt><dd>按镜头朝向移动旅人，按住 Shift 奔跑</dd><dt>Space</dt><dd>跳跃；高空下落时按住 Space 展开御风滑翔，踩中白昼金色风柱可触发超级风跃</dd><dt>鼠标 / 方向键</dt><dd>绕旅人转动镜头。鼠标未锁定时按住左键拖动</dd><dt>滚轮</dt><dd>向上拉近，向下拉远</dd><dt>罗盘</dt><dd>文字显示镜头朝向与时段，金色标记指向下一目标，集齐遗体后改循心跳与胸口的光</dd><dt>E / T</dt><dd>拾取遗体、辨认足迹、查看石碑、点亮圣诞树/进入音乐石阵，或于篝火、日晷、星仪切换昼夜</dd><dt>1–7 / Z X C</dt><dd>在沙漠音乐石阵自由弹奏七个音符（Do–Si），Z / X / C 切换低音、中音、高音三挡</dd><dt>Q / F</dt><dd>用左眼显出足迹与裂隙（石门需在夜间察看），再用左臂旋开风沙</dd><dt>V / M / Esc</dt><dd>静音开关 / 查看地图 / 暂停探索</dd></dl>';
+    $('sheetBody').innerHTML='<dl><dt>W A S D</dt><dd>按镜头朝向移动旅人，按住 Shift 奔跑</dd><dt>Space</dt><dd>跳跃；高空下落时按住 Space 展开御风滑翔，踩中上升风柱可随时触发超级风跃</dd><dt>鼠标 / 方向键</dt><dd>绕旅人转动镜头。鼠标未锁定时按住左键拖动</dd><dt>滚轮</dt><dd>向上拉近，向下拉远</dd><dt>罗盘</dt><dd>文字显示镜头朝向与时段，金色标记指向下一目标，集齐遗体后改循心跳与胸口的光</dd><dt>E / T</dt><dd>拾取遗体、辨认足迹、查看石碑、点亮圣诞树/进入音乐石阵，或于篝火、日晷、星仪切换昼夜</dd><dt>1–7 / Z X C</dt><dd>在沙漠音乐石阵自由弹奏七个音符（Do–Si），Z / X / C 切换低音、中音、高音三挡</dd><dt>Q / F</dt><dd>用左眼显出足迹与裂隙（石门需在夜间察看），再用左臂旋开风沙</dd><dt>V / M / Esc</dt><dd>静音开关 / 查看地图 / 暂停探索</dd></dl>';
     button(phase==='menu'?'返回':'继续探索',()=>hidePanel(),true);
     const modeLabel=()=>dragToLook?'鼠标模式 · 左键拖拽':'鼠标模式 · 锁定指针';
     button(modeLabel(),e=>{dragToLook=!dragToLook;e.currentTarget.textContent=modeLabel();});
@@ -4902,7 +4902,7 @@ function toggleTimeOfDay(){
   targetTod=nextStep*0.5;
   actionType='pick';actionUntil=clock+.45;
   audio?.timeShift(targetTod>.7);
-  tell(nextStep===1?'黄昏将至，长影斜照沙海，星仪缓缓转动。':nextStep===2?'夜幕降临：风沙平息，星桥与星轨在夜空凝聚。':'晨光破晓：白昼风柱苏醒，可乘风跃上高台。',4.5);
+  tell(nextStep===1?'黄昏将至，长影斜照沙海，星仪缓缓转动。':nextStep===2?'夜幕降临：风沙平息，冰川断桥星桥凝结，沙漠星轨显现。':'晨光破晓：天色放晴，视野开阔，风柱化作暖金热风。',4.5);
   hud();
 }
 function nearFox(){
@@ -5583,10 +5583,10 @@ function simulate(dt){
   const surf=surfaceKind(player.x,player.z);
   const nearUpdraft=world.updrafts?.find(u=>distance(player,u)<=2.9);
   if(player.grounded&&player.jumpUntil>=clock){
-    const boost=nearUpdraft&&tod<.62?3.8:1;
+    const boost=nearUpdraft?3.8:1;
     player.grounded=false;player.vy=jumpSpeed*boost;player.airTime=0;player.jumpUntil=-1;
     jumpCount++;stampFootprint(-1,1.15);stampFootprint(1,1.15);
-    if(boost>1){audio?.calm();spawnBurst('windWave',player.x,player.y+.2,player.z);tell('乘白昼上升风柱凌空跃上高桥！',2.2);}
+    if(boost>1){audio?.calm();spawnBurst('windWave',player.x,player.y+.2,player.z);tell(tod>=.62?'乘星夜上升风柱凌空跃上高桥！':'乘上升风柱凌空跃上高桥！',2.2);}
     else{audio?.jump();spawnBurst('jump',player.x,player.y+.06,player.z);}
   }
   const sprint=keys.has('ShiftLeft')||keys.has('ShiftRight');
@@ -5732,13 +5732,14 @@ function simulate(dt){
         vx:-player.vx*.15+(Math.random()-.5)*.4,vy:.35,vz:-player.vz*.15+(Math.random()-.5)*.4,
         r:.75,g:1.05,b:.96,size:1.55,life:.72,age:0,alpha:.76,grav:.2});
     }
-    if(tod<.62&&world.updrafts){
+    if(world.updrafts){
+      const nightWind=tod>=.62;
       for(const u of world.updrafts){
         if(distance(player,u)<46&&Math.random()<dt*16){
           const a=clock*5+Math.random()*6.28, r=.4+Math.random()*1.3;
           particles.push({x:u.x+Math.cos(a)*r,y:terrain.height(u.x,u.z)+.2,z:u.z+Math.sin(a)*r,
             vx:-Math.sin(a)*2.2,vy:5.8+Math.random()*2.8,vz:Math.cos(a)*2.2,
-            r:1.0,g:.92,b:.66,size:1.9,life:1.1,age:0,alpha:.82,grav:-1.2});
+            r:nightWind?.58:1.0,g:nightWind?.98:.92,b:nightWind?1.18:.66,size:1.9,life:1.1,age:0,alpha:.84,grav:-1.2});
         }
       }
     }
