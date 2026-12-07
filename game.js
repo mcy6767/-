@@ -92,7 +92,7 @@ const audio=window.TracesAudio?new window.TracesAudio():null;
 let surfaces,finalShot,faceTarget=null,fauna=null;
 let dragToLook=false;
 let phase='menu',page='',stage=0,paused=false,clock=0,menuClock=0,last=0,simAccum=0,renderer,meshes,scanAt=-100,windAt=-100,boostAt=-100,rustleAt=-10,chimeAt=-10,tod=0,targetTod=0,echo=[0,0,0],echoDistance=Infinity,located=false,passed=false,finishAt=0,msgUntil=0,drag=null,ignoreUnlock=false,walking=0,step=0,ended=false,jumpCount=0,actionType='',actionUntil=-1;
-let riftSeen=false,riftDistance=Infinity,lastBeat=-100,nextBeat=0,springAwake=false;
+let riftSeen=false,riftDistance=Infinity,lastBeat=-100,nextBeat=0,springAwake=false,desertDawnDone=false;
 let treeLit=false,hasApple=false,hasFoxHat=false,treeFxAt=-100,treePeakDone=false,foxFxAt=-100,foxFxOrigin=null;
 let musicMode=false,musicReg=1,musicLayout=[];
 const stoneHitAt=[-10,-10,-10,-10,-10,-10,-10],stoneHitReg=[1,1,1,1,1,1,1],musicKeyTimers={};
@@ -208,7 +208,7 @@ function reset(){
   Object.assign(player,world.spawn,{yaw:-.19,y,vx:0,vz:0,vy:0,grounded:true,gliding:false,airTime:0,landTime:1,landImpact:1,jumpUntil:-1,leanForward:0,leanSide:0});
   Object.assign(orbit,{yaw:-.19,pitch:-.24,actualPitch:-.24,zoom:5.4,arm:5.4,followY:y});
   document.body.classList.remove('finale');
-  riftSeen=false;riftDistance=Infinity;marksSeen=0;marksAligned=false;sandOpenedAt=null;lastBeat=-100;nextBeat=0;springAwake=false;echo=[0,0,0];finalShot=null;
+  riftSeen=false;riftDistance=Infinity;marksSeen=0;marksAligned=false;sandOpenedAt=null;lastBeat=-100;nextBeat=0;springAwake=false;desertDawnDone=false;echo=[0,0,0];finalShot=null;
   treeLit=false;hasApple=false;hasFoxHat=false;treeFxAt=-100;treePeakDone=false;foxFxAt=-100;foxFxOrigin=null;
   musicMode=false;musicReg=1;stoneHitAt.fill(-10);stoneHitReg.fill(1);
   unlockedSongs.clear();unlockedSongs.add('desertWind');autoPlay=null;
@@ -1195,6 +1195,14 @@ function simulate(dt){
   if(Math.hypot(player.vx,player.vz)>.005)move(player.vx*dt,player.vz*dt);
   advanceHeight(dt);
   updateTrail(dt);
+  if(!desertDawnDone&&player.z<-154){
+    desertDawnDone=true;
+    if(targetTod>.1||tod>.18){
+      targetTod=0;
+      audio?.timeShift(false);
+      tell('穿出冰川峡口，跋涉已至正午，烈日与风沙在辽阔沙海铺开。',5);
+    }
+  }
   const dx=player.x-oldX,dz=player.z-oldZ,travel=Math.hypot(dx,dz);
   if(Math.abs(player.vx*dt)>.002&&Math.abs(dx)<Math.abs(player.vx*dt)*.25)player.vx*=.35;
   if(Math.abs(player.vz*dt)>.002&&Math.abs(dz)<Math.abs(player.vz*dt)*.25)player.vz*=.35;
