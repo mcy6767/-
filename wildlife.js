@@ -77,7 +77,7 @@
 
   function update(state, dt, ctx) {
     if (!state) return;
-    const { player, terrain, tod, scanAge, scanOrigin, clock, particles, maxParticles, hasApple } = ctx;
+    const { player, terrain, tod, scanAge, scanOrigin, clock, particles, maxParticles, hasApple, hasBluePowder } = ctx;
     const playerSpeed = Math.hypot(player.vx || 0, player.vz || 0);
 
     // 1. Snow Fox natural habits + Peace Apple attraction & joyful celebration!
@@ -205,8 +205,19 @@
       if (scanHit && clock > r.rollUntil) r.rollUntil = clock + 1.6;
 
       const prevX = r.x, prevZ = r.z, prevY = r.y;
-      const accompanying = player.gliding && pDist < 28;
-      if (accompanying) {
+      const attractedByPowder = !!hasBluePowder && pDist < 68;
+      r.attracted = attractedByPowder;
+      const accompanying = !attractedByPowder && player.gliding && pDist < 28;
+      if (attractedByPowder) {
+        // Swoop down from the sky and circle closely at shoulder height around the traveler holding Blue Powder!
+        const orbAng = clock * 1.35 + r.phase;
+        const tx = player.x + Math.cos(orbAng) * 2.55;
+        const tz = player.z + Math.sin(orbAng) * 2.55;
+        const ty = player.y + 1.55 + Math.sin(clock * 2.8 + r.phase) * 0.28;
+        r.x += (tx - r.x) * (1 - Math.exp(-dt * 3.4));
+        r.z += (tz - r.z) * (1 - Math.exp(-dt * 3.4));
+        r.y += (ty - r.y) * (1 - Math.exp(-dt * 3.6));
+      } else if (accompanying) {
         // Playfully cruise alongside the gliding traveler's wingtip!
         const sn = Math.sin(player.yaw), cs = Math.cos(player.yaw);
         const tx = player.x + cs * r.side * 5.2 + sn * 3.5;
@@ -236,11 +247,12 @@
         r.bank += (clamp(-turn * 2.0 + extraRoll, -0.85, 0.85) - r.bank) * (1 - Math.exp(-dt * 5));
         r.tilt += (clamp(vy / Math.max(0.05, horiz) * 0.6, -0.28, 0.28) - r.tilt) * (1 - Math.exp(-dt * 5));
       }
-      if (pDist < 70 && particles.length < maxParticles - 4 && Math.random() < dt * (accompanying || nightMix > 0.5 ? 10 : 4)) {
+      if (pDist < 70 && particles.length < maxParticles - 4 && Math.random() < dt * (attractedByPowder ? 16 : accompanying || nightMix > 0.5 ? 10 : 4)) {
         particles.push({
           x: r.x + (Math.random() - 0.5) * 0.9, y: r.y - 0.1, z: r.z + (Math.random() - 0.5) * 0.9,
           vx: (Math.random() - 0.5) * 0.3, vy: -0.2, vz: (Math.random() - 0.5) * 0.3,
-          r: 0.72, g: 1.06, b: 0.98, size: 1.45, life: 1.0, age: 0, alpha: 0.65, grav: 0.04
+          r: attractedByPowder ? 0.35 : 0.72, g: attractedByPowder ? 0.92 : 1.06, b: attractedByPowder ? 1.2 : 0.98,
+          size: 1.45, life: 1.0, age: 0, alpha: 0.72, grav: 0.04
         });
       }
     }

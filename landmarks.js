@@ -1437,6 +1437,99 @@
     }
   }
 
+  // Iconic 1986 Fleetwood Bounder RV parked at the Gobi badlands edge (Breaking Bad Easter Egg!)
+  function breakingBadRV(b, w) {
+    if (!w.rv) return;
+    const { x, z, yaw = -0.58 } = w.rv, y = w.height(x, z);
+    const sn = Math.sin(yaw), cs = Math.cos(yaw);
+    const pt = (lx, ly, lz) => [x + lx * cs + lz * sn, y + ly, z - lx * sn + lz * cs];
+    const cream = '#e8dfc8', creamShade = '#d2c7ad', stripeDark = '#6b3f23', stripeMid = '#b8722c', stripeGold = '#e0a943';
+    const glass = '#2a3d46', tire = '#222428', chrome = '#cfd8dc', rust = '#8f5a38';
+    // Chassis & 4 dusty rubber wheels
+    const [cx, cy, cz] = pt(0, 0.42, 0);
+    b.box(cx, cy, cz, 2.30, 0.28, 7.10, '#36383b', yaw);
+    for (const sx of [-1.18, 1.18]) for (const sz of [-2.15, 1.95]) {
+      const [wx, wy, wz] = pt(sx, 0.02, sz);
+      b.box(wx, wy, wz, 0.34, 0.82, 0.82, tire, yaw);
+      const [hx, hy, hz] = pt(sx + Math.sign(sx) * 0.14, 0.22, sz);
+      b.box(hx, hy, hz, 0.10, 0.40, 0.40, chrome, yaw);
+    }
+    // Main cream motorhome body
+    const [bx, by, bz] = pt(0, 0.68, 0);
+    b.box(bx, by, bz, 2.52, 2.48, 7.35, cream, yaw);
+    // Iconic 3-band brown / ochre / gold horizontal stripes wrapping the sides
+    for (const [hOff, hBand, col] of [[1.05, 0.28, stripeDark], [1.33, 0.22, stripeMid], [1.55, 0.16, stripeGold]]) {
+      const [sx, sy, sz] = pt(0, hOff, 0);
+      b.box(sx, sy, sz, 2.58, hBand, 7.38, col, yaw);
+    }
+    // Roof cap, AC unit, exhaust chimney vent & rolled side awning
+    const [rx, ry, rz] = pt(0, 3.16, 0);
+    b.box(rx, ry, rz, 2.46, 0.14, 7.25, creamShade, yaw);
+    const [acx, acy, acz] = pt(0, 3.30, -0.65);
+    b.box(acx, acy, acz, 1.25, 0.34, 1.45, '#dcd6c4', yaw);
+    const [vx, vy, vz] = pt(0.45, 3.30, 1.45);
+    b.column(vx, vy, vz, 0.16, 0.14, 0.56, 8, '#7a7e82', yaw);
+    b.column(vx, vy + 0.54, vz, 0.22, 0.08, 0.12, 8, rust, yaw);
+    const [awx, awy, awz] = pt(-1.32, 2.86, 0.35);
+    b.box(awx, awy, awz, 0.16, 0.16, 4.4, '#c7b897', yaw);
+    // Front windshield, chrome bumper & twin round headlights (local -Z is front)
+    const [fx, fy, fz] = pt(0, 1.98, -3.69);
+    b.box(fx, fy, fz, 2.12, 0.88, 0.08, glass, yaw);
+    const [bmx, bmy, bmz] = pt(0, 0.68, -3.76);
+    b.box(bmx, bmy, bmz, 2.58, 0.24, 0.20, chrome, yaw);
+    for (const sx of [-0.88, 0.88]) {
+      const [hlx, hly, hlz] = pt(sx, 1.12, -3.70);
+      b.box(hlx, hly, hlz, 0.28, 0.20, 0.08, '#fff1b8', yaw);
+    }
+    // Side windows & basin-facing entry door on -X side (with metal entry step & tape patches!)
+    for (const side of [-1, 1]) {
+      for (const wz of [-2.4, 0.9, 2.5]) {
+        const [wx, wy, wzz] = pt(side * 1.28, 1.96, wz);
+        b.box(wx, wy, wzz, 0.06, 0.68, 1.15, glass, yaw);
+      }
+    }
+    const [dx, dy, dz] = pt(-1.29, 0.86, -0.75);
+    b.box(dx, dy, dz, 0.08, 1.92, 0.86, '#dfd5bc', yaw);
+    const [dwx, dwy, dwz] = pt(-1.32, 1.98, -0.75);
+    b.box(dwx, dwy, dwz, 0.06, 0.56, 0.56, glass, yaw);
+    const [stx, sty, stz] = pt(-1.52, 0.42, -0.75);
+    b.box(stx, sty, stz, 0.44, 0.10, 0.92, '#7d8387', yaw);
+    // Collision blocks along front & rear of chassis (door side remains cleanly approachable)
+    const [c1x, , c1z] = pt(0, 0, -1.8);
+    const [c2x, , c2z] = pt(0, 0, 1.8);
+    block(w, c1x, c1z, 1.65, 3.4);
+    block(w, c2x, c2z, 1.65, 3.4);
+  }
+
+  // Glowing electric-blue crystalline powder pouch (Breaking Bad Easter Egg pickup!)
+  function bluePowderPouch(b) {
+    oval(b, [0, 0.16, 0], [0.18, 0.15, 0.16], '#dff2fa');
+    oval(b, [0, 0.23, 0], [0.14, 0.10, 0.13], '#38c8ff');
+    b.column(0, 0.30, 0, 0.08, 0.11, 0.07, 8, '#c2dce8');
+    // Sparkling sky-blue crystal shards peeking out the top of the pouch
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + 0.3;
+      b.box(Math.cos(a) * 0.06, 0.34, Math.sin(a) * 0.06, 0.07, 0.10, 0.07, i % 2 ? '#5ae2ff' : '#a8f2ff', a);
+    }
+  }
+
+  // Adorable miniature luminous Sky Ray companion (glides gracefully beside the traveler!)
+  function miniSkyRay(b) {
+    const body = '#5ad8ff', wing = '#8ef0ff', tip = '#ffe48a', belly = '#e6fbff';
+    // Sleek diamond manta torso
+    b.tri([0, 0.05, -0.34], [-0.14, 0.02, 0.06], [0.14, 0.02, 0.06], body);
+    b.tri([-0.14, 0.02, 0.06], [0, 0.03, 0.24], [0.14, 0.02, 0.06], belly);
+    // Swept glowing wings
+    for (const s of [-1, 1]) {
+      b.tri([0, 0.04, -0.24], [s * 0.42, 0.06, 0.02], [s * 0.12, 0.02, 0.14], wing);
+      b.tri([s * 0.42, 0.06, 0.02], [s * 0.56, 0.09, 0.16], [s * 0.12, 0.02, 0.14], tip);
+      b.tri([s * 0.12, 0.02, 0.14], [s * 0.42, 0.06, 0.02], [0, 0.04, -0.24], belly);
+    }
+    // Delicate trailing luminous whip tail
+    b.beam([0, 0.02, 0.22], [0, 0.0, 0.54], 0.028, wing);
+    b.beam([0, 0.0, 0.54], [0, 0.02, 0.78], 0.018, tip);
+  }
+
   function build(b, w) {
     flag(b, w);
     tower(b, w);
@@ -1453,6 +1546,7 @@
     sluiceGateBase(b, w);
     snowPrismBase(b, w);
     gobiPuzzleBase(b, w);
+    breakingBadRV(b, w);
     if (w.campfire) campfire(b, w, w.campfire.x, w.campfire.z);
     if (w.sundial) sundial(b, w, w.sundial.x, w.sundial.z);
     // Low octagonal carved trail markers (keep height <= 0.28 so glowing glyph chevrons stay clear)
@@ -1835,6 +1929,6 @@
     b.column(0, -0.02, 0, 0.21, 0.21, 0.04, 8, brassBright);
   }
 
-  window.TracesLandmarks = { build, buildFoliage, channelWater, relic, traveler, flame, sundialHand, bird, tumbleweed, shard, astrolabeRing, starBridge, christmasTreeLights, peaceApple, musicStoneLayout, musicStoneGlow, sluiceDoor, sluiceWheel, sluiceRune, oasisBloom, snowPrismCore, snowPrismBeam, towerAwakenBeam, eyeIceSeal, desertGateSeal, astrolabeStarBeam, windWheelRotor, windWheelVein };
+  window.TracesLandmarks = { build, buildFoliage, channelWater, relic, traveler, flame, sundialHand, bird, tumbleweed, shard, astrolabeRing, starBridge, christmasTreeLights, peaceApple, musicStoneLayout, musicStoneGlow, sluiceDoor, sluiceWheel, sluiceRune, oasisBloom, snowPrismCore, snowPrismBeam, towerAwakenBeam, eyeIceSeal, desertGateSeal, astrolabeStarBeam, windWheelRotor, windWheelVein, bluePowderPouch, miniSkyRay };
 })();
 

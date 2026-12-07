@@ -37,6 +37,7 @@ const world={
     {id:'west',x:-32,z:-471,init:1,label:'西翼回旋风轮'}
   ],
   gobiOverlook:{x:-10,z:-434,h:4.5},
+  rv:{x:42,z:-432,yaw:-.58},
   pois:[
     {x:-14,z:6,title:'废弃探险营地',note:'前人留下的防风木架与补给箱，积雪已掩去大半。'},
     {x:-36,z:-46,title:'冰川断桥西阶',note:'十余米高的古石桥横跨百米雪谷却在中央断裂。可随时乘风柱跃上桥面：白昼需御风滑翔飞越断口，入夜后断口自凝星桥。'},
@@ -104,6 +105,8 @@ let dragToLook=false;
 let phase='menu',page='',stage=0,paused=false,clock=0,menuClock=0,last=0,simAccum=0,renderer,meshes,scanAt=-100,windAt=-100,boostAt=-100,rustleAt=-10,chimeAt=-10,tod=0,targetTod=0,echo=[0,0,0],echoDistance=Infinity,located=false,passed=false,finishAt=0,msgUntil=0,drag=null,ignoreUnlock=false,walking=0,step=0,ended=false,jumpCount=0,actionType='',actionUntil=-1;
 let riftSeen=false,riftDistance=Infinity,lastBeat=-100,nextBeat=0,springAwake=false,desertDawnDone=false;
 let treeLit=false,hasApple=false,hasFoxHat=false,treeFxAt=-100,treePeakDone=false,foxFxAt=-100,foxFxOrigin=null;
+let rvChecked=false,rvCutUntil=-100,rvDropDone=false,bluePouchDropped=false,hasBluePowder=false,hasMiniRay=false,rayFxAt=-100,rayFxOrigin=null;
+const miniRayPos={x:0,y:0,z:0,yaw:0};
 let musicMode=false,musicReg=1,musicLayout=[];
 const stoneHitAt=[-10,-10,-10,-10,-10,-10,-10],stoneHitReg=[1,1,1,1,1,1,1],musicKeyTimers={};
 const musicSongs=[
@@ -148,6 +151,18 @@ const musicSongs=[
       [43,[[5,1],[3,0]]],[44,[[1,2],[4,0]]],[45,[[6,1]]],
       [46,[[0,2],[0,0],[2,1],[4,1]]]
     ],endBeat:49.5
+  },
+  {
+    id:'breakingBad',title:'Breaking Bad Theme（绝命毒师主题曲）',lockedTitle:'🔒 Breaking Bad Theme（戈壁房车彩蛋解锁）',beat:.34,
+    events:[
+      [0,[[1,0],[5,0]]],[1.5,[[1,1]]],[2.5,[[3,1]]],[3.0,[[2,1]]],
+      [4.0,[[1,0],[5,1]]],[5.5,[[0,2]]],[6.5,[[1,2],[1,0]]],[8.0,[[5,1],[5,0]]],
+      [9.5,[[4,1]]],[10.5,[[3,1]]],[11.5,[[2,1]]],[12.5,[[1,1],[1,0]]],
+      [14.0,[[5,0]]],[15.0,[[1,1]]],[16.0,[[1,0],[5,1],[1,2]]],
+      [17.5,[[0,2]]],[18.5,[[1,2]]],[19.5,[[2,2]]],[20.5,[[1,2],[1,0]]],
+      [21.5,[[5,1]]],[22.5,[[4,1]]],[23.5,[[3,1],[3,0]]],[24.5,[[2,1]]],
+      [25.5,[[1,1],[1,0]]],[27.0,[[5,0]]],[28.0,[[1,0],[5,0],[1,1],[5,1],[1,2]]]
+    ],endBeat:32.0
   }
 ];
 const unlockedSongs=new Set(['desertWind']);
@@ -254,6 +269,8 @@ function reset(){
   document.body.classList.remove('finale');
   riftSeen=false;riftDistance=Infinity;marksSeen=0;marksAligned=false;sandOpenedAt=null;lastBeat=-100;nextBeat=0;springAwake=false;desertDawnDone=false;echo=[0,0,0];finalShot=null;
   treeLit=false;hasApple=false;hasFoxHat=false;treeFxAt=-100;treePeakDone=false;foxFxAt=-100;foxFxOrigin=null;
+  rvChecked=false;rvCutUntil=-100;rvDropDone=false;bluePouchDropped=false;hasBluePowder=false;hasMiniRay=false;rayFxAt=-100;rayFxOrigin=null;
+  if($('rvCurtain'))$('rvCurtain').classList.remove('show');
   musicMode=false;musicReg=1;stoneHitAt.fill(-10);stoneHitReg.fill(1);
   unlockedSongs.clear();unlockedSongs.add('desertWind');autoPlay=null;
   openedSluices.clear();sluiceOpenAt.fill(-10);finaleSluices=[];finaleCueStep=0;
@@ -626,6 +643,29 @@ function nearFox(){
 function nearChristmasTree(){
   return world.christmasTree&&distance(player,world.christmasTree)<=4.8?world.christmasTree:null;
 }
+function rvDoorPos(){
+  if(!world.rv)return null;
+  const {x,z,yaw=-.58}=world.rv, sn=Math.sin(yaw), cs=Math.cos(yaw);
+  return {x:x-2.35*cs-.75*sn, z:z+2.35*sn-.75*cs};
+}
+function nearRV(){
+  const d=rvDoorPos();
+  return d&&distance(player,d)<=4.2?d:null;
+}
+function nearBluePouch(){
+  if(!bluePouchDropped)return null;
+  const d=rvDoorPos();
+  return d&&distance(player,d)<=2.9?d:null;
+}
+function nearRay(){
+  if(!fauna?.rays)return null;
+  let best=null, bestDist=4.6;
+  for(const r of fauna.rays){
+    const d=distance(player,r);
+    if(d<=bestDist&&Math.abs(r.y-(player.y+1.4))<=3.2){bestDist=d;best=r;}
+  }
+  return best;
+}
 function nearMusicStones(){
   return world.musicStones&&distance(player,world.musicStones)<=9.8?world.musicStones:null;
 }
@@ -881,6 +921,57 @@ function collect(){
       hud();return;
     }
   }
+  if(hasBluePowder){
+    const ray=nearRay();
+    if(ray){
+      hasBluePowder=false;hasMiniRay=true;rayFxAt=clock;rayFxOrigin=[ray.x,ray.y,ray.z];
+      Object.assign(miniRayPos,{x:ray.x,y:ray.y,z:ray.z,yaw:player.yaw});
+      unlockedSongs.add('breakingBad');
+      syncMusicSongs();
+      faceTarget={x:ray.x,z:ray.z,until:clock+.55};
+      actionType='pick';actionUntil=clock+.55;
+      audio?.relic(1);audio?.chime();
+      for(let i=0;i<42&&particles.length<renderer.maxParticles;i++){
+        const a=i/42*Math.PI*2, spd=1.8+Math.random()*2.8, blue=i%3!==0;
+        particles.push({x:ray.x,y:ray.y,z:ray.z,vx:Math.cos(a)*spd,vy:1.6+Math.random()*2.4,vz:Math.sin(a)*spd,
+          r:blue?.32:1.18,g:blue?.92:.96,b:blue?1.25:.48,size:2.1+Math.random()*.9,life:1.3+Math.random()*.4,age:0,alpha:.96,grav:1.4});
+      }
+      tell('沙鳐欣喜地收下了蓝色粉末，化出一只「迷你沙鳐」常驻伴飞！并解锁沙漠音乐石阵新曲目：《Breaking Bad Theme》！',6.5);
+      hud();return;
+    }
+  }
+  const pouch=nearBluePouch();
+  if(pouch){
+    bluePouchDropped=false;hasBluePowder=true;
+    faceTarget={x:pouch.x,z:pouch.z,until:clock+.45};
+    actionType='pick';actionUntil=clock+.45;
+    audio?.relic(1);
+    const py=terrain.height(pouch.x,pouch.z);
+    for(let i=0;i<24&&particles.length<renderer.maxParticles;i++){
+      const a=i/24*Math.PI*2;
+      particles.push({x:pouch.x,y:py+.35,z:pouch.z,vx:Math.cos(a)*2.2,vy:1.8+Math.random()*1.4,vz:Math.sin(a)*2.2,
+        r:.32,g:.92,b:1.25,size:1.9,life:1.0,age:0,alpha:.95,grav:1.8});
+    }
+    tell('拾取了「蓝色晶体粉末」！高空的沙鳐被奇特蓝光吸引，正盘旋俯冲靠近……',5.5);
+    hud();return;
+  }
+  const rv=nearRV();
+  if(rv){
+    faceTarget={x:world.rv.x,z:world.rv.z,until:clock+.55};
+    actionType='pick';actionUntil=clock+.55;
+    if(!rvChecked){
+      rvChecked=true;rvDropDone=false;rvCutUntil=clock+3.0;
+      keys.clear();
+      audio?.chime();
+      if($('rvCurtain'))$('rvCurtain').classList.add('show');
+    }else if(hasMiniRay){
+      audio?.chime();
+      tell('复古房车静静停在戈壁边缘，肩旁的迷你沙鳐跟着晃了晃光翼。',4);
+    }else{
+      tell('房车里空无一人，只剩下沙漠热风穿过车厢的回响。',3.5);
+    }
+    hud();return;
+  }
   const tree=nearChristmasTree();
   if(tree){
     faceTarget={x:tree.x,z:tree.z,until:clock+.55};
@@ -1017,20 +1108,26 @@ function hud(){
   const nearTrack=stage===3&&!ended&&distance(player,world.lastTrack)<=trackReach;
   const nearRelic=!!target&&!ended&&distance(player,target)<=2.9;
   const nearGiftFox=!ended&&hasApple?nearFox():null;
-  const nearTree=!ended&&!nearRelic&&!nearGiftFox?nearChristmasTree():null;
-  const nearMusic=!ended&&!nearRelic&&!nearGiftFox&&!nearTree?nearMusicStones():null;
-  const nearPr=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic?nearSnowPrism():null;
+  const nearFeedRay=!ended&&hasBluePowder&&!nearGiftFox?nearRay():null;
+  const nearPouch=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay?nearBluePouch():null;
+  const nearRvDoor=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch?nearRV():null;
+  const nearTree=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor?nearChristmasTree():null;
+  const nearMusic=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearTree?nearMusicStones():null;
+  const nearPr=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearTree&&!nearMusic?nearSnowPrism():null;
   const nearWh=!ended&&stage===2&&passed&&sandOpenedAt===null&&!nearRelic?nearGobiWheel():null;
-  const nearSl=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearPr&&!nearWh?nearSluice():null;
-  const sealCutActive=(desertSealBroken&&clock-sealBeamAt>=0&&clock-sealBeamAt<3.9)||(sandOpenedAt!==null&&clock-heartCutAt>=0&&clock-heartCutAt<3.6);
+  const nearSl=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearTree&&!nearMusic&&!nearPr&&!nearWh?nearSluice():null;
+  const sealCutActive=(desertSealBroken&&clock-sealBeamAt>=0&&clock-sealBeamAt<3.9)||(sandOpenedAt!==null&&clock-heartCutAt>=0&&clock-heartCutAt<3.6)||(clock<rvCutUntil);
   if(musicMode&&!nearMusic)setMusicMode(false);
   if($('musicBar')){$('musicBar').hidden=!nearMusic||ended||phase!=='play'||sealCutActive;if(nearMusic&&!sealCutActive)syncSealHint();}
-  const stele=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearPr&&!nearWh&&!nearSl?nearStele():null;
-  const timeAnchor=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearPr&&!nearWh&&!nearSl&&!stele?nearTimeAnchor():null;
-  const poi=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearPr&&!nearWh&&!nearSl&&!stele&&!timeAnchor?nearPoi():null;
-  $('prompt').hidden=sealCutActive||(!nearTrack&&!nearRelic&&!nearGiftFox&&!nearTree&&!(nearMusic&&!musicMode)&&!nearPr&&!nearWh&&!nearSl&&!stele&&!timeAnchor&&!poi);
+  const stele=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearTree&&!nearMusic&&!nearPr&&!nearWh&&!nearSl?nearStele():null;
+  const timeAnchor=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearTree&&!nearMusic&&!nearPr&&!nearWh&&!nearSl&&!stele?nearTimeAnchor():null;
+  const poi=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearTree&&!nearMusic&&!nearPr&&!nearWh&&!nearSl&&!stele&&!timeAnchor?nearPoi():null;
+  $('prompt').hidden=sealCutActive||(!nearTrack&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearTree&&!(nearMusic&&!musicMode)&&!nearPr&&!nearWh&&!nearSl&&!stele&&!timeAnchor&&!poi);
   if(nearTrack)$('prompt').innerHTML='<kbd>E</kbd> 辨认最后的足迹';
   else if(nearGiftFox)$('prompt').innerHTML='<kbd>E</kbd> 将平安果送给雪狐';
+  else if(nearFeedRay)$('prompt').innerHTML='<kbd>E</kbd> 对沙鳐使用蓝色晶体粉末';
+  else if(nearPouch)$('prompt').innerHTML='<kbd>E</kbd> 拾取房车门前的蓝色晶体粉末';
+  else if(nearRvDoor)$('prompt').innerHTML=rvChecked?'<kbd>E</kbd> 察看戈壁复古房车':'<kbd>E</kbd> 打开房车车门查看';
   else if(nearTree)$('prompt').innerHTML=treeLit?(hasApple?'<kbd>E</kbd> 欣赏发光圣诞树':'<kbd>E</kbd> 触摸圣诞树'):'<kbd>E</kbd> 点亮圣诞树并领取平安果';
   else if(nearMusic&&!musicMode)$('prompt').innerHTML='<kbd>E</kbd> 进入音乐石阵自由演奏（1–7 弹奏 · Z/X/C 切音区）';
   else if(nearPr)$('prompt').innerHTML=litPrisms.has(nearPr.i)?'<kbd>E</kbd> 察看已点亮的'+nearPr.p.label:'<kbd>E</kbd> 唤醒'+nearPr.p.label+'（'+litPrisms.size+' / 2）';
@@ -1087,6 +1184,8 @@ function createMeshes(){
   const desertGateSeal=landmarks.desertGateSeal?renderer.mesh(b=>landmarks.desertGateSeal(b,world)):null;
   const astrolabeStarBeam=landmarks.astrolabeStarBeam?renderer.mesh(b=>landmarks.astrolabeStarBeam(b,world)):null;
   const appleMesh=landmarks.peaceApple?renderer.mesh(b=>landmarks.peaceApple(b)):null;
+  const bluePouchMesh=landmarks.bluePowderPouch?renderer.mesh(b=>landmarks.bluePowderPouch(b)):null;
+  const miniRayMesh=landmarks.miniSkyRay?renderer.mesh(b=>landmarks.miniSkyRay(b)):null;
   const astrolabeRing=landmarks.astrolabeRing?renderer.mesh(b=>landmarks.astrolabeRing(b)):null;
   let starBridgeGrid=null;
   const starBridge=landmarks.starBridge?renderer.mesh(b=>{landmarks.starBridge(b,world);starBridgeGrid=new terrain.SurfaceGrid(b.data);}):null;
@@ -1134,7 +1233,7 @@ function createMeshes(){
       for(let j=1;j<rings;j++)b.quad(point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1),color);
     }
   });
-  return {stat,foliage,items,groundRunes,floatRunes,outerPetals,innerPetals,windWheelRotor,windWheelVeins,flame,sundialHand,bird,tumbleweed,shard,faunaMeshes,treeLights,musicStoneGlows,sluiceDoor,sluiceWheel,sluiceRunes,oasisBlooms,prismCores,prismBeams,towerAwakenBeam,eyeIceSeal,desertGateSeal,astrolabeStarBeam,appleMesh,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler};
+  return {stat,foliage,items,groundRunes,floatRunes,outerPetals,innerPetals,windWheelRotor,windWheelVeins,flame,sundialHand,bird,tumbleweed,shard,faunaMeshes,treeLights,musicStoneGlows,sluiceDoor,sluiceWheel,sluiceRunes,oasisBlooms,prismCores,prismBeams,towerAwakenBeam,eyeIceSeal,desertGateSeal,astrolabeStarBeam,appleMesh,bluePouchMesh,miniRayMesh,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler};
 }
 function drawTrail(routes,end,age){
   for(let i=0;i<routes.length;i++){
@@ -1698,8 +1797,48 @@ function simulate(dt){
         hud();
       }
     }
+    // RV fade-to-black cutscene completion -> spawn glowing Blue Powder Pouch at RV door!
+    if(rvChecked&&!rvDropDone&&clock>=rvCutUntil-.65){
+      rvDropDone=true;
+      bluePouchDropped=true;
+      if($('rvCurtain'))$('rvCurtain').classList.remove('show');
+      const dp=rvDoorPos();
+      if(dp){
+        const py=terrain.height(dp.x,dp.z);
+        for(let k=0;k<22&&particles.length<renderer.maxParticles;k++){
+          const a=k/22*Math.PI*2;
+          particles.push({x:dp.x,y:py+.35,z:dp.z,vx:Math.cos(a)*2.0,vy:1.4+Math.random()*1.2,vz:Math.sin(a)*2.0,
+            r:.32,g:.92,b:1.25,size:1.8,life:1.1,age:0,alpha:.95,grav:1.6});
+        }
+      }
+      tell('房车门前出现了一袋闪着蓝光的粉末，靠近按 E 拾取。',5);
+      hud();
+    }
+    // Subtle pale smoke wisps rising from RV roof exhaust vent
+    if(world.rv&&distance(player,world.rv)<55&&Math.random()<dt*4&&particles.length<renderer.maxParticles){
+      const {x,z,yaw=-.58}=world.rv, sn=Math.sin(yaw), cs=Math.cos(yaw);
+      const vx=x+.45*cs+1.45*sn, vz=z-.45*sn+1.45*cs, vy=terrain.height(x,z)+3.95;
+      particles.push({x:vx,y:vy,z:vz,vx:(Math.random()-.5)*.35,vy:1.15+Math.random()*.45,vz:(Math.random()-.5)*.35,
+        r:.82,g:.86,b:.90,size:2.4,life:1.8,age:0,alpha:.32,grav:-.22});
+    }
+    // Mini Sky Ray companion smoothly glides beside the traveler's right-rear shoulder!
+    if(hasMiniRay){
+      const sn=Math.sin(player.yaw), cs=Math.cos(player.yaw);
+      const tx=player.x+cs*.95+sn*.85+Math.cos(clock*1.8)*.18;
+      const tz=player.z+sn*.95-cs*.85+Math.sin(clock*1.8)*.18;
+      const ty=player.y+1.82+Math.sin(clock*3.2)*.14+(player.gliding?.25:0);
+      miniRayPos.x+=(tx-miniRayPos.x)*(1-Math.exp(-dt*5.5));
+      miniRayPos.y+=(ty-miniRayPos.y)*(1-Math.exp(-dt*5.5));
+      miniRayPos.z+=(tz-miniRayPos.z)*(1-Math.exp(-dt*5.5));
+      miniRayPos.yaw+=moduloAngle(player.yaw-miniRayPos.yaw)*(1-Math.exp(-dt*6.5));
+      if(Math.random()<dt*(player.gliding?18:6)&&particles.length<renderer.maxParticles){
+        particles.push({x:miniRayPos.x,y:miniRayPos.y-.04,z:miniRayPos.z,
+          vx:(Math.random()-.5)*.3,vy:-.1,vz:(Math.random()-.5)*.3,
+          r:.42,g:.96,b:1.25,size:1.35,life:.75,age:0,alpha:.78,grav:.05});
+      }
+    }
     if(wildlife&&fauna){
-    wildlife.update(fauna,dt,{player,world,terrain,tod,scanAge:clock-scanAt,scanOrigin:echo,clock,stage,particles,maxParticles:renderer.maxParticles,hasApple});
+    wildlife.update(fauna,dt,{player,world,terrain,tod,scanAge:clock-scanAt,scanOrigin:echo,clock,stage,particles,maxParticles:renderer.maxParticles,hasApple,hasBluePowder});
   }
   if(clock>=msgUntil)$('notice').textContent='';
 }
@@ -1951,6 +2090,18 @@ function frame(t){
     const sn=Math.sin(player.yaw), cs=Math.cos(player.yaw);
     const ax=player.x+cs*.42-sn*.38, az=player.z+sn*.42+cs*.38;
     renderer.draw(meshes.appleMesh,2,[ax,player.y+1.05+Math.sin(now*3.4)*.05,az],now*1.2);
+  }
+  if(bluePouchDropped&&meshes.bluePouchMesh){
+    const dp=rvDoorPos();
+    if(dp)renderer.draw(meshes.bluePouchMesh,4,[dp.x,terrain.height(dp.x,dp.z)+.16+Math.sin(now*3.2)*.06,dp.z],now*.9);
+  }
+  if(hasBluePowder&&meshes.bluePouchMesh&&!menu){
+    const sn=Math.sin(player.yaw), cs=Math.cos(player.yaw);
+    const px=player.x-cs*.42-sn*.38, pz=player.z-sn*.42+cs*.38;
+    renderer.draw(meshes.bluePouchMesh,4,[px,player.y+1.05+Math.sin(now*3.6)*.05,pz],now*1.4);
+  }
+  if(hasMiniRay&&meshes.miniRayMesh&&!menu){
+    renderer.draw(meshes.miniRayMesh,4,[miniRayPos.x,miniRayPos.y,miniRayPos.z],-miniRayPos.yaw,Math.sin(now*2.6)*.10,Math.sin(now*3.4)*.18);
   }
   if(wildlife&&fauna&&meshes.faunaMeshes){
     wildlife.draw(fauna,meshes.faunaMeshes,renderer,now,menu?0:tod);

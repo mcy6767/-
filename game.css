@@ -35,3 +35,7 @@ body.finale #notice{bottom:8%}
 #musicBar[data-reg="1"] .m-key.hit{background:linear-gradient(180deg,#3ec2b2,#1c6c67);border-color:#a6fff2;box-shadow:0 0 18px rgba(94,234,212,.65);transform:translateY(-2px)}
 #musicBar[data-reg="2"] .m-key.hit{background:linear-gradient(180deg,#68aee8,#2a5e8f);border-color:#d8f0ff;box-shadow:0 0 18px rgba(156,216,255,.72);transform:translateY(-2px)}
 body.music-focus #notice,#play:has(#musicBar:not([hidden])) #notice{bottom:calc(11.5% + 170px)}
+#rvCurtain{position:fixed;inset:0;background:#05080a;display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity .65s ease;z-index:40}
+#rvCurtain.show{opacity:1;pointer-events:auto}
+#rvCaption{font:500 clamp(20px,2.8vw,32px)/1.7 "STZhongsong","Songti SC","Microsoft YaHei",serif;color:#eef6fa;letter-spacing:.14em;text-align:center;padding:0 24px;text-shadow:0 0 22px rgba(88,210,255,.45);transform:translateY(8px);opacity:0;transition:opacity .7s ease .28s,transform .7s ease .28s}
+#rvCurtain.show #rvCaption{opacity:1;transform:translateY(0)}
