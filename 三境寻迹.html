@@ -4707,7 +4707,7 @@ const openedSluices=new Set(),sluiceOpenAt=[-10,-10,-10];
 let finaleSluices=[],finaleCueStep=0;
 const litPrisms=new Set();
 let eyeUnsealedAt=-100;
-let astrolabeRead=false,desertSealBroken=false,sealBeamAt=-100,sealStep=0;
+let astrolabeRead=false,desertSealBroken=false,sealShattered=false,sealBeamAt=-100,sealStep=0;
 const starSealTarget=[[0,1],[2,1],[4,1],[0,2]];
 let marksSeen=0,marksAligned=false,sandOpenedAt=null;
 const uncoverTime=1.1;
@@ -4792,7 +4792,7 @@ function reset(){
   unlockedSongs.clear();unlockedSongs.add('desertWind');autoPlay=null;
   openedSluices.clear();sluiceOpenAt.fill(-10);finaleSluices=[];finaleCueStep=0;
   litPrisms.clear();eyeUnsealedAt=-100;
-  astrolabeRead=false;desertSealBroken=false;sealBeamAt=-100;sealStep=0;
+  astrolabeRead=false;desertSealBroken=false;sealShattered=false;sealBeamAt=-100;sealStep=0;
   document.body.classList.remove('music-focus');
   if($('musicBar')){$('musicBar').hidden=true;$('musicBar').dataset.reg='1';}
   if($('musicExit'))$('musicExit').hidden=true;
@@ -5046,15 +5046,14 @@ function unlockAstrolabeScore(){
 function breakDesertSeal(){
   if(desertSealBroken)return;
   desertSealBroken=true;
-  located=true;
+  sealShattered=false;
   sealBeamAt=clock;
   sealStep=starSealTarget.length;
+  stopAutoPlay();
+  if(musicMode)setMusicMode(false);
   for(let k=0;k<7;k++)stoneHitAt[k]=clock;
-  audio?.relic(1);audio?.reveal();
-  const r1=world.relics[1], ry=terrain.height(r1.x,r1.z);
-  spawnBurst('relic',r1.x,ry+1.6,r1.z-.8);
-  spawnBurst('scanStar',r1.x,ry+2.4,r1.z-.8);
-  tell('星夜古音共鸣！星金声波飞向南方沙漠石门，震碎封印并显露「圣人的左臂」！',6.5);
+  audio?.relic(1);audio?.chime();
+  tell('星夜古音共鸣！星金声波划破夜空飞向南方沙漠石门……',4.5);
   hud();
 }
 function syncSealHint(){
@@ -5185,8 +5184,9 @@ function updateAutoPlay(){
     if(song.id==='starScore'&&autoPlay.cursor<4&&!desertSealBroken&&tod>=.72){
       sealStep=autoPlay.cursor+1;
       syncSealHint();
-      if(sealStep>=starSealTarget.length)breakDesertSeal();
+      if(sealStep>=starSealTarget.length){breakDesertSeal();return;}
     }
+    if(!autoPlay)return;
     autoPlay.cursor++;
   }
   if(elapsed>=song.endBeat*song.beat){
@@ -5484,8 +5484,9 @@ function hud(){
   const nearMusic=!ended&&!nearRelic&&!nearGiftFox&&!nearTree?nearMusicStones():null;
   const nearPr=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic?nearSnowPrism():null;
   const nearSl=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearPr?nearSluice():null;
+  const sealCutActive=desertSealBroken&&clock-sealBeamAt>=0&&clock-sealBeamAt<3.9;
   if(musicMode&&!nearMusic)setMusicMode(false);
-  if($('musicBar')){$('musicBar').hidden=!nearMusic||ended||phase!=='play';if(nearMusic)syncSealHint();}
+  if($('musicBar')){$('musicBar').hidden=!nearMusic||ended||phase!=='play'||sealCutActive;if(nearMusic&&!sealCutActive)syncSealHint();}
   const stele=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearPr&&!nearSl?nearStele():null;
   const timeAnchor=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearPr&&!nearSl&&!stele?nearTimeAnchor():null;
   const poi=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearPr&&!nearSl&&!stele&&!timeAnchor?nearPoi():null;
@@ -6100,15 +6101,52 @@ function simulate(dt){
         }
       });
     }
-    // Sweeping star-gold acoustic beam flying from Musical Stone Circle to Desert Gate when seal breaks!
-    if(desertSealBroken&&clock-sealBeamAt>=0&&clock-sealBeamAt<2.0&&world.musicStones){
-      const t=(clock-sealBeamAt)/2.0, u=t*t*(3-2*t);
-      const sx=world.musicStones.x, sz=world.musicStones.z, ex=world.relics[1].x, ez=world.relics[1].z-.8;
-      const mx=sx+(ex-sx)*u, mz=sz+(ez-sz)*u, my=terrain.height(mx,mz)+3.2+Math.sin(t*Math.PI)*7.5;
-      for(let k=0;k<3&&particles.length<renderer.maxParticles;k++){
-        particles.push({x:mx+(Math.random()-.5)*.45,y:my+(Math.random()-.5)*.45,z:mz+(Math.random()-.5)*.45,
-          vx:(Math.random()-.5)*.9,vy:.6+Math.random()*.8,vz:(Math.random()-.5)*.9,
-          r:k?1.2:.62,g:k?.95:1.18,b:k?.46:1.12,size:2.4,life:1.05,age:0,alpha:.98,grav:.3});
+    // Gentle drifting river of stardust motes floating from 36m Astrolabe toward Musical Stone Circle at Night
+    if(astrolabeRead&&!desertSealBroken&&tod>=.62&&world.astrolabe&&world.musicStones&&player.z<-145&&player.z>-340){
+      const ax=world.astrolabe.x, az=world.astrolabe.z, mx=world.musicStones.x, mz=world.musicStones.z;
+      if(Math.random()<dt*16&&particles.length<renderer.maxParticles){
+        const t=Math.random();
+        const px=ax+(mx-ax)*t+(Math.random()-.5)*4.5;
+        const pz=az+(mz-az)*t+(Math.random()-.5)*4.5;
+        const py=terrain.height(px,pz)+2.8+Math.sin(t*Math.PI)*5.5+(Math.random()-.5)*1.4;
+        const gold=Math.random()<.45;
+        particles.push({x:px,y:py,z:pz,
+          vx:(mx-ax)*.08+(Math.random()-.5)*.4,vy:.35+Math.random()*.35,vz:(mz-az)*.08+(Math.random()-.5)*.4,
+          r:gold?1.15:.62,g:gold?.96:1.15,b:gold?.52:1.12,size:1.55+Math.random()*.7,life:2.2+Math.random()*.8,age:0,alpha:.86,grav:-.04});
+      }
+    }
+    // Sweeping star-gold acoustic wave flying from Musical Stone Circle -> Desert Gate (0..1.65s), shattering seal at 1.65s!
+    if(desertSealBroken&&clock-sealBeamAt>=0&&world.musicStones){
+      const ageSeal=clock-sealBeamAt;
+      if(ageSeal<1.65){
+        const t=ageSeal/1.65, u=t*t*(3-2*t);
+        const sx=world.musicStones.x, sz=world.musicStones.z, ex=world.relics[1].x, ez=world.relics[1].z-.8;
+        const mx=sx+(ex-sx)*u, mz=sz+(ez-sz)*u, my=terrain.height(mx,mz)+3.2+Math.sin(t*Math.PI)*7.5;
+        for(let k=0;k<4&&particles.length<renderer.maxParticles;k++){
+          particles.push({x:mx+(Math.random()-.5)*.55,y:my+(Math.random()-.5)*.55,z:mz+(Math.random()-.5)*.55,
+            vx:(Math.random()-.5)*1.1,vy:.5+Math.random()*.9,vz:(Math.random()-.5)*1.1,
+            r:k%2?1.2:.62,g:k%2?.95:1.18,b:k%2?.46:1.12,size:2.4,life:1.0,age:0,alpha:.98,grav:.25});
+        }
+      }else if(!sealShattered){
+        sealShattered=true;
+        located=true;
+        audio?.reveal();audio?.calm();
+        const r1=world.relics[1], ry=terrain.height(r1.x,r1.z);
+        // Dramatic radial shatter of the bronze acoustic seal + golden shockwave ring!
+        for(let k=0;k<52&&particles.length<renderer.maxParticles;k++){
+          const phi=Math.acos(1-2*(k+.5)/52), th=k*2.39996, spd=2.8+Math.random()*4.2, gold=k%2===0;
+          particles.push({x:r1.x,y:ry+2.35,z:r1.z-.8,
+            vx:Math.sin(phi)*Math.cos(th)*spd,vy:Math.cos(phi)*spd+1.5,vz:Math.sin(phi)*Math.sin(th)*spd,
+            r:gold?1.2:.58,g:gold?.94:1.18,b:gold?.44:1.14,size:2.4+Math.random()*1.0,life:1.45+Math.random()*.5,age:0,alpha:.98,grav:2.6});
+        }
+        for(let k=0;k<24&&particles.length<renderer.maxParticles;k++){
+          const a=k/24*Math.PI*2;
+          particles.push({x:r1.x+Math.cos(a)*.8,y:ry+.55,z:r1.z-.8+Math.sin(a)*.8,
+            vx:Math.cos(a)*6.2,vy:.4,vz:Math.sin(a)*6.2,
+            r:1.18,g:.96,b:.52,size:2.2,life:.95,age:0,alpha:.95,grav:.3});
+        }
+        tell('青铜音印在星光中应声碎裂，「圣人的左臂」于沙漠石门下显现！',6);
+        hud();
       }
     }
     if(wildlife&&fauna){
@@ -6146,8 +6184,32 @@ function frame(t){
   musicZone = musicRegion(player.z, musicZone);
   audio?.setAmbient(Math.max(haze*windGustAt(now),sandWind*(.16+.06*Math.sin(now*.73))),phase==='play'&&!paused&&!ended,musicZone,tod>=.72,musicMode);
   const pose=travelerPose(now),x=3+.5*Math.sin(menuClock*.085);
-  const view=menu?{eye:[x,terrain.height(x,20)+3.3,20],yaw:-.57+.023*Math.sin(menuClock*.065),pitch:-.12}
+  const baseView=menu?{eye:[x,terrain.height(x,20)+3.3,20],yaw:-.57+.023*Math.sin(menuClock*.065),pitch:-.12}
     :orbitView(pose,paused?0:dt);
+  // Cinematic camera choreography during Desert Gate seal shatter (0..3.9s)
+  let view=baseView;
+  if(!menu&&desertSealBroken&&clock-sealBeamAt>=0&&clock-sealBeamAt<3.9){
+    const ct=clock-sealBeamAt;
+    const r1=world.relics[1], gy=terrain.height(r1.x,r1.z);
+    // Gate hero close-up camera looking slightly up at the portal & shattering acoustic seal
+    const drift=Math.sin(clamp((ct-1.0)/2.0,0,1)*Math.PI)*.9;
+    const camEye=[r1.x+2.6-drift,gy+4.3,r1.z+9.4];
+    const aim=[r1.x,gy+2.15,r1.z-.8];
+    const dx=aim[0]-camEye[0], dy=aim[1]-camEye[1], dz=aim[2]-camEye[2];
+    const camYaw=Math.atan2(dx,-dz), camPitch=Math.atan2(dy,Math.hypot(dx,dz));
+    // Smooth ease-in (0..1.05s) -> hold on impact & Left Arm reveal (1.05..3.0s) -> smooth ease-out (3.0..3.9s)
+    const inT=clamp(ct/1.05,0,1), outT=clamp((3.9-ct)/.9,0,1);
+    const w=Math.min(inT*inT*(3-2*inT),outT*outT*(3-2*outT));
+    view={
+      eye:[
+        baseView.eye[0]+(camEye[0]-baseView.eye[0])*w,
+        baseView.eye[1]+(camEye[1]-baseView.eye[1])*w,
+        baseView.eye[2]+(camEye[2]-baseView.eye[2])*w
+      ],
+      yaw:baseView.yaw+moduloAngle(camYaw-baseView.yaw)*w,
+      pitch:baseView.pitch+(camPitch-baseView.pitch)*w
+    };
+  }
   marksAligned=!menu&&readAlignment(view);
   const activeRelic=visibleRelic();
   const relicPos=activeRelic?[activeRelic.x,terrain.height(activeRelic.x,activeRelic.z)+.72,activeRelic.z]:[0,-999,0];
@@ -6268,11 +6330,9 @@ function frame(t){
   if(stage===0&&litPrisms.size<2&&meshes.eyeIceSeal){
     renderer.draw(meshes.eyeIceSeal,2,[0,0,0],0);
   }
-  if(!desertSealBroken&&meshes.desertGateSeal){
-    renderer.draw(meshes.desertGateSeal,4,[0,Math.sin(now*1.8)*.10,0],0);
-  }
-  if(astrolabeRead&&tod>=.62&&meshes.astrolabeStarBeam){
-    renderer.draw(meshes.astrolabeStarBeam,4,[0,0,0],0);
+  if(!sealShattered&&meshes.desertGateSeal){
+    const vibrate=desertSealBroken?Math.sin(now*38)*.16:Math.sin(now*1.8)*.10;
+    renderer.draw(meshes.desertGateSeal,4,[0,vibrate,0],0);
   }
   if(world.sluices&&meshes.sluiceDoor&&meshes.sluiceWheel){
     world.sluices.forEach((s,i)=>{
