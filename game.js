@@ -50,7 +50,7 @@ const world={
   carvings:[{x:2.0,z:-418},{x:-2.5,z:-430},{x:-5.5,z:-440}],
   steles:[
     {x:10,z:-8,yaw:-.35,title:'雪脊铭文',note:'“高塔下之目封于寒冰。乘风柱登冰川断桥，唤醒东西两座引光棱镜汇聚高塔灯塔，寒冰方融；白昼可御风越隙，入夜则星桥自现。”'},
-    {x:-18,z:-234,yaw:.45,title:'商道石碑',note:'“白昼烈日与沙暴遮蔽星轨，唯有在日晷或巨型星仪静待入夜，左眼才看得见石门下的左臂。”'},
+    {x:-18,z:-234,yaw:.45,title:'商道石碑',note:'“白昼风沙吞没星轨与回响。往西寻巨型星仪静待入夜，星环将映出古谱；再于星夜赴东侧音乐石阵奏响星谱，石门沙封自破，左臂显现。”'},
     {x:6,z:-432,yaw:-.28,title:'双柱刻石',note:'“两道刻痕，共一条回旋。立于浅滩，待金线相连，沙下之心便会回应左臂。”'}
   ],
   block:(x,z,r,h=9)=>barriers.push({x,z,r,topY:terrain.height(x,z)+h}),
@@ -115,6 +115,13 @@ const musicSongs=[
     ],endBeat:30.5
   },
   {
+    id:'starScore',title:'星仪古谱（1 · 3 · 5 · 1̇）',lockedTitle:'🔒 星仪古谱（入夜后于西侧巨型星仪解读解锁）',beat:.46,
+    events:[
+      [0,[[0,1],[0,0]]],[1.2,[[2,1]]],[2.4,[[4,1]]],[3.6,[[0,2],[0,0]]],
+      [5.0,[[4,1]]],[6.0,[[2,1]]],[7.0,[[0,2],[2,1],[4,1],[0,0]]]
+    ],endBeat:9.2
+  },
+  {
     id:'xmas',title:'We Wish You a Merry Christmas',lockedTitle:'🔒 We Wish You a Merry Christmas（戴上小雪狐帽进入演奏解锁）',beat:.40,
     events:[
       [0,[[4,1]]],
@@ -143,6 +150,8 @@ const openedSluices=new Set(),sluiceOpenAt=[-10,-10,-10];
 let finaleSluices=[],finaleCueStep=0;
 const litPrisms=new Set();
 let eyeUnsealedAt=-100;
+let astrolabeRead=false,desertSealBroken=false,sealBeamAt=-100,sealStep=0;
+const starSealTarget=[[0,1],[2,1],[4,1],[0,2]];
 let marksSeen=0,marksAligned=false,sandOpenedAt=null;
 const uncoverTime=1.1;
 function exposedHeart(){return sandOpenedAt!==null&&clock-sandOpenedAt>=uncoverTime;}
@@ -174,8 +183,10 @@ function objectiveText(){
   if(stage===0)return litPrisms.size<2?'雪谷 · 断桥聚光（'+litPrisms.size+' / 2）':'高塔 · 拾取左眼';
   if(stage===1){
     if(trackingTrail())return trailLitAt!==null?'沙海 · 循迹':'沙海 · 启目';
-    if(located)return '石门 · 寻臂';
-    return tod<.72?'古驿 · 候夜（日晷 / 星仪）':'星夜 · 映门';
+    if(located)return '石门 · 拾取左臂';
+    if(!astrolabeRead)return tod<.72?'沙海 · 巨型星仪候夜':'沙海 · 星仪读谱';
+    if(!desertSealBroken)return tod<.72?'沙海 · 候夜赴音乐石阵':'星夜 · 音乐石阵奏星谱';
+    return '石门 · 拾取左臂';
   }
   if(stage===2){
     if(passed){
@@ -195,8 +206,9 @@ function compassTarget(){
     return world.snowPrisms.find((_,i)=>!litPrisms.has(i))||world.relics[0];
   }
   if(stage===1&&!located){
-    if(tod<.72&&player.z<=world.sundial.z+3)return world.sundial;
-    return trackWaypoints.find(p=>p.z<player.z-1.5)||world.relics[1];
+    if(!astrolabeRead)return world.astrolabe;
+    if(!desertSealBroken)return tod<.72?world.astrolabe:world.musicStones;
+    return world.relics[1];
   }
   if(stage===2&&!passed)return world.pass;
   if(stage===2&&sandOpenedAt===null)return marksSeen===3&&atPillarBank()?{x:world.pillarMarks[0].origin[0],z:world.pillarMarks[0].origin[2]}:spiral.bank;
@@ -223,6 +235,7 @@ function reset(){
   unlockedSongs.clear();unlockedSongs.add('desertWind');autoPlay=null;
   openedSluices.clear();sluiceOpenAt.fill(-10);finaleSluices=[];finaleCueStep=0;
   litPrisms.clear();eyeUnsealedAt=-100;
+  astrolabeRead=false;desertSealBroken=false;sealBeamAt=-100;sealStep=0;
   document.body.classList.remove('music-focus');
   if($('musicBar')){$('musicBar').hidden=true;$('musicBar').dataset.reg='1';}
   if($('musicExit'))$('musicExit').hidden=true;
@@ -460,15 +473,65 @@ function nearTimeAnchor(){
   if(as&&distance(player,as)<=8.0)return {label:'巨型星仪',obj:as};
   return null;
 }
+function unlockAstrolabeScore(){
+  if(astrolabeRead)return;
+  astrolabeRead=true;
+  unlockedSongs.add('starScore');
+  syncMusicSongs('starScore');
+  audio?.reveal();
+  // Gently preview the 4-note star motif (Do4 - Mi4 - Sol4 - Do5) in the desert night air
+  [[0,1,120],[2,1,460],[4,1,800],[0,2,1140]].forEach(([n,r,ms])=>setTimeout(()=>{if(phase==='play'&&!ended)audio?.playStoneNote(n,r);},ms));
+  const as=world.astrolabe, ay=terrain.height(as.x,as.z);
+  spawnBurst('scanStar',as.x,ay+5.5,as.z);
+  tell('巨型星仪在夜空中映出古谱，星光连向东侧音乐石阵！已收录《星仪古谱》（1·3·5·1̇），星夜赴石阵亲手弹奏或自动演奏即可震碎石门封印。',7);
+  hud();
+}
+function breakDesertSeal(){
+  if(desertSealBroken)return;
+  desertSealBroken=true;
+  located=true;
+  sealBeamAt=clock;
+  sealStep=starSealTarget.length;
+  for(let k=0;k<7;k++)stoneHitAt[k]=clock;
+  audio?.relic(1);audio?.reveal();
+  const r1=world.relics[1], ry=terrain.height(r1.x,r1.z);
+  spawnBurst('relic',r1.x,ry+1.6,r1.z-.8);
+  spawnBurst('scanStar',r1.x,ry+2.4,r1.z-.8);
+  tell('星夜古音共鸣！星金声波飞向南方沙漠石门，震碎封印并显露「圣人的左臂」！',6.5);
+  hud();
+}
+function syncSealHint(){
+  const el=$('musicSealHint');
+  if(!el)return;
+  if(!astrolabeRead||desertSealBroken||stage!==1){el.hidden=true;return;}
+  el.hidden=false;
+  const night=tod>=.72;
+  el.classList.toggle('day',!night);
+  if(!night){
+    el.textContent='☀ 白昼风沙阻断共鸣 · 请先于巨型星仪或日晷切换至黑夜，再奏响《星仪古谱》';
+  }else{
+    const dots=[0,1,2,3].map(i=>i<sealStep?'●':'○').join(' ');
+    el.textContent='✦ 星仪古谱（中音 1·3·5 → 高音 1̇）：'+dots+'　（可亲手弹奏，或直接点下方「▶ 自动演奏」）';
+  }
+}
 function toggleTimeOfDay(){
   const anchor=nearTimeAnchor();
   if(!anchor){tell('需靠近篝火、古老日晷或巨型星仪才能切换时间。');return;}
   faceTarget={x:anchor.obj.x,z:anchor.obj.z,until:clock+.45};
+  actionType='pick';actionUntil=clock+.45;
+  // If already at Night at the Astrolabe and score hasn't been read yet, read it without leaving Night!
+  if(anchor.obj===world.astrolabe&&tod>=.72&&!astrolabeRead){
+    unlockAstrolabeScore();
+    return;
+  }
   const nextStep=(Math.round(targetTod*2)+1)%3;
   targetTod=nextStep*0.5;
-  actionType='pick';actionUntil=clock+.45;
   audio?.timeShift(targetTod>.7);
-  tell(nextStep===1?'黄昏将至，长影斜照沙海，星仪缓缓转动。':nextStep===2?'夜幕降临：风沙平息，冰川断桥星桥凝结，沙漠星轨显现。':'晨光破晓：天色放晴，视野开阔，风柱化作暖金热风。',4.5);
+  if(anchor.obj===world.astrolabe&&nextStep===2&&!astrolabeRead){
+    unlockAstrolabeScore();
+  }else{
+    tell(nextStep===1?'黄昏将至，长影斜照沙海，星仪缓缓转动。':nextStep===2?'夜幕降临：风沙平息，冰川断桥星桥凝结，西侧巨型星仪亮起星光。':'晨光破晓：天色放晴，视野开阔，风柱化作暖金热风。',4.5);
+  }
   hud();
 }
 function nearFox(){
@@ -539,13 +602,17 @@ function startAutoPlay(songId){
   const id=songId||$('musicSong')?.value||'desertWind';
   const song=musicSongs.find(s=>s.id===id);
   if(!song||!unlockedSongs.has(song.id)){
-    tell('该曲目尚未解锁。戴上「小雪狐帽」进入演奏模式可解锁《We Wish You a Merry Christmas》！',4.5);
+    tell('该曲目尚未解锁。',3.5);
     return;
   }
   if(!musicMode)setMusicMode(true);
   autoPlay={song,startAt:clock+.15,cursor:0};
   syncMusicSongs(song.id);
-  tell('石阵开始自动演奏：《'+song.title+'》',3.5);
+  if(song.id==='starScore'&&!desertSealBroken&&tod<.72){
+    tell('已自动演奏《星仪古谱》，但白昼风沙吞没了回响——请切至黑夜后再奏即可震碎石门封印。',5);
+  }else{
+    tell('石阵开始自动演奏：《'+song.title+'》',3.5);
+  }
 }
 function updateAutoPlay(){
   if(!autoPlay)return;
@@ -557,13 +624,22 @@ function updateAutoPlay(){
     // Sync HUD register indicator to the melody (highest) note in the chord
     const leadReg=notes.reduce((m,n)=>Math.max(m,n[1]),0);
     if(leadReg!==musicReg)setMusicReg(leadReg,true);
-    for(const [noteIdx,reg] of notes)playMusicNote(noteIdx,reg);
+    for(const [noteIdx,reg] of notes)playMusicNote(noteIdx,reg,true);
+    if(song.id==='starScore'&&autoPlay.cursor<4&&!desertSealBroken&&tod>=.72){
+      sealStep=autoPlay.cursor+1;
+      syncSealHint();
+      if(sealStep>=starSealTarget.length)breakDesertSeal();
+    }
     autoPlay.cursor++;
   }
   if(elapsed>=song.endBeat*song.beat){
-    const finished=song.title;
+    const finished=song.title, finishedId=song.id;
     stopAutoPlay();
-    tell('《'+finished+'》演奏完毕。',2.6);
+    if(finishedId==='starScore'&&!desertSealBroken&&tod>=.72){
+      breakDesertSeal();
+    }else{
+      tell('《'+finished+'》演奏完毕。',2.6);
+    }
   }
 }
 function setMusicMode(on){
@@ -580,20 +656,38 @@ function setMusicMode(on){
       spawnBurst('scanStar',player.x,player.y+2.2,player.z);
       tell('「小雪狐帽」与石阵产生共鸣，解锁自动演奏曲目：《We Wish You a Merry Christmas》！',6);
     }else{
-      syncMusicSongs();
-      tell('进入沙漠音乐石阵演奏模式：1–7 自由弹奏，Z/X/C 切音区，或点「自动演奏」聆听已解锁曲目。',4.5);
+      syncMusicSongs(astrolabeRead&&!desertSealBroken?'starScore':null);
+      tell(astrolabeRead&&!desertSealBroken&&tod>=.72?'星仪古谱已就绪！按 1·3·5·1̇ 亲手弹奏，或直接点击「▶ 自动演奏」震碎沙漠石门封印。':'进入沙漠音乐石阵演奏模式：1–7 自由弹奏，Z/X/C 切音区，或点「自动演奏」聆听已解锁曲目。',4.8);
     }
+    syncSealHint();
   }else{
     stopAutoPlay();
     if(phase==='play'&&!paused&&!ended)controlPointer();
   }
   hud();
 }
-function playMusicNote(idx,reg=musicReg){
+function playMusicNote(idx,reg=musicReg,fromAuto=false){
   if(idx<0||idx>6)return;
   audio?.playStoneNote(idx,reg);
   stoneHitAt[idx]=clock;
   stoneHitReg[idx]=reg;
+  // Track manual 4-note Star Score (Mid 1 -> Mid 3 -> Mid 5 -> High 1) during Night to break the Desert Gate seal!
+  if(!fromAuto&&astrolabeRead&&!desertSealBroken&&tod>=.72){
+    const [wantNote,wantReg]=starSealTarget[sealStep];
+    if(idx===wantNote&&reg===wantReg){
+      sealStep++;
+      syncSealHint();
+      if(sealStep>=starSealTarget.length){
+        breakDesertSeal();
+      }
+    }else if(idx===starSealTarget[0][0]&&reg===starSealTarget[0][1]){
+      sealStep=1;
+      syncSealHint();
+    }else{
+      sealStep=0;
+      syncSealHint();
+    }
+  }
   const s=musicLayout[idx];
   if(s){
     faceTarget={x:s.x,z:s.z,until:clock+.45};
@@ -653,7 +747,10 @@ function collect(){
       tell('寒冰封住了圣人的左眼！乘上升风柱登上北侧冰川断桥，点亮东西两座引光棱镜（当前 '+litPrisms.size+' / 2）汇聚至高塔灯塔。',5.5);
       return;
     }
-    if(stage===1&&!located){tell('石门下的左臂只在夜间显现。入夜后按 Q。');return;}
+    if(stage===1&&!located){
+      tell(!astrolabeRead?'沙漠石门被古音封锁！先前往西侧「沉沙巨型星仪」切至黑夜解读古谱。':tod<.72?'白昼风沙吞没了回响。前往星仪或日晷切至黑夜，再于东侧音乐石阵奏响《星仪古谱》。':'前往东侧「沙漠音乐石阵」亲手弹奏或自动演奏《星仪古谱》即可破除石门封印！',5.5);
+      return;
+    }
     if(stage===2&&!exposedHeart()){tell(!passed?'风沙挡住了去路。':sandOpenedAt!==null?'沙层正在裂开。':'心脏仍埋在沙下。回到浅滩，用左眼察看双柱。');return;}
     faceTarget={x:relic.x,z:relic.z,until:clock+.45};
     stage++;
@@ -831,7 +928,7 @@ function hud(){
   const nearPr=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic?nearSnowPrism():null;
   const nearSl=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearPr?nearSluice():null;
   if(musicMode&&!nearMusic)setMusicMode(false);
-  if($('musicBar'))$('musicBar').hidden=!nearMusic||ended||phase!=='play';
+  if($('musicBar')){$('musicBar').hidden=!nearMusic||ended||phase!=='play';if(nearMusic)syncSealHint();}
   const stele=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearPr&&!nearSl?nearStele():null;
   const timeAnchor=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearPr&&!nearSl&&!stele?nearTimeAnchor():null;
   const poi=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearPr&&!nearSl&&!stele&&!timeAnchor?nearPoi():null;
@@ -842,9 +939,9 @@ function hud(){
   else if(nearMusic&&!musicMode)$('prompt').innerHTML='<kbd>E</kbd> 进入音乐石阵自由演奏（1–7 弹奏 · Z/X/C 切音区）';
   else if(nearPr)$('prompt').innerHTML=litPrisms.has(nearPr.i)?'<kbd>E</kbd> 察看已点亮的'+nearPr.p.label:'<kbd>E</kbd> 唤醒'+nearPr.p.label+'（'+litPrisms.size+' / 2）';
   else if(nearSl)$('prompt').innerHTML=openedSluices.has(nearSl.i)?'<kbd>E</kbd> 察看已开启的'+nearSl.s.label:'<kbd>E</kbd> 转动青铜水闸 · 开启'+nearSl.s.label;
-  else if(nearRelic)$('prompt').innerHTML=stage===0&&litPrisms.size<2?'寒冰封印：需登断桥点亮两座引光棱镜（'+litPrisms.size+' / 2）':stage===1&&!located?(tod<.72?'需先于日晷切换至夜晚，再按 <kbd>Q</kbd>':'<kbd>Q</kbd> 夜间显露圣人的左臂'):'<kbd>E</kbd> 拾取'+names[stage];
+  else if(nearRelic)$('prompt').innerHTML=stage===0&&litPrisms.size<2?'寒冰封印：需登断桥点亮两座引光棱镜（'+litPrisms.size+' / 2）':stage===1&&!located?(!astrolabeRead?'古音封印：需于西侧巨型星仪入夜解读古谱':tod<.72?'古音封印：需入夜后于东侧音乐石阵奏响《星仪古谱》':'前往东侧音乐石阵弹奏或自动演奏《星仪古谱》解封'):'<kbd>E</kbd> 拾取'+names[stage];
   else if(stele)$('prompt').innerHTML='<kbd>E</kbd> '+(foundSteles.has(stele.i)?'重读':'查阅')+stele.s.title;
-  else if(timeAnchor)$('prompt').innerHTML='<kbd>T</kbd> / <kbd>E</kbd> 于'+timeAnchor.label+'切换昼夜';
+  else if(timeAnchor)$('prompt').innerHTML=(timeAnchor.obj===world.astrolabe&&tod>=.72&&!astrolabeRead)?'<kbd>E</kbd> / <kbd>T</kbd> 解读巨型星仪夜空古谱':'<kbd>T</kbd> / <kbd>E</kbd> 于'+timeAnchor.label+'切换昼夜';
   else if(poi)$('prompt').innerHTML='<kbd>E</kbd> 察看'+poi.p.title;
 }
 // Each heel and toe follows the surface independently, including on the descent.
@@ -886,6 +983,8 @@ function createMeshes(){
   const prismBeams=landmarks.snowPrismBeam&&world.snowPrisms?world.snowPrisms.map((_,i)=>renderer.mesh(b=>landmarks.snowPrismBeam(b,world,i))):[];
   const towerAwakenBeam=landmarks.towerAwakenBeam?renderer.mesh(b=>landmarks.towerAwakenBeam(b,world)):null;
   const eyeIceSeal=landmarks.eyeIceSeal?renderer.mesh(b=>landmarks.eyeIceSeal(b,world)):null;
+  const desertGateSeal=landmarks.desertGateSeal?renderer.mesh(b=>landmarks.desertGateSeal(b,world)):null;
+  const astrolabeStarBeam=landmarks.astrolabeStarBeam?renderer.mesh(b=>landmarks.astrolabeStarBeam(b,world)):null;
   const appleMesh=landmarks.peaceApple?renderer.mesh(b=>landmarks.peaceApple(b)):null;
   const astrolabeRing=landmarks.astrolabeRing?renderer.mesh(b=>landmarks.astrolabeRing(b)):null;
   let starBridgeGrid=null;
@@ -934,7 +1033,7 @@ function createMeshes(){
       for(let j=1;j<rings;j++)b.quad(point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1),color);
     }
   });
-  return {stat,foliage,items,engravings,sandLids,flame,sundialHand,bird,tumbleweed,shard,faunaMeshes,treeLights,musicStoneGlows,sluiceDoor,sluiceWheel,sluiceRunes,oasisBlooms,prismCores,prismBeams,towerAwakenBeam,eyeIceSeal,appleMesh,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler};
+  return {stat,foliage,items,engravings,sandLids,flame,sundialHand,bird,tumbleweed,shard,faunaMeshes,treeLights,musicStoneGlows,sluiceDoor,sluiceWheel,sluiceRunes,oasisBlooms,prismCores,prismBeams,towerAwakenBeam,eyeIceSeal,desertGateSeal,astrolabeStarBeam,appleMesh,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler};
 }
 function drawTrail(routes,end,age){
   for(let i=0;i<routes.length;i++){
@@ -1181,15 +1280,17 @@ function simulate(dt){
     }
   }
   if(stage===1&&!located&&echoDistance<=72&&scanProgress<=3.5&&scanProgress*24>=echoDistance){
-    // Consume this wave on arrival, including a daylight miss.
+    // Consume this wave on arrival, guiding the player through Astrolabe (Night) -> Musical Stones -> Gate!
     echoDistance=Infinity;
-    if(tod>=0.72){
+    if(!astrolabeRead){
+      tell('左眼在石门上看见旋转的青铜音印。先往西侧「沉沙巨型星仪」入夜解读星谱。',5.5);
+    }else if(!desertSealBroken){
+      tell(tod<.72?'白昼风沙吞没了回响，切至黑夜后赴东侧「沙漠音乐石阵」奏响《星仪古谱》即可解封。':'前往东侧「沙漠音乐石阵」亲手弹奏或自动演奏《星仪古谱》震碎石门封印！',5.5);
+    }else{
       located=true;
       audio?.reveal();
       spawnBurst('relic',world.relics[1].x,terrain.height(world.relics[1].x,world.relics[1].z)+.85,world.relics[1].z);
       tell('星光落在石门上。左眼看见了埋在沙下的左臂。');
-    }else{
-      tell('白昼强光遮蔽了星轨，前往附近日晷或篝火切换至夜晚再试。',4.5);
     }
   }
   orbit.yaw+=dt*1.7*(Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft')));
@@ -1442,6 +1543,17 @@ function simulate(dt){
         }
       });
     }
+    // Sweeping star-gold acoustic beam flying from Musical Stone Circle to Desert Gate when seal breaks!
+    if(desertSealBroken&&clock-sealBeamAt>=0&&clock-sealBeamAt<2.0&&world.musicStones){
+      const t=(clock-sealBeamAt)/2.0, u=t*t*(3-2*t);
+      const sx=world.musicStones.x, sz=world.musicStones.z, ex=world.relics[1].x, ez=world.relics[1].z-.8;
+      const mx=sx+(ex-sx)*u, mz=sz+(ez-sz)*u, my=terrain.height(mx,mz)+3.2+Math.sin(t*Math.PI)*7.5;
+      for(let k=0;k<3&&particles.length<renderer.maxParticles;k++){
+        particles.push({x:mx+(Math.random()-.5)*.45,y:my+(Math.random()-.5)*.45,z:mz+(Math.random()-.5)*.45,
+          vx:(Math.random()-.5)*.9,vy:.6+Math.random()*.8,vz:(Math.random()-.5)*.9,
+          r:k?1.2:.62,g:k?.95:1.18,b:k?.46:1.12,size:2.4,life:1.05,age:0,alpha:.98,grav:.3});
+      }
+    }
     if(wildlife&&fauna){
     wildlife.update(fauna,dt,{player,world,terrain,tod,scanAge:clock-scanAt,scanOrigin:echo,clock,stage,particles,maxParticles:renderer.maxParticles,hasApple});
   }
@@ -1598,6 +1710,12 @@ function frame(t){
   }
   if(stage===0&&litPrisms.size<2&&meshes.eyeIceSeal){
     renderer.draw(meshes.eyeIceSeal,2,[0,0,0],0);
+  }
+  if(!desertSealBroken&&meshes.desertGateSeal){
+    renderer.draw(meshes.desertGateSeal,4,[0,Math.sin(now*1.8)*.10,0],0);
+  }
+  if(astrolabeRead&&tod>=.62&&meshes.astrolabeStarBeam){
+    renderer.draw(meshes.astrolabeStarBeam,4,[0,0,0],0);
   }
   if(world.sluices&&meshes.sluiceDoor&&meshes.sluiceWheel){
     world.sluices.forEach((s,i)=>{

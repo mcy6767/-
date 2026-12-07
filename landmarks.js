@@ -1312,6 +1312,43 @@
     }
   }
 
+  // Glowing acoustic seal barrier inside the Desert Gate arch until broken by Night Musical Stone Circle
+  function desertGateSeal(b, w) {
+    const r = w.relics[1], x = r.x, z = r.z - 0.8, y = w.height(x, z);
+    // Concentric bronze-and-cyan resonant sound rings suspended in the gate portal
+    for (const [rad, col] of [[1.65, '#ffe18c'], [1.15, '#72f0dc'], [0.62, '#ffe8a8']]) {
+      const segs = 16;
+      for (let i = 0; i < segs; i++) {
+        const a0 = i * tau / segs, a1 = (i + 1) * tau / segs;
+        b.beam([x + Math.cos(a0) * rad, y + 2.35 + Math.sin(a0) * rad, z],
+          [x + Math.cos(a1) * rad, y + 2.35 + Math.sin(a1) * rad], 0.08, col);
+      }
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + Math.PI / 4;
+      b.beam([x + Math.cos(a) * 0.62, y + 2.35 + Math.sin(a) * 0.62, z],
+        [x + Math.cos(a) * 1.68, y + 2.35 + Math.sin(a) * 1.68, z], 0.06, '#a4fff2');
+    }
+  }
+
+  // Nighttime starlight conduit arc linking the 36m Sunken Astrolabe to the Desert Musical Stone Circle
+  function astrolabeStarBeam(b, w) {
+    if (!w.astrolabe || !w.musicStones) return;
+    const ax = w.astrolabe.x, az = w.astrolabe.z, ay = w.height(ax, az) + 8.4;
+    const mx = w.musicStones.x, mz = w.musicStones.z, my = w.height(mx, mz) + 3.8;
+    const steps = 16;
+    let prev = [ax, ay, az];
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const px = ax + (mx - ax) * t;
+      const pz = az + (mz - az) * t;
+      const py = ay + (my - ay) * t + Math.sin(t * Math.PI) * 9.5;
+      const cur = [px, py, pz];
+      b.beam(prev, cur, 0.16, i % 2 ? '#84f5ea' : '#ffe696');
+      prev = cur;
+    }
+  }
+
   function build(b, w) {
     flag(b, w);
     tower(b, w);
@@ -1709,6 +1746,6 @@
     b.column(0, -0.02, 0, 0.21, 0.21, 0.04, 8, brassBright);
   }
 
-  window.TracesLandmarks = { build, buildFoliage, channelWater, relic, traveler, flame, sundialHand, bird, tumbleweed, shard, astrolabeRing, starBridge, christmasTreeLights, peaceApple, musicStoneLayout, musicStoneGlow, sluiceDoor, sluiceWheel, sluiceRune, oasisBloom, snowPrismCore, snowPrismBeam, towerAwakenBeam, eyeIceSeal };
+  window.TracesLandmarks = { build, buildFoliage, channelWater, relic, traveler, flame, sundialHand, bird, tumbleweed, shard, astrolabeRing, starBridge, christmasTreeLights, peaceApple, musicStoneLayout, musicStoneGlow, sluiceDoor, sluiceWheel, sluiceRune, oasisBloom, snowPrismCore, snowPrismBeam, towerAwakenBeam, eyeIceSeal, desertGateSeal, astrolabeStarBeam };
 })();
 
