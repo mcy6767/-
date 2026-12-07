@@ -1976,16 +1976,20 @@ body.music-focus #notice,#play:has(#musicBar:not([hidden])) #notice{bottom:calc(
     }
     if (w.gobiOverlook) {
       const ov = w.gobiOverlook, y = w.height(ov.x, ov.z);
-      // 2 stepped approach terraces on the east side (leaves +Z behind player wide open for smooth camera framing!)
-      const steps = [
-        [ov.x + 6.0, ov.z, 2.4, 1.50, 3.6],
-        [ov.x + 3.8, ov.z, 2.6, 3.00, 4.0],
-        [ov.x, ov.z, 5.4, ov.h, 4.6]
-      ];
-      for (let i = 0; i < steps.length; i++) {
-        const [px, pz, pw, ph, pd] = steps[i], base = Math.min(y, w.height(px, pz)) - 0.65;
-        b.box(px, base, pz, pw, y + ph - base, pd, gobiStone[i % 4]);
-        b.box(px, y + ph - 0.08, pz, pw + 0.12, 0.10, pd + 0.12, sandstone[i % 2 ? 1 : 2]);
+      // Grand 4.5m High Overlook Dais + smooth walkable 11-step stone staircase on the east side (0.40m rise per step, zero jump needed!)
+      const topBase = Math.min(y, w.height(ov.x, ov.z)) - 0.65;
+      b.box(ov.x, topBase, ov.z, 5.4, y + ov.h - topBase, 4.6, gobiStone[2]);
+      b.box(ov.x, y + ov.h - 0.08, ov.z, 5.52, 0.10, 4.72, sandstone[1]);
+      const stairCount = 15;
+      const topY = y + ov.h;
+      const footY = w.height(ov.x + 2.7 + stairCount * 0.62, ov.z);
+      for (let i = 0; i < stairCount; i++) {
+        const t = (stairCount - i) / (stairCount + 1);
+        const stepTop = footY + (topY - footY) * t;
+        const sx = ov.x + 2.7 + 0.32 + i * 0.62;
+        const base = Math.min(footY, w.height(sx, ov.z)) - 0.65;
+        b.box(sx, base, ov.z, 0.72, stepTop - base, 3.6, gobiStone[i % 4]);
+        b.box(sx, stepTop - 0.05, ov.z, 0.74, 0.06, 3.68, sandstone[i % 2 ? 1 : 2]);
       }
       // Golden & turquoise elevated parallax medallion on top of the overlook dais
       b.column(ov.x, y + ov.h + 0.02, ov.z, 1.45, 1.38, 0.06, 12, verdigris[0]);
