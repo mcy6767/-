@@ -548,12 +548,12 @@ body.music-focus #notice,#play:has(#musicBar:not([hidden])) #notice{bottom:calc(
   function layout(height){
     const cy=height(heart.x,heart.z);
     const c0=[heart.x,cy+2.95,heart.z];
-    const c1=[heart.x,cy+3.55,heart.z];
+    const c1=[heart.x,cy+6.45,heart.z];
     const e0=[bank.x,height(bank.x,bank.z)+2.65,bank.z+4.8];
     const e1=[overlook.x,height(overlook.x,overlook.z)+overlook.h+2.45,overlook.z+4.2];
     return [
       buildSpiralLayer(0, c0, e0, 1.55),
-      buildSpiralLayer(1, c1, e1, 1.95)
+      buildSpiralLayer(1, c1, e1, 2.35)
     ];
   }
 
