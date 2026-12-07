@@ -27,6 +27,10 @@ const world={
     {x:-34,z:-206,label:'星仪上升风柱'},
     {x:26,z:-452,label:'戈壁上升风柱'}
   ],
+  snowPrisms:[
+    {id:'west',x:-17.5,z:-46,label:'西桥引光棱镜'},
+    {id:'east',x:9.5,z:-46,label:'东桥引光棱镜'}
+  ],
   pois:[
     {x:-14,z:6,title:'废弃探险营地',note:'前人留下的防风木架与补给箱，积雪已掩去大半。'},
     {x:-36,z:-46,title:'冰川断桥西阶',note:'十余米高的古石桥横跨百米雪谷却在中央断裂。可随时乘风柱跃上桥面：白昼需御风滑翔飞越断口，入夜后断口自凝星桥。'},
@@ -45,7 +49,7 @@ const world={
   signs:terrain.pilgrimPath.flatMap((p,i,path)=>p.marker?[{x:p.x+1.05,z:p.z,next:path[i+1]}]:[]),
   carvings:[{x:2.0,z:-418},{x:-2.5,z:-430},{x:-5.5,z:-440}],
   steles:[
-    {x:10,z:-8,yaw:-.35,title:'雪脊铭文',note:'“穿过经幡峡口，便是百米沙海。乘风柱可登断桥：白昼御风越隙，入夜则星桥自现。”'},
+    {x:10,z:-8,yaw:-.35,title:'雪脊铭文',note:'“高塔下之目封于寒冰。乘风柱登冰川断桥，唤醒东西两座引光棱镜汇聚高塔灯塔，寒冰方融；白昼可御风越隙，入夜则星桥自现。”'},
     {x:-18,z:-234,yaw:.45,title:'商道石碑',note:'“白昼烈日与沙暴遮蔽星轨，唯有在日晷或巨型星仪静待入夜，左眼才看得见石门下的左臂。”'},
     {x:6,z:-432,yaw:-.28,title:'双柱刻石',note:'“两道刻痕，共一条回旋。立于浅滩，待金线相连，沙下之心便会回应左臂。”'}
   ],
@@ -137,6 +141,8 @@ const unlockedSongs=new Set(['desertWind']);
 let autoPlay=null;
 const openedSluices=new Set(),sluiceOpenAt=[-10,-10,-10];
 let finaleSluices=[],finaleCueStep=0;
+const litPrisms=new Set();
+let eyeUnsealedAt=-100;
 let marksSeen=0,marksAligned=false,sandOpenedAt=null;
 const uncoverTime=1.1;
 function exposedHeart(){return sandOpenedAt!==null&&clock-sandOpenedAt>=uncoverTime;}
@@ -165,7 +171,7 @@ const lookAngle=(from,to)=>Math.atan2(to.x-from.x,from.z-to.z);
 const moduloAngle=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
 function objectiveText(){
   if(ended)return '干渠复苏 · 泉眼苏醒';
-  if(stage===0)return '雪脊 · 寻目（高塔与断桥）';
+  if(stage===0)return litPrisms.size<2?'雪谷 · 断桥聚光（'+litPrisms.size+' / 2）':'高塔 · 拾取左眼';
   if(stage===1){
     if(trackingTrail())return trailLitAt!==null?'沙海 · 循迹':'沙海 · 启目';
     if(located)return '石门 · 寻臂';
@@ -185,6 +191,9 @@ function objectiveText(){
 function compassTarget(){
   if(trackingTrail())return recoveryPrint;
   if(stage===3)return null;
+  if(stage===0&&litPrisms.size<2&&world.snowPrisms){
+    return world.snowPrisms.find((_,i)=>!litPrisms.has(i))||world.relics[0];
+  }
   if(stage===1&&!located){
     if(tod<.72&&player.z<=world.sundial.z+3)return world.sundial;
     return trackWaypoints.find(p=>p.z<player.z-1.5)||world.relics[1];
@@ -213,6 +222,7 @@ function reset(){
   musicMode=false;musicReg=1;stoneHitAt.fill(-10);stoneHitReg.fill(1);
   unlockedSongs.clear();unlockedSongs.add('desertWind');autoPlay=null;
   openedSluices.clear();sluiceOpenAt.fill(-10);finaleSluices=[];finaleCueStep=0;
+  litPrisms.clear();eyeUnsealedAt=-100;
   document.body.classList.remove('music-focus');
   if($('musicBar')){$('musicBar').hidden=true;$('musicBar').dataset.reg='1';}
   if($('musicExit'))$('musicExit').hidden=true;
@@ -479,6 +489,14 @@ function nearSluice(){
   world.sluices.forEach((s,i)=>{const d=distance(player,s);if(d<=bestDist){bestDist=d;best={s,i};}});
   return best;
 }
+function nearSnowPrism(){
+  if(!world.snowPrisms)return null;
+  const deckY=terrain.height(-4,-46)+10.5;
+  if(Math.abs(player.y-deckY)>3.2)return null;
+  let best=null,bestDist=3.6;
+  world.snowPrisms.forEach((p,i)=>{const d=distance(player,p);if(d<=bestDist){bestDist=d;best={p,i};}});
+  return best;
+}
 function setMusicReg(reg,silent=false){
   musicReg=clamp(reg|0,0,2);
   const bar=$('musicBar');
@@ -630,6 +648,11 @@ function collect(){
   if(stage===3&&distance(player,world.lastTrack)<=trackReach){finishTrail();return;}
   const relic=world.relics[stage];
   if(relic&&distance(player,relic)<=2.9){
+    if(stage===0&&litPrisms.size<2){
+      audio?.chime();
+      tell('寒冰封住了圣人的左眼！乘上升风柱登上北侧冰川断桥，点亮东西两座引光棱镜（当前 '+litPrisms.size+' / 2）汇聚至高塔灯塔。',5.5);
+      return;
+    }
     if(stage===1&&!located){tell('石门下的左臂只在夜间显现。入夜后按 Q。');return;}
     if(stage===2&&!exposedHeart()){tell(!passed?'风沙挡住了去路。':sandOpenedAt!==null?'沙层正在裂开。':'心脏仍埋在沙下。回到浅滩，用左眼察看双柱。');return;}
     faceTarget={x:relic.x,z:relic.z,until:clock+.45};
@@ -700,6 +723,44 @@ function collect(){
     hud();return;
   }
   if(nearMusicStones()){setMusicMode(!musicMode);return;}
+  const pr=nearSnowPrism();
+  if(pr){
+    const deckY=terrain.height(-4,-46)+10.5;
+    faceTarget={x:pr.p.x,z:pr.p.z,until:clock+.55};
+    actionType='pick';actionUntil=clock+.55;
+    if(!litPrisms.has(pr.i)){
+      litPrisms.add(pr.i);
+      audio?.relic(1);audio?.chime();
+      for(let k=0;k<30&&particles.length<renderer.maxParticles;k++){
+        const a=k/30*Math.PI*2, spd=1.6+Math.random()*2.4;
+        particles.push({x:pr.p.x,y:deckY+1.56,z:pr.p.z,vx:Math.cos(a)*spd,vy:1.8+Math.random()*2.2,vz:Math.sin(a)*spd,
+          r:k%2?1.18:.58,g:k%2?.95:1.15,b:k%2?.48:1.12,size:2.1,life:1.15,age:0,alpha:.96,grav:1.6});
+      }
+      if(litPrisms.size>=2){
+        eyeUnsealedAt=clock;
+        audio?.reveal();
+        const r0=world.relics[0], ry=terrain.height(r0.x,r0.z), ty=terrain.height(r0.x,r0.z-4.4);
+        // Ice-shatter & golden awakening burst at tower beacon and Left Eye plinth!
+        for(let k=0;k<46&&particles.length<renderer.maxParticles;k++){
+          const a=k/46*Math.PI*2, spd=2.0+Math.random()*3.4, ice=k%2===0;
+          particles.push({x:r0.x,y:ry+.85,z:r0.z,vx:Math.cos(a)*spd,vy:2.6+Math.random()*3.2,vz:Math.sin(a)*spd,
+            r:ice?.72:1.2,g:ice?1.08:.96,b:ice?1.2:.48,size:2.3,life:1.45,age:0,alpha:.96,grav:3.2});
+        }
+        for(let k=0;k<30&&particles.length<renderer.maxParticles;k++){
+          const a=k/30*Math.PI*2, spd=2.2+Math.random()*2.8;
+          particles.push({x:r0.x,y:ty+10.4,z:r0.z-4.4,vx:Math.cos(a)*spd,vy:1.4+Math.random()*2.2,vz:Math.sin(a)*spd,
+            r:1.2,g:.96,b:.48,size:2.4,life:1.35,age:0,alpha:.96,grav:.8});
+        }
+        tell('双桥光束汇聚高塔灯塔，塔底寒冰应声碎裂！纵身御风滑翔回高塔下拾取「圣人的左眼」吧！',6.5);
+      }else{
+        tell('已唤醒「'+pr.p.label+'」(1 / 2)！光束已射向高塔灯塔——白昼御风滑翔或夜晚踏星桥前往对岸点亮另一座棱镜。',5.8);
+      }
+    }else{
+      audio?.chime();
+      tell('「'+pr.p.label+'」正将光束源源不断投向 16 米高塔灯塔 ('+litPrisms.size+' / 2)。',3.5);
+    }
+    hud();return;
+  }
   const sl=nearSluice();
   if(sl){
     const s=sl.s, sy=terrain.height(s.x,s.z), yaw=s.yaw||0, sn=Math.sin(yaw), cs=Math.cos(yaw);
@@ -767,19 +828,21 @@ function hud(){
   const nearGiftFox=!ended&&hasApple?nearFox():null;
   const nearTree=!ended&&!nearRelic&&!nearGiftFox?nearChristmasTree():null;
   const nearMusic=!ended&&!nearRelic&&!nearGiftFox&&!nearTree?nearMusicStones():null;
-  const nearSl=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic?nearSluice():null;
+  const nearPr=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic?nearSnowPrism():null;
+  const nearSl=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearPr?nearSluice():null;
   if(musicMode&&!nearMusic)setMusicMode(false);
   if($('musicBar'))$('musicBar').hidden=!nearMusic||ended||phase!=='play';
-  const stele=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearSl?nearStele():null;
-  const timeAnchor=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearSl&&!stele?nearTimeAnchor():null;
-  const poi=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearSl&&!stele&&!timeAnchor?nearPoi():null;
-  $('prompt').hidden=!nearTrack&&!nearRelic&&!nearGiftFox&&!nearTree&&!(nearMusic&&!musicMode)&&!nearSl&&!stele&&!timeAnchor&&!poi;
+  const stele=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearPr&&!nearSl?nearStele():null;
+  const timeAnchor=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearPr&&!nearSl&&!stele?nearTimeAnchor():null;
+  const poi=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearPr&&!nearSl&&!stele&&!timeAnchor?nearPoi():null;
+  $('prompt').hidden=!nearTrack&&!nearRelic&&!nearGiftFox&&!nearTree&&!(nearMusic&&!musicMode)&&!nearPr&&!nearSl&&!stele&&!timeAnchor&&!poi;
   if(nearTrack)$('prompt').innerHTML='<kbd>E</kbd> 辨认最后的足迹';
   else if(nearGiftFox)$('prompt').innerHTML='<kbd>E</kbd> 将平安果送给雪狐';
   else if(nearTree)$('prompt').innerHTML=treeLit?(hasApple?'<kbd>E</kbd> 欣赏发光圣诞树':'<kbd>E</kbd> 触摸圣诞树'):'<kbd>E</kbd> 点亮圣诞树并领取平安果';
   else if(nearMusic&&!musicMode)$('prompt').innerHTML='<kbd>E</kbd> 进入音乐石阵自由演奏（1–7 弹奏 · Z/X/C 切音区）';
+  else if(nearPr)$('prompt').innerHTML=litPrisms.has(nearPr.i)?'<kbd>E</kbd> 察看已点亮的'+nearPr.p.label:'<kbd>E</kbd> 唤醒'+nearPr.p.label+'（'+litPrisms.size+' / 2）';
   else if(nearSl)$('prompt').innerHTML=openedSluices.has(nearSl.i)?'<kbd>E</kbd> 察看已开启的'+nearSl.s.label:'<kbd>E</kbd> 转动青铜水闸 · 开启'+nearSl.s.label;
-  else if(nearRelic)$('prompt').innerHTML=stage===1&&!located?(tod<.72?'需先于日晷切换至夜晚，再按 <kbd>Q</kbd>':'<kbd>Q</kbd> 夜间显露圣人的左臂'):'<kbd>E</kbd> 拾取'+names[stage];
+  else if(nearRelic)$('prompt').innerHTML=stage===0&&litPrisms.size<2?'寒冰封印：需登断桥点亮两座引光棱镜（'+litPrisms.size+' / 2）':stage===1&&!located?(tod<.72?'需先于日晷切换至夜晚，再按 <kbd>Q</kbd>':'<kbd>Q</kbd> 夜间显露圣人的左臂'):'<kbd>E</kbd> 拾取'+names[stage];
   else if(stele)$('prompt').innerHTML='<kbd>E</kbd> '+(foundSteles.has(stele.i)?'重读':'查阅')+stele.s.title;
   else if(timeAnchor)$('prompt').innerHTML='<kbd>T</kbd> / <kbd>E</kbd> 于'+timeAnchor.label+'切换昼夜';
   else if(poi)$('prompt').innerHTML='<kbd>E</kbd> 察看'+poi.p.title;
@@ -819,6 +882,10 @@ function createMeshes(){
   const sluiceWheel=landmarks.sluiceWheel?renderer.mesh(b=>landmarks.sluiceWheel(b)):null;
   const sluiceRunes=landmarks.sluiceRune&&world.sluices?world.sluices.map((_,i)=>renderer.mesh(b=>landmarks.sluiceRune(b,world,i))):[];
   const oasisBlooms=landmarks.oasisBloom?[0,1,2].map(t=>renderer.mesh(b=>landmarks.oasisBloom(b,world,t))):[];
+  const prismCores=landmarks.snowPrismCore&&world.snowPrisms?world.snowPrisms.map((_,i)=>renderer.mesh(b=>landmarks.snowPrismCore(b,world,i))):[];
+  const prismBeams=landmarks.snowPrismBeam&&world.snowPrisms?world.snowPrisms.map((_,i)=>renderer.mesh(b=>landmarks.snowPrismBeam(b,world,i))):[];
+  const towerAwakenBeam=landmarks.towerAwakenBeam?renderer.mesh(b=>landmarks.towerAwakenBeam(b,world)):null;
+  const eyeIceSeal=landmarks.eyeIceSeal?renderer.mesh(b=>landmarks.eyeIceSeal(b,world)):null;
   const appleMesh=landmarks.peaceApple?renderer.mesh(b=>landmarks.peaceApple(b)):null;
   const astrolabeRing=landmarks.astrolabeRing?renderer.mesh(b=>landmarks.astrolabeRing(b)):null;
   let starBridgeGrid=null;
@@ -867,7 +934,7 @@ function createMeshes(){
       for(let j=1;j<rings;j++)b.quad(point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1),color);
     }
   });
-  return {stat,foliage,items,engravings,sandLids,flame,sundialHand,bird,tumbleweed,shard,faunaMeshes,treeLights,musicStoneGlows,sluiceDoor,sluiceWheel,sluiceRunes,oasisBlooms,appleMesh,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler};
+  return {stat,foliage,items,engravings,sandLids,flame,sundialHand,bird,tumbleweed,shard,faunaMeshes,treeLights,musicStoneGlows,sluiceDoor,sluiceWheel,sluiceRunes,oasisBlooms,prismCores,prismBeams,towerAwakenBeam,eyeIceSeal,appleMesh,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler};
 }
 function drawTrail(routes,end,age){
   for(let i=0;i<routes.length;i++){
@@ -1517,6 +1584,20 @@ function frame(t){
         if(lift>.01)renderer.draw(meshes.oasisBlooms[t],0,[0,-0.65*(1-lift),0],0);
       }
     }
+  }
+  if(meshes.prismCores&&meshes.prismCores.length){
+    for(let i=0;i<meshes.prismCores.length;i++){
+      const lit=litPrisms.has(i);
+      const bob=Math.sin(now*2.4+i*1.8)*.08;
+      renderer.draw(meshes.prismCores[i],lit?4:0,[0,bob,0],0);
+      if(lit&&meshes.prismBeams?.[i])renderer.draw(meshes.prismBeams[i],4,[0,0,0],0);
+    }
+  }
+  if(litPrisms.size>=2&&meshes.towerAwakenBeam){
+    renderer.draw(meshes.towerAwakenBeam,4,[0,0,0],0);
+  }
+  if(stage===0&&litPrisms.size<2&&meshes.eyeIceSeal){
+    renderer.draw(meshes.eyeIceSeal,2,[0,0,0],0);
   }
   if(world.sluices&&meshes.sluiceDoor&&meshes.sluiceWheel){
     world.sluices.forEach((s,i)=>{

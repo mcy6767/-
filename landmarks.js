@@ -1239,6 +1239,79 @@
     }
   }
 
+  // Snowfield Viaduct Light Prisms (static pedestals on West & East bridge decks)
+  function snowPrismBase(b, w) {
+    if (!w.snowPrisms) return;
+    const deckY = w.height(-4, -46) + 10.5;
+    for (const p of w.snowPrisms) {
+      b.column(p.x, deckY + 0.08, p.z, 0.88, 0.72, 0.24, 8, stone[2]);
+      b.column(p.x, deckY + 0.32, p.z, 0.56, 0.44, 0.72, 8, stone[0]);
+      b.column(p.x, deckY + 1.04, p.z, 0.50, 0.50, 0.08, 8, brass);
+      for (let k = 0; k < 4; k++) {
+        const a = k * Math.PI / 2 + 0.4;
+        b.beam([p.x + Math.cos(a) * 0.42, deckY + 1.08, p.z + Math.sin(a) * 0.42],
+          [p.x + Math.cos(a) * 0.28, deckY + 1.72, p.z + Math.sin(a) * 0.28], 0.045, brassBright);
+      }
+    }
+  }
+
+  // Faceted crystal core hovering on bridge prism idx (0=West, 1=East)
+  function snowPrismCore(b, w, idx) {
+    const p = w.snowPrisms?.[idx];
+    if (!p) return;
+    const cy = w.height(-4, -46) + 10.5 + 1.56;
+    const r = 0.28;
+    for (let k = 0; k < 6; k++) {
+      const a0 = k * tau / 6, a1 = (k + 1) * tau / 6;
+      const p0 = [p.x + Math.cos(a0) * r, cy, p.z + Math.sin(a0) * r];
+      const p1 = [p.x + Math.cos(a1) * r, cy, p.z + Math.sin(a1) * r];
+      b.tri([p.x, cy + 0.46, p.z], p0, p1, k % 2 ? '#9ef8ee' : '#ffe394');
+      b.tri([p.x, cy - 0.42, p.z], p1, p0, '#72e4d8');
+    }
+  }
+
+  // Luminous light beam shooting from bridge prism idx directly to the 16m Observation Tower beacon!
+  function snowPrismBeam(b, w, idx) {
+    const p = w.snowPrisms?.[idx];
+    if (!p) return;
+    const startY = w.height(-4, -46) + 10.5 + 1.56;
+    const tx = w.relics[0].x, tz = w.relics[0].z - 4.4, ty = w.height(tx, tz) + 10.4;
+    b.beam([p.x, startY, p.z], [tx, ty, tz], 0.16, '#84f5ea');
+    b.beam([p.x, startY, p.z], [tx, ty, tz], 0.08, '#fff2b8');
+  }
+
+  // 16m Observation Tower awakened beacon crown + golden beam descending to the Left Eye plinth
+  function towerAwakenBeam(b, w) {
+    const r = w.relics[0], tx = r.x, tz = r.z - 4.4, ty = w.height(tx, tz) + 10.4;
+    const ry = w.height(r.x, r.z) + 0.65;
+    b.beam([tx, ty, tz], [r.x, ry, r.z], 0.22, '#ffe48a');
+    b.beam([tx, ty, tz], [r.x, ry, r.z], 0.10, '#ffffff');
+    // Radiant golden halo ring around the 16m tower lantern
+    for (let i = 0; i < 16; i++) {
+      const a0 = i * tau / 16, a1 = (i + 1) * tau / 16, rad = 1.45;
+      b.beam([tx + Math.cos(a0) * rad, ty, tz + Math.sin(a0) * rad],
+        [tx + Math.cos(a1) * rad, ty, tz + Math.sin(a1) * rad], 0.10, '#ffe48a');
+    }
+  }
+
+  // Translucent-style crystalline ice seal enclosing the Saint's Left Eye until both bridge prisms are lit
+  function eyeIceSeal(b, w) {
+    const r = w.relics[0], ry = w.height(r.x, r.z) + 0.28;
+    const cols = ['#a8e4f5', '#82cde6', '#d6f5ff', '#6ebbd9'];
+    for (let i = 0; i < 8; i++) {
+      const a0 = i * tau / 8, a1 = (i + 1) * tau / 8, rad = 0.72, topR = 0.22;
+      const b0 = [r.x + Math.cos(a0) * rad, ry, r.z + Math.sin(a0) * rad];
+      const b1 = [r.x + Math.cos(a1) * rad, ry, r.z + Math.sin(a1) * rad];
+      const m0 = [r.x + Math.cos(a0) * (rad * 0.85), ry + 0.75, r.z + Math.sin(a0) * (rad * 0.85)];
+      const m1 = [r.x + Math.cos(a1) * (rad * 0.85), ry + 0.75, r.z + Math.sin(a1) * (rad * 0.85)];
+      const t0 = [r.x + Math.cos(a0) * topR, ry + 1.48, r.z + Math.sin(a0) * topR];
+      const t1 = [r.x + Math.cos(a1) * topR, ry + 1.48, r.z + Math.sin(a1) * topR];
+      b.quad(b0, m0, m1, b1, cols[i % 4]);
+      b.quad(m0, t0, t1, m1, cols[(i + 1) % 4]);
+      b.tri([r.x, ry + 1.65, r.z], t1, t0, '#e6faff');
+    }
+  }
+
   function build(b, w) {
     flag(b, w);
     tower(b, w);
@@ -1253,6 +1326,7 @@
     christmasTreeBase(b, w);
     musicStoneCircleBase(b, w);
     sluiceGateBase(b, w);
+    snowPrismBase(b, w);
     if (w.campfire) campfire(b, w, w.campfire.x, w.campfire.z);
     if (w.sundial) sundial(b, w, w.sundial.x, w.sundial.z);
     // Low octagonal carved trail markers (keep height <= 0.28 so glowing glyph chevrons stay clear)
@@ -1635,6 +1709,6 @@
     b.column(0, -0.02, 0, 0.21, 0.21, 0.04, 8, brassBright);
   }
 
-  window.TracesLandmarks = { build, buildFoliage, channelWater, relic, traveler, flame, sundialHand, bird, tumbleweed, shard, astrolabeRing, starBridge, christmasTreeLights, peaceApple, musicStoneLayout, musicStoneGlow, sluiceDoor, sluiceWheel, sluiceRune, oasisBloom };
+  window.TracesLandmarks = { build, buildFoliage, channelWater, relic, traveler, flame, sundialHand, bird, tumbleweed, shard, astrolabeRing, starBridge, christmasTreeLights, peaceApple, musicStoneLayout, musicStoneGlow, sluiceDoor, sluiceWheel, sluiceRune, oasisBloom, snowPrismCore, snowPrismBeam, towerAwakenBeam, eyeIceSeal };
 })();
 
