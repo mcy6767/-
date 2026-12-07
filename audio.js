@@ -247,6 +247,60 @@
       this.burstNoise(0.22, 'bandpass', 950, 2200, 1.4, 0.135);
       this.burstNoise(.12, 'lowpass', 550, 190, .8, .095, .03);
     }
+
+    // Ancient bronze sluice gate opening: gear rumble + rushing water + ascending harmonic chime (1..3 gates)
+    sluiceOpen(openedCount = 1) {
+      if (!this.ensure() || this.muted) return;
+      const ctx = this.ctx, t = ctx.currentTime;
+      // Heavy bronze gear turn rumble
+      const osc = ctx.createOscillator(), g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(92, t);
+      osc.frequency.exponentialRampToValueAtTime(142, t + 0.58);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.22, t + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.72);
+      osc.connect(g); g.connect(this.master);
+      osc.onended = () => { osc.disconnect(); g.disconnect(); };
+      osc.start(t); osc.stop(t + 0.75);
+      // Rushing spillway water release
+      this.burstNoise(1.05, 'bandpass', 420, 1550, 1.15, 0.14, 0.18);
+      this.burstNoise(0.75, 'lowpass', 580, 220, 0.8, 0.11, 0.22);
+      // Ascending aqueduct rune harmonic chime (scales with 1, 2, or 3 opened sluices)
+      const chord = openedCount >= 3 ? [293.66, 440, 587.33, 739.99, 880]
+        : openedCount === 2 ? [293.66, 440, 587.33]
+        : [293.66, 440];
+      chord.forEach((freq, i) => {
+        const dt = 0.26 + i * 0.11;
+        const s = ctx.createOscillator(), sg = ctx.createGain();
+        s.type = 'sine';
+        s.frequency.setValueAtTime(freq, t + dt);
+        sg.gain.setValueAtTime(0.0001, t + dt);
+        sg.gain.linearRampToValueAtTime(0.18, t + dt + 0.015);
+        sg.gain.exponentialRampToValueAtTime(0.0001, t + dt + 1.55);
+        s.connect(sg); sg.connect(this.master);
+        s.onended = () => { s.disconnect(); sg.disconnect(); };
+        s.start(t + dt); s.stop(t + dt + 1.6);
+      });
+    }
+
+    // Staggered D-major finale aqueduct jet harmonic chime (tier 0: D5, 1: A5, 2: F#5)
+    finaleJetChime(tier = 0) {
+      if (!this.ensure() || this.muted) return;
+      const freqs = [587.33, 880.00, 739.99];
+      const freq = freqs[Math.max(0, Math.min(2, tier | 0))];
+      const ctx = this.ctx, t = ctx.currentTime;
+      const osc = ctx.createOscillator(), g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.16, t + 0.016);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.65);
+      osc.connect(g); g.connect(this.master);
+      osc.onended = () => { osc.disconnect(); g.disconnect(); };
+      osc.start(t); osc.stop(t + 1.7);
+      this.burstNoise(0.32, 'bandpass', 900, 1950, 1.3, 0.085);
+    }
   }
 
   window.TracesAudio = SoundEngine;

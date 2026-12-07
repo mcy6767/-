@@ -1687,6 +1687,138 @@ body.music-focus #notice,#play:has(#musicBar:not([hidden])) #notice{bottom:calc(
     }
   }
 
+  // Three Realms Ancient Aqueduct Sluice Gates (static stone & bronze housing)
+  function sluiceGateBase(b, w) {
+    if (!w.sluices) return;
+    for (let i = 0; i < w.sluices.length; i++) {
+      const s = w.sluices[i], y = w.height(s.x, s.z), yaw = s.yaw || 0;
+      const pal = s.realm === 'snow' ? stone : s.realm === 'desert' ? sandstone : gobiStone;
+      const sn = Math.sin(yaw), cs = Math.cos(yaw);
+      const pt = (lx, ly, lz) => [s.x + lx * cs + lz * sn, y + ly, s.z - lx * sn + lz * cs];
+      // Stepped stone foundation & dry spillway apron
+      b.box(s.x, y - 0.35, s.z, 3.0, 0.52, 2.6, pal[3], yaw);
+      b.box(s.x, y + 0.14, s.z, 2.65, 0.14, 2.25, pal[1], yaw);
+      // Left & right massive sluice guide piers with rusted bronze channels
+      for (const side of [-1, 1]) {
+        const [px, py, pz] = pt(side * 1.05, 0.16, -0.15);
+        b.box(px, py, pz, 0.68, 2.65, 0.96, pal[0], yaw);
+        b.box(px, py + 2.65, pz, 0.78, 0.22, 1.06, pal[2], yaw);
+        const [rx, ry, rz] = pt(side * 0.70, 0.20, -0.15);
+        b.box(rx, ry, rz, 0.14, 2.45, 0.30, '#6a4a33', yaw);
+      }
+      // Heavy stone lintel beam & bronze gear housing crown
+      const [lx, ly, lz] = pt(0, 2.74, -0.15);
+      b.box(lx, ly, lz, 2.95, 0.42, 1.08, pal[1], yaw);
+      b.box(lx, ly + 0.42, lz, 2.60, 0.16, 0.88, verdigris[2], yaw);
+      b.column(lx, ly + 0.58, lz, 0.38, 0.24, 0.34, 8, brass, yaw);
+      // Front valve pedestal (where the rotating bronze wheel mounts)
+      const [vx, vy, vz] = pt(0, 0.16, 0.72);
+      b.box(vx, vy, vz, 0.54, 1.15, 0.46, pal[2], yaw);
+      b.box(vx, vy + 1.15, vz, 0.62, 0.12, 0.52, brass, yaw);
+      // Outflow stone spillway channel extending 3.2m from the gate
+      const [cx, cy, cz] = pt(0, 0.08, 2.15);
+      b.box(cx, cy - 0.18, cz, 1.48, 0.26, 2.75, pal[3], yaw);
+      for (const side of [-1, 1]) {
+        const [wx, wy, wz] = pt(side * 0.64, 0.14, 2.15);
+        b.box(wx, wy, wz, 0.22, 0.34, 2.75, pal[0], yaw);
+      }
+      if (s.realm === 'snow') {
+        b.box(lx, ly + 0.58, lz, 2.45, 0.10, 0.80, snow, yaw);
+      }
+      block(w, s.x, s.z, 1.25, 3.1);
+    }
+  }
+
+  // Rising heavy bronze-and-verdigris sluice shutter door (local origin at gate center ground)
+  function sluiceDoor(b) {
+    b.box(0, 0.22, -0.15, 1.38, 1.72, 0.16, '#5c4130');
+    b.box(0, 0.26, -0.15, 1.20, 1.58, 0.20, verdigris[2]);
+    for (const h of [0.46, 0.96, 1.46]) b.box(0, h, -0.15, 1.36, 0.10, 0.24, brass);
+    b.column(0, 1.88, -0.15, 0.08, 0.08, 1.05, 8, '#7a593a');
+  }
+
+  // Rotating 8-spoked bronze valve wheel (local origin at wheel hub)
+  function sluiceWheel(b) {
+    const n = 8, r = 0.44;
+    b.column(0, -0.05, 0, 0.11, 0.11, 0.10, 10, brassBright);
+    for (let i = 0; i < n; i++) {
+      const a0 = tau * i / n, a1 = tau * (i + 1) / n;
+      const p0 = [Math.cos(a0) * r, Math.sin(a0) * r, 0];
+      const p1 = [Math.cos(a1) * r, Math.sin(a1) * r, 0];
+      b.beam(p0, p1, 0.055, brass);
+      b.beam([0, 0, 0], p0, 0.038, i % 2 ? brassBright : verdigris[0]);
+    }
+  }
+
+  // Glowing aqueduct rune vein & energized spillway water strip for sluice index 0..2
+  function sluiceRune(b, w, idx) {
+    const s = w.sluices?.[idx];
+    if (!s) return;
+    const y = w.height(s.x, s.z), yaw = s.yaw || 0;
+    const sn = Math.sin(yaw), cs = Math.cos(yaw);
+    const pt = (lx, ly, lz) => [s.x + lx * cs + lz * sn, y + ly, s.z - lx * sn + lz * cs];
+    // Glowing rune pillars along both piers & across the lintel
+    for (const side of [-1, 1]) {
+      const [rx, ry, rz] = pt(side * 1.05, 0.42, 0.35);
+      b.box(rx, ry, rz, 0.16, 2.15, 0.08, '#72f0dc', yaw);
+    }
+    const [lx, ly, lz] = pt(0, 2.86, 0.42);
+    b.box(lx, ly, lz, 2.35, 0.14, 0.08, '#ffe28a', yaw);
+    // Glowing water ribbon running down the outflow spillway trough
+    const [wx, wy, wz] = pt(0, 0.18, 2.15);
+    b.box(wx, wy, wz, 0.96, 0.08, 2.65, '#68e8dc', yaw);
+    // Floating turquoise diamond crest above the gear crown
+    const [tx, ty, tz] = pt(0, 3.85, -0.15);
+    const cr = 0.24;
+    for (let k = 0; k < 4; k++) {
+      const a0 = k * Math.PI / 2, a1 = (k + 1) * Math.PI / 2;
+      const p0 = [tx + Math.cos(a0) * cr, ty, tz + Math.sin(a0) * cr];
+      const p1 = [tx + Math.cos(a1) * cr, ty, tz + Math.sin(a1) * cr];
+      b.tri([tx, ty + 0.38, tz], p0, p1, '#8cf7ea');
+      b.tri([tx, ty - 0.32, tz], p1, p0, '#ffe394');
+    }
+  }
+
+  // Finale Oasis Bloom tiers (tier 0..2 unlocked by opening 1, 2, or 3 sluice gates!)
+  function oasisBloom(b, w, tier) {
+    const sp = w.spring;
+    const count = 14 + tier * 6;
+    const rMin = 3.25 + tier * 0.85, rMax = 4.25 + tier * 1.15;
+    const leafCols = ['#3c8f68', '#52ab78', '#6ac48a'];
+    const flowerCols = tier === 0 ? ['#ffd972', '#fff1b8'] : tier === 1 ? ['#7df5e6', '#ffd27d', '#ff9eb5'] : ['#fff4b8', '#7df5e6', '#ff96b4', '#b4e8ff'];
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * tau + tier * 0.37;
+      // Leave the south-west approach clear so the traveler & final track stay unobstructed
+      const angNorm = ((a % tau) + tau) % tau;
+      if (angNorm > 1.05 && angNorm < 1.85) continue;
+      const rad = rMin + ((i * 7 + tier * 3) % 10) / 10 * (rMax - rMin);
+      const fx = sp.x + Math.cos(a) * rad, fz = sp.z + Math.sin(a) * rad;
+      const fy = w.height(fx, fz) - 0.04;
+      // Lush emerald grass fan
+      for (let k = 0; k < 4; k++) {
+        const ka = a + (k - 1.5) * 0.55;
+        const h = 0.42 + (k % 2) * 0.22 + tier * 0.08;
+        const p0 = [fx - Math.sin(ka) * 0.06, fy, fz + Math.cos(ka) * 0.06];
+        const p1 = [fx + Math.sin(ka) * 0.06, fy, fz - Math.cos(ka) * 0.06];
+        const tip = [fx + Math.cos(ka) * 0.32, fy + h, fz + Math.sin(ka) * 0.32];
+        b.tri(p0, p1, tip, leafCols[(i + k) % leafCols.length]);
+        b.tri(p1, p0, tip, leafCols[(i + k) % leafCols.length]);
+      }
+      // Blooming desert lotus flower crown
+      const fh = 0.50 + (i % 3) * 0.14;
+      const fCol = flowerCols[i % flowerCols.length];
+      b.beam([fx, fy, fz], [fx, fy + fh, fz], 0.032, '#4a9e6e');
+      for (let p = 0; p < 5; p++) {
+        const pa = p * tau / 5 + i;
+        const tip = [fx + Math.cos(pa) * 0.18, fy + fh + 0.08, fz + Math.sin(pa) * 0.18];
+        const side1 = [fx + Math.cos(pa - 0.35) * 0.08, fy + fh, fz + Math.sin(pa - 0.35) * 0.08];
+        const side2 = [fx + Math.cos(pa + 0.35) * 0.08, fy + fh, fz + Math.sin(pa + 0.35) * 0.08];
+        b.tri([fx, fy + fh, fz], side1, tip, fCol);
+        b.tri([fx, fy + fh, fz], tip, side2, fCol);
+      }
+    }
+  }
+
   function build(b, w) {
     flag(b, w);
     tower(b, w);
@@ -1700,6 +1832,7 @@ body.music-focus #notice,#play:has(#musicBar:not([hidden])) #notice{bottom:calc(
     monuments(b, w);
     christmasTreeBase(b, w);
     musicStoneCircleBase(b, w);
+    sluiceGateBase(b, w);
     if (w.campfire) campfire(b, w, w.campfire.x, w.campfire.z);
     if (w.sundial) sundial(b, w, w.sundial.x, w.sundial.z);
     // Low octagonal carved trail markers (keep height <= 0.28 so glowing glyph chevrons stay clear)
@@ -2082,7 +2215,7 @@ body.music-focus #notice,#play:has(#musicBar:not([hidden])) #notice{bottom:calc(
     b.column(0, -0.02, 0, 0.21, 0.21, 0.04, 8, brassBright);
   }
 
-  window.TracesLandmarks = { build, buildFoliage, channelWater, relic, traveler, flame, sundialHand, bird, tumbleweed, shard, astrolabeRing, starBridge, christmasTreeLights, peaceApple, musicStoneLayout, musicStoneGlow };
+  window.TracesLandmarks = { build, buildFoliage, channelWater, relic, traveler, flame, sundialHand, bird, tumbleweed, shard, astrolabeRing, starBridge, christmasTreeLights, peaceApple, musicStoneLayout, musicStoneGlow, sluiceDoor, sluiceWheel, sluiceRune, oasisBloom };
 })();
 
 
@@ -4249,6 +4382,60 @@ window.TracesScore = {
       this.burstNoise(0.22, 'bandpass', 950, 2200, 1.4, 0.135);
       this.burstNoise(.12, 'lowpass', 550, 190, .8, .095, .03);
     }
+
+    // Ancient bronze sluice gate opening: gear rumble + rushing water + ascending harmonic chime (1..3 gates)
+    sluiceOpen(openedCount = 1) {
+      if (!this.ensure() || this.muted) return;
+      const ctx = this.ctx, t = ctx.currentTime;
+      // Heavy bronze gear turn rumble
+      const osc = ctx.createOscillator(), g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(92, t);
+      osc.frequency.exponentialRampToValueAtTime(142, t + 0.58);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.22, t + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.72);
+      osc.connect(g); g.connect(this.master);
+      osc.onended = () => { osc.disconnect(); g.disconnect(); };
+      osc.start(t); osc.stop(t + 0.75);
+      // Rushing spillway water release
+      this.burstNoise(1.05, 'bandpass', 420, 1550, 1.15, 0.14, 0.18);
+      this.burstNoise(0.75, 'lowpass', 580, 220, 0.8, 0.11, 0.22);
+      // Ascending aqueduct rune harmonic chime (scales with 1, 2, or 3 opened sluices)
+      const chord = openedCount >= 3 ? [293.66, 440, 587.33, 739.99, 880]
+        : openedCount === 2 ? [293.66, 440, 587.33]
+        : [293.66, 440];
+      chord.forEach((freq, i) => {
+        const dt = 0.26 + i * 0.11;
+        const s = ctx.createOscillator(), sg = ctx.createGain();
+        s.type = 'sine';
+        s.frequency.setValueAtTime(freq, t + dt);
+        sg.gain.setValueAtTime(0.0001, t + dt);
+        sg.gain.linearRampToValueAtTime(0.18, t + dt + 0.015);
+        sg.gain.exponentialRampToValueAtTime(0.0001, t + dt + 1.55);
+        s.connect(sg); sg.connect(this.master);
+        s.onended = () => { s.disconnect(); sg.disconnect(); };
+        s.start(t + dt); s.stop(t + dt + 1.6);
+      });
+    }
+
+    // Staggered D-major finale aqueduct jet harmonic chime (tier 0: D5, 1: A5, 2: F#5)
+    finaleJetChime(tier = 0) {
+      if (!this.ensure() || this.muted) return;
+      const freqs = [587.33, 880.00, 739.99];
+      const freq = freqs[Math.max(0, Math.min(2, tier | 0))];
+      const ctx = this.ctx, t = ctx.currentTime;
+      const osc = ctx.createOscillator(), g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.16, t + 0.016);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.65);
+      osc.connect(g); g.connect(this.master);
+      osc.onended = () => { osc.disconnect(); g.disconnect(); };
+      osc.start(t); osc.stop(t + 1.7);
+      this.burstNoise(0.32, 'bandpass', 900, 1950, 1.3, 0.085);
+    }
   }
 
   window.TracesAudio = SoundEngine;
@@ -4271,6 +4458,11 @@ const world={
   campfire:{x:-6,z:-18},
   christmasTree:{x:12,z:6},
   musicStones:{x:36,z:-252},
+  sluices:[
+    {id:'snow',realm:'snow',x:-21,z:-49.5,yaw:0,label:'雪谷断桥水闸'},
+    {id:'desert',realm:'desert',x:-20,z:-214,yaw:-.65,label:'沙海星仪水闸'},
+    {id:'gobi',realm:'gobi',x:-38,z:-458,yaw:.48,label:'戈壁西翼水闸'}
+  ],
   sundial:{x:-12,z:-264},
   astrolabe:{x:-34,z:-225},
   updrafts:[
@@ -4387,6 +4579,8 @@ const musicSongs=[
 ];
 const unlockedSongs=new Set(['desertWind']);
 let autoPlay=null;
+const openedSluices=new Set(),sluiceOpenAt=[-10,-10,-10];
+let finaleSluices=[],finaleCueStep=0;
 let marksSeen=0,marksAligned=false,sandOpenedAt=null;
 const uncoverTime=1.1;
 function exposedHeart(){return sandOpenedAt!==null&&clock-sandOpenedAt>=uncoverTime;}
@@ -4462,6 +4656,7 @@ function reset(){
   treeLit=false;hasApple=false;hasFoxHat=false;treeFxAt=-100;treePeakDone=false;foxFxAt=-100;foxFxOrigin=null;
   musicMode=false;musicReg=1;stoneHitAt.fill(-10);stoneHitReg.fill(1);
   unlockedSongs.clear();unlockedSongs.add('desertWind');autoPlay=null;
+  openedSluices.clear();sluiceOpenAt.fill(-10);finaleSluices=[];finaleCueStep=0;
   document.body.classList.remove('music-focus');
   if($('musicBar')){$('musicBar').hidden=true;$('musicBar').dataset.reg='1';}
   if($('musicExit'))$('musicExit').hidden=true;
@@ -4603,10 +4798,13 @@ function showPanel(type){
     cap.textContent=phase==='play'&&stage!==1?region()+'　·　'+objectiveText():eastRoute;
     fig.append(map,cap);$('sheetBody').append(fig);button(phase==='menu'?'返回':'继续探索',()=>hidePanel(),true);
   }else if(type==='pause'){
-    $('sheetBody').textContent='已找到 '+stage+' / 3 件圣人遗体，查阅铭文 '+foundSteles.size+' / '+world.steles.length+' 处，收集星光碎片 '+foundShards.size+' / '+world.shards.length+' 枚。';button('继续探索',()=>hidePanel(),true);button('操作说明',()=>showPanel('help'));
+    $('sheetBody').textContent='已找到 '+stage+' / 3 件圣人遗体，开启古渠水闸 '+openedSluices.size+' / '+(world.sluices?.length||3)+' 座，查阅铭文 '+foundSteles.size+' / '+world.steles.length+' 处，收集星光碎片 '+foundShards.size+' / '+world.shards.length+' 枚。';button('继续探索',()=>hidePanel(),true);button('操作说明',()=>showPanel('help'));
   }else if(type==='end'){
     const mins=Math.floor(finishAt/60), secs=Math.round(finishAt%60).toString().padStart(2,'0');
-    $('sheetBody').innerHTML='<p>你认出了圣人留下的最后一枚足迹。胸口的心脏应声一跳，泉水从干裂的石缝间涌出。</p><dl><dt>探索耗时</dt><dd>'+mins+' 分 '+secs+' 秒</dd><dt>途中跳跃</dt><dd>'+jumpCount+' 次</dd><dt>铭文石碑</dt><dd>'+foundSteles.size+' / '+world.steles.length+' 处</dd><dt>星光碎片</dt><dd>'+foundShards.size+' / '+world.shards.length+' 枚</dd></dl>';
+    const sc=finaleSluices.length;
+    const sluiceNames=finaleSluices.map(i=>world.sluices?.[i]?.label).filter(Boolean).join('、');
+    const sluiceNote=sc>=3?'三境古渠全面贯通，泉水奔涌、绿洲繁花盛开。':sc>0?'古渠水闸引来清泉倒灌，泉畔生出新绿与花簇。':'泉水从干裂的石缝间涌出。';
+    $('sheetBody').innerHTML='<p>你认出了圣人留下的最后一枚足迹。胸口的心脏应声一跳，'+sluiceNote+'</p><dl><dt>探索耗时</dt><dd>'+mins+' 分 '+secs+' 秒</dd><dt>途中跳跃</dt><dd>'+jumpCount+' 次</dd><dt>古渠水闸</dt><dd>'+sc+' / '+(world.sluices?.length||3)+' 座'+(sluiceNames?'（'+sluiceNames+'）':'')+'</dd><dt>铭文石碑</dt><dd>'+foundSteles.size+' / '+world.steles.length+' 处</dd><dt>星光碎片</dt><dd>'+foundShards.size+' / '+world.shards.length+' 枚</dd></dl>';
     button('重新探索',start,true);button('回到标题',()=>{hidePanel(false);reset();scene('menu');});
   }
   if(!panel.open)panel.showModal();
@@ -4718,6 +4916,12 @@ function nearChristmasTree(){
 }
 function nearMusicStones(){
   return world.musicStones&&distance(player,world.musicStones)<=9.8?world.musicStones:null;
+}
+function nearSluice(){
+  if(!world.sluices)return null;
+  let best=null,bestDist=3.9;
+  world.sluices.forEach((s,i)=>{const d=distance(player,s);if(d<=bestDist){bestDist=d;best={s,i};}});
+  return best;
 }
 function setMusicReg(reg,silent=false){
   musicReg=clamp(reg|0,0,2);
@@ -4857,7 +5061,7 @@ function nearStele(){
   return best;
 }
 function finishTrail(){
-  ended=true;finishAt=clock;keys.clear();player.jumpUntil=-1;unlock();beat(1);
+  ended=true;finishAt=clock;finaleSluices=[...openedSluices].sort((a,b)=>a-b);finaleCueStep=0;keys.clear();player.jumpUntil=-1;unlock();beat(1);
   const turn=moduloAngle(-.42-orbit.yaw);
   finalShot={yaw:orbit.yaw,pitch:orbit.actualPitch,zoom:orbit.arm,
     turn};
@@ -4940,6 +5144,37 @@ function collect(){
     hud();return;
   }
   if(nearMusicStones()){setMusicMode(!musicMode);return;}
+  const sl=nearSluice();
+  if(sl){
+    const s=sl.s, sy=terrain.height(s.x,s.z), yaw=s.yaw||0, sn=Math.sin(yaw), cs=Math.cos(yaw);
+    faceTarget={x:s.x,z:s.z,until:clock+.65};
+    actionType='pick';actionUntil=clock+.65;
+    if(!openedSluices.has(sl.i)){
+      openedSluices.add(sl.i);
+      sluiceOpenAt[sl.i]=clock;
+      audio?.sluiceOpen(openedSluices.size);
+      // Rushing turquoise-gold spillway mist & ascending rune sparks!
+      for(let k=0;k<36&&particles.length<renderer.maxParticles;k++){
+        const a=k/36*Math.PI*2, out=k%2===0;
+        const px=s.x+sn*(out?1.2:0)+(Math.random()-.5)*.8, pz=s.z+cs*(out?1.2:0)+(Math.random()-.5)*.8;
+        particles.push({x:px,y:sy+(out?.55:1.6+Math.random()*1.6),z:pz,
+          vx:out?(sn*3.8+(Math.random()-.5)*1.8):Math.cos(a)*1.8,
+          vy:out?(1.4+Math.random()*1.6):(2.4+Math.random()*2.0),
+          vz:out?(cs*3.8+(Math.random()-.5)*1.8):Math.sin(a)*1.8,
+          r:out?.48:1.15,g:out?1.12:.95,b:out?1.08:.52,size:2.1+Math.random()*.8,life:1.15+Math.random()*.45,age:0,alpha:.95,grav:out?2.8:1.2});
+      }
+      if(openedSluices.size>=world.sluices.length){
+        tell('三境古水渠水闸已全部开启 (3 / 3)！干涸千年的古渠脉络已贯通，终局泉眼将迎来盛大复涌！',6);
+      }else{
+        tell('已开启「'+s.label+'」('+openedSluices.size+' / '+world.sluices.length+') · 古水渠青铜符文亮起，远方泉脉隐隐回响。',5.2);
+      }
+    }else{
+      audio?.splash();
+      spawnBurst('water',s.x+sn*1.4,sy+.45,s.z+cs*1.4);
+      tell('「'+s.label+'」已开启 ('+openedSluices.size+' / '+world.sluices.length+')，青铜符文正沿古水渠流淌微光。',3.5);
+    }
+    hud();return;
+  }
   const hit=nearStele();
   if(hit){
     foundSteles.add(hit.i);
@@ -4976,16 +5211,18 @@ function hud(){
   const nearGiftFox=!ended&&hasApple?nearFox():null;
   const nearTree=!ended&&!nearRelic&&!nearGiftFox?nearChristmasTree():null;
   const nearMusic=!ended&&!nearRelic&&!nearGiftFox&&!nearTree?nearMusicStones():null;
+  const nearSl=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic?nearSluice():null;
   if(musicMode&&!nearMusic)setMusicMode(false);
   if($('musicBar'))$('musicBar').hidden=!nearMusic||ended||phase!=='play';
-  const stele=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic?nearStele():null;
-  const timeAnchor=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!stele?nearTimeAnchor():null;
-  const poi=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!stele&&!timeAnchor?nearPoi():null;
-  $('prompt').hidden=!nearTrack&&!nearRelic&&!nearGiftFox&&!nearTree&&!(nearMusic&&!musicMode)&&!stele&&!timeAnchor&&!poi;
+  const stele=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearSl?nearStele():null;
+  const timeAnchor=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearSl&&!stele?nearTimeAnchor():null;
+  const poi=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearSl&&!stele&&!timeAnchor?nearPoi():null;
+  $('prompt').hidden=!nearTrack&&!nearRelic&&!nearGiftFox&&!nearTree&&!(nearMusic&&!musicMode)&&!nearSl&&!stele&&!timeAnchor&&!poi;
   if(nearTrack)$('prompt').innerHTML='<kbd>E</kbd> 辨认最后的足迹';
   else if(nearGiftFox)$('prompt').innerHTML='<kbd>E</kbd> 将平安果送给雪狐';
   else if(nearTree)$('prompt').innerHTML=treeLit?(hasApple?'<kbd>E</kbd> 欣赏发光圣诞树':'<kbd>E</kbd> 触摸圣诞树'):'<kbd>E</kbd> 点亮圣诞树并领取平安果';
   else if(nearMusic&&!musicMode)$('prompt').innerHTML='<kbd>E</kbd> 进入音乐石阵自由演奏（1–7 弹奏 · Z/X/C 切音区）';
+  else if(nearSl)$('prompt').innerHTML=openedSluices.has(nearSl.i)?'<kbd>E</kbd> 察看已开启的'+nearSl.s.label:'<kbd>E</kbd> 转动青铜水闸 · 开启'+nearSl.s.label;
   else if(nearRelic)$('prompt').innerHTML=stage===1&&!located?(tod<.72?'需先于日晷切换至夜晚，再按 <kbd>Q</kbd>':'<kbd>Q</kbd> 夜间显露圣人的左臂'):'<kbd>E</kbd> 拾取'+names[stage];
   else if(stele)$('prompt').innerHTML='<kbd>E</kbd> '+(foundSteles.has(stele.i)?'重读':'查阅')+stele.s.title;
   else if(timeAnchor)$('prompt').innerHTML='<kbd>T</kbd> / <kbd>E</kbd> 于'+timeAnchor.label+'切换昼夜';
@@ -5022,6 +5259,10 @@ function createMeshes(){
   const treeLights=landmarks.christmasTreeLights?renderer.mesh(b=>landmarks.christmasTreeLights(b,world)):null;
   musicLayout=landmarks.musicStoneLayout?landmarks.musicStoneLayout(world):[];
   const musicStoneGlows=landmarks.musicStoneGlow?[0,1,2,3,4,5,6].map(i=>renderer.mesh(b=>landmarks.musicStoneGlow(b,world,i))):[];
+  const sluiceDoor=landmarks.sluiceDoor?renderer.mesh(b=>landmarks.sluiceDoor(b)):null;
+  const sluiceWheel=landmarks.sluiceWheel?renderer.mesh(b=>landmarks.sluiceWheel(b)):null;
+  const sluiceRunes=landmarks.sluiceRune&&world.sluices?world.sluices.map((_,i)=>renderer.mesh(b=>landmarks.sluiceRune(b,world,i))):[];
+  const oasisBlooms=landmarks.oasisBloom?[0,1,2].map(t=>renderer.mesh(b=>landmarks.oasisBloom(b,world,t))):[];
   const appleMesh=landmarks.peaceApple?renderer.mesh(b=>landmarks.peaceApple(b)):null;
   const astrolabeRing=landmarks.astrolabeRing?renderer.mesh(b=>landmarks.astrolabeRing(b)):null;
   let starBridgeGrid=null;
@@ -5070,7 +5311,7 @@ function createMeshes(){
       for(let j=1;j<rings;j++)b.quad(point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1),color);
     }
   });
-  return {stat,foliage,items,engravings,sandLids,flame,sundialHand,bird,tumbleweed,shard,faunaMeshes,treeLights,musicStoneGlows,appleMesh,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler};
+  return {stat,foliage,items,engravings,sandLids,flame,sundialHand,bird,tumbleweed,shard,faunaMeshes,treeLights,musicStoneGlows,sluiceDoor,sluiceWheel,sluiceRunes,oasisBlooms,appleMesh,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler};
 }
 function drawTrail(routes,end,age){
   for(let i=0;i<routes.length;i++){
@@ -5271,6 +5512,32 @@ function simulate(dt){
     if(clock-finishAt>1.85&&clock-finishAt<4.1&&Math.random()<dt*8){
       spawnBurst('water',spring.x,terrain.height(spring.x,spring.z)+.25,spring.z);
       if(Math.random()<.45)spawnBurst('fountain',spring.x,terrain.height(spring.x,spring.z)+.28,spring.z);
+    }
+    // Enhanced Oasis Spring Revival scaled by opened Ancient Aqueduct Sluice Gates (1..3)!
+    const sluiceCount=finaleSluices.length;
+    const finAge=clock-finishAt;
+    const cueBeats=[4.3,5.1,5.9];
+    while(finaleCueStep<sluiceCount&&finAge>=cueBeats[finaleCueStep]){
+      audio?.finaleJetChime(finaleCueStep);
+      spawnBurst('fountain',spring.x,terrain.height(spring.x,spring.z)+.35,spring.z);
+      finaleCueStep++;
+    }
+    if(sluiceCount>0&&finAge>1.55&&finAge<8.2){
+      const spY=terrain.height(spring.x,spring.z);
+      if(Math.random()<dt*(7+sluiceCount*7)&&particles.length<renderer.maxParticles){
+        const spoutAng=(Math.floor(Math.random()*3)*2.094)+clock*.35;
+        const sx=spring.x+Math.cos(spoutAng)*3.0, sz=spring.z+Math.sin(spoutAng)*3.0;
+        particles.push({x:sx,y:spY+.75,z:sz,
+          vx:-Math.cos(spoutAng)*(1.8+sluiceCount*.35),vy:2.2+sluiceCount*.85+Math.random()*1.2,vz:-Math.sin(spoutAng)*(1.8+sluiceCount*.35),
+          r:.56,g:1.12,b:1.12,size:2.0+sluiceCount*.22,life:1.25,age:0,alpha:.92,grav:4.8});
+      }
+      if(sluiceCount>=2&&Math.random()<dt*(8+sluiceCount*5)&&particles.length<renderer.maxParticles){
+        const a=clock*2.2+Math.random()*6.28, r=1.2+Math.random()*(2.8+sluiceCount*.9);
+        const gold=Math.random()<.5;
+        particles.push({x:spring.x+Math.cos(a)*r,y:spY+.35+Math.random()*.8,z:spring.z+Math.sin(a)*r,
+          vx:-Math.sin(a)*1.1,vy:1.8+Math.random()*1.8,vz:Math.cos(a)*1.1,
+          r:gold?1.18:.62,g:gold?.98:1.18,b:gold?.52:1.12,size:1.85+Math.random()*.7,life:1.65,age:0,alpha:.94,grav:-.35});
+      }
     }
     if(clock-finishAt>=9.0&&phase==='play'){scene('end');showPanel('end');}
     return;
@@ -5531,6 +5798,18 @@ function simulate(dt){
           r:k?1.18:.72,g:k?.75:1.15,b:k?.85:1.05,size:2.0,life:.65,age:0,alpha:.95,grav:.2});
       }
     }
+    if(world.sluices&&openedSluices.size){
+      world.sluices.forEach((s,i)=>{
+        if(!openedSluices.has(i)||distance(player,s)>42)return;
+        if(Math.random()<dt*9&&particles.length<renderer.maxParticles){
+          const sy=terrain.height(s.x,s.z), yaw=s.yaw||0, sn=Math.sin(yaw), cs=Math.cos(yaw);
+          const along=.6+Math.random()*2.2;
+          particles.push({x:s.x+sn*along+(Math.random()-.5)*.4,y:sy+.28,z:s.z+cs*along+(Math.random()-.5)*.4,
+            vx:sn*.8,vy:.85+Math.random()*.7,vz:cs*.8,
+            r:.55,g:1.12,b:1.08,size:1.45,life:1.0,age:0,alpha:.82,grav:-.2});
+        }
+      });
+    }
     if(wildlife&&fauna){
     wildlife.update(fauna,dt,{player,world,terrain,tod,scanAge:clock-scanAt,scanOrigin:echo,clock,stage,particles,maxParticles:renderer.maxParticles,hasApple});
   }
@@ -5666,6 +5945,24 @@ function frame(t){
   if(springAwake){
     renderer.draw(meshes.water,5,[0,fill*.14,0]);
     if(channelFill>0)renderer.draw(meshes.channel,19);
+    if(meshes.oasisBlooms&&finaleSluices.length>0){
+      const bloomT=clamp((springAge-2.0)/2.6,0,1);
+      const lift=bloomT*bloomT*(3-2*bloomT);
+      for(let t=0;t<Math.min(finaleSluices.length,meshes.oasisBlooms.length);t++){
+        if(lift>.01)renderer.draw(meshes.oasisBlooms[t],0,[0,-0.65*(1-lift),0],0);
+      }
+    }
+  }
+  if(world.sluices&&meshes.sluiceDoor&&meshes.sluiceWheel){
+    world.sluices.forEach((s,i)=>{
+      const sy=terrain.height(s.x,s.z), yaw=s.yaw||0, sn=Math.sin(yaw), cs=Math.cos(yaw);
+      const open=openedSluices.has(i);
+      const rawT=open?clamp((clock-sluiceOpenAt[i])/1.45,0,1):0;
+      const ease=rawT*rawT*(3-2*rawT);
+      renderer.draw(meshes.sluiceDoor,0,[s.x,sy+ease*1.28,s.z],yaw);
+      renderer.draw(meshes.sluiceWheel,open?2:0,[s.x+sn*.96,sy+1.34,s.z+cs*.96],yaw,0,ease*Math.PI*5);
+      if(meshes.sluiceRunes?.[i])renderer.draw(meshes.sluiceRunes[i],open?4:0,[0,0,0],0);
+    });
   }
   if(meshes.treeLights&&world.christmasTree){
     renderer.draw(meshes.treeLights,treeLit?4:0,[0,0,0],0);

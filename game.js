@@ -14,6 +14,11 @@ const world={
   campfire:{x:-6,z:-18},
   christmasTree:{x:12,z:6},
   musicStones:{x:36,z:-252},
+  sluices:[
+    {id:'snow',realm:'snow',x:-21,z:-49.5,yaw:0,label:'雪谷断桥水闸'},
+    {id:'desert',realm:'desert',x:-20,z:-214,yaw:-.65,label:'沙海星仪水闸'},
+    {id:'gobi',realm:'gobi',x:-38,z:-458,yaw:.48,label:'戈壁西翼水闸'}
+  ],
   sundial:{x:-12,z:-264},
   astrolabe:{x:-34,z:-225},
   updrafts:[
@@ -130,6 +135,8 @@ const musicSongs=[
 ];
 const unlockedSongs=new Set(['desertWind']);
 let autoPlay=null;
+const openedSluices=new Set(),sluiceOpenAt=[-10,-10,-10];
+let finaleSluices=[],finaleCueStep=0;
 let marksSeen=0,marksAligned=false,sandOpenedAt=null;
 const uncoverTime=1.1;
 function exposedHeart(){return sandOpenedAt!==null&&clock-sandOpenedAt>=uncoverTime;}
@@ -205,6 +212,7 @@ function reset(){
   treeLit=false;hasApple=false;hasFoxHat=false;treeFxAt=-100;treePeakDone=false;foxFxAt=-100;foxFxOrigin=null;
   musicMode=false;musicReg=1;stoneHitAt.fill(-10);stoneHitReg.fill(1);
   unlockedSongs.clear();unlockedSongs.add('desertWind');autoPlay=null;
+  openedSluices.clear();sluiceOpenAt.fill(-10);finaleSluices=[];finaleCueStep=0;
   document.body.classList.remove('music-focus');
   if($('musicBar')){$('musicBar').hidden=true;$('musicBar').dataset.reg='1';}
   if($('musicExit'))$('musicExit').hidden=true;
@@ -346,10 +354,13 @@ function showPanel(type){
     cap.textContent=phase==='play'&&stage!==1?region()+'　·　'+objectiveText():eastRoute;
     fig.append(map,cap);$('sheetBody').append(fig);button(phase==='menu'?'返回':'继续探索',()=>hidePanel(),true);
   }else if(type==='pause'){
-    $('sheetBody').textContent='已找到 '+stage+' / 3 件圣人遗体，查阅铭文 '+foundSteles.size+' / '+world.steles.length+' 处，收集星光碎片 '+foundShards.size+' / '+world.shards.length+' 枚。';button('继续探索',()=>hidePanel(),true);button('操作说明',()=>showPanel('help'));
+    $('sheetBody').textContent='已找到 '+stage+' / 3 件圣人遗体，开启古渠水闸 '+openedSluices.size+' / '+(world.sluices?.length||3)+' 座，查阅铭文 '+foundSteles.size+' / '+world.steles.length+' 处，收集星光碎片 '+foundShards.size+' / '+world.shards.length+' 枚。';button('继续探索',()=>hidePanel(),true);button('操作说明',()=>showPanel('help'));
   }else if(type==='end'){
     const mins=Math.floor(finishAt/60), secs=Math.round(finishAt%60).toString().padStart(2,'0');
-    $('sheetBody').innerHTML='<p>你认出了圣人留下的最后一枚足迹。胸口的心脏应声一跳，泉水从干裂的石缝间涌出。</p><dl><dt>探索耗时</dt><dd>'+mins+' 分 '+secs+' 秒</dd><dt>途中跳跃</dt><dd>'+jumpCount+' 次</dd><dt>铭文石碑</dt><dd>'+foundSteles.size+' / '+world.steles.length+' 处</dd><dt>星光碎片</dt><dd>'+foundShards.size+' / '+world.shards.length+' 枚</dd></dl>';
+    const sc=finaleSluices.length;
+    const sluiceNames=finaleSluices.map(i=>world.sluices?.[i]?.label).filter(Boolean).join('、');
+    const sluiceNote=sc>=3?'三境古渠全面贯通，泉水奔涌、绿洲繁花盛开。':sc>0?'古渠水闸引来清泉倒灌，泉畔生出新绿与花簇。':'泉水从干裂的石缝间涌出。';
+    $('sheetBody').innerHTML='<p>你认出了圣人留下的最后一枚足迹。胸口的心脏应声一跳，'+sluiceNote+'</p><dl><dt>探索耗时</dt><dd>'+mins+' 分 '+secs+' 秒</dd><dt>途中跳跃</dt><dd>'+jumpCount+' 次</dd><dt>古渠水闸</dt><dd>'+sc+' / '+(world.sluices?.length||3)+' 座'+(sluiceNames?'（'+sluiceNames+'）':'')+'</dd><dt>铭文石碑</dt><dd>'+foundSteles.size+' / '+world.steles.length+' 处</dd><dt>星光碎片</dt><dd>'+foundShards.size+' / '+world.shards.length+' 枚</dd></dl>';
     button('重新探索',start,true);button('回到标题',()=>{hidePanel(false);reset();scene('menu');});
   }
   if(!panel.open)panel.showModal();
@@ -461,6 +472,12 @@ function nearChristmasTree(){
 }
 function nearMusicStones(){
   return world.musicStones&&distance(player,world.musicStones)<=9.8?world.musicStones:null;
+}
+function nearSluice(){
+  if(!world.sluices)return null;
+  let best=null,bestDist=3.9;
+  world.sluices.forEach((s,i)=>{const d=distance(player,s);if(d<=bestDist){bestDist=d;best={s,i};}});
+  return best;
 }
 function setMusicReg(reg,silent=false){
   musicReg=clamp(reg|0,0,2);
@@ -600,7 +617,7 @@ function nearStele(){
   return best;
 }
 function finishTrail(){
-  ended=true;finishAt=clock;keys.clear();player.jumpUntil=-1;unlock();beat(1);
+  ended=true;finishAt=clock;finaleSluices=[...openedSluices].sort((a,b)=>a-b);finaleCueStep=0;keys.clear();player.jumpUntil=-1;unlock();beat(1);
   const turn=moduloAngle(-.42-orbit.yaw);
   finalShot={yaw:orbit.yaw,pitch:orbit.actualPitch,zoom:orbit.arm,
     turn};
@@ -683,6 +700,37 @@ function collect(){
     hud();return;
   }
   if(nearMusicStones()){setMusicMode(!musicMode);return;}
+  const sl=nearSluice();
+  if(sl){
+    const s=sl.s, sy=terrain.height(s.x,s.z), yaw=s.yaw||0, sn=Math.sin(yaw), cs=Math.cos(yaw);
+    faceTarget={x:s.x,z:s.z,until:clock+.65};
+    actionType='pick';actionUntil=clock+.65;
+    if(!openedSluices.has(sl.i)){
+      openedSluices.add(sl.i);
+      sluiceOpenAt[sl.i]=clock;
+      audio?.sluiceOpen(openedSluices.size);
+      // Rushing turquoise-gold spillway mist & ascending rune sparks!
+      for(let k=0;k<36&&particles.length<renderer.maxParticles;k++){
+        const a=k/36*Math.PI*2, out=k%2===0;
+        const px=s.x+sn*(out?1.2:0)+(Math.random()-.5)*.8, pz=s.z+cs*(out?1.2:0)+(Math.random()-.5)*.8;
+        particles.push({x:px,y:sy+(out?.55:1.6+Math.random()*1.6),z:pz,
+          vx:out?(sn*3.8+(Math.random()-.5)*1.8):Math.cos(a)*1.8,
+          vy:out?(1.4+Math.random()*1.6):(2.4+Math.random()*2.0),
+          vz:out?(cs*3.8+(Math.random()-.5)*1.8):Math.sin(a)*1.8,
+          r:out?.48:1.15,g:out?1.12:.95,b:out?1.08:.52,size:2.1+Math.random()*.8,life:1.15+Math.random()*.45,age:0,alpha:.95,grav:out?2.8:1.2});
+      }
+      if(openedSluices.size>=world.sluices.length){
+        tell('三境古水渠水闸已全部开启 (3 / 3)！干涸千年的古渠脉络已贯通，终局泉眼将迎来盛大复涌！',6);
+      }else{
+        tell('已开启「'+s.label+'」('+openedSluices.size+' / '+world.sluices.length+') · 古水渠青铜符文亮起，远方泉脉隐隐回响。',5.2);
+      }
+    }else{
+      audio?.splash();
+      spawnBurst('water',s.x+sn*1.4,sy+.45,s.z+cs*1.4);
+      tell('「'+s.label+'」已开启 ('+openedSluices.size+' / '+world.sluices.length+')，青铜符文正沿古水渠流淌微光。',3.5);
+    }
+    hud();return;
+  }
   const hit=nearStele();
   if(hit){
     foundSteles.add(hit.i);
@@ -719,16 +767,18 @@ function hud(){
   const nearGiftFox=!ended&&hasApple?nearFox():null;
   const nearTree=!ended&&!nearRelic&&!nearGiftFox?nearChristmasTree():null;
   const nearMusic=!ended&&!nearRelic&&!nearGiftFox&&!nearTree?nearMusicStones():null;
+  const nearSl=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic?nearSluice():null;
   if(musicMode&&!nearMusic)setMusicMode(false);
   if($('musicBar'))$('musicBar').hidden=!nearMusic||ended||phase!=='play';
-  const stele=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic?nearStele():null;
-  const timeAnchor=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!stele?nearTimeAnchor():null;
-  const poi=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!stele&&!timeAnchor?nearPoi():null;
-  $('prompt').hidden=!nearTrack&&!nearRelic&&!nearGiftFox&&!nearTree&&!(nearMusic&&!musicMode)&&!stele&&!timeAnchor&&!poi;
+  const stele=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearSl?nearStele():null;
+  const timeAnchor=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearSl&&!stele?nearTimeAnchor():null;
+  const poi=!ended&&!nearRelic&&!nearGiftFox&&!nearTree&&!nearMusic&&!nearSl&&!stele&&!timeAnchor?nearPoi():null;
+  $('prompt').hidden=!nearTrack&&!nearRelic&&!nearGiftFox&&!nearTree&&!(nearMusic&&!musicMode)&&!nearSl&&!stele&&!timeAnchor&&!poi;
   if(nearTrack)$('prompt').innerHTML='<kbd>E</kbd> 辨认最后的足迹';
   else if(nearGiftFox)$('prompt').innerHTML='<kbd>E</kbd> 将平安果送给雪狐';
   else if(nearTree)$('prompt').innerHTML=treeLit?(hasApple?'<kbd>E</kbd> 欣赏发光圣诞树':'<kbd>E</kbd> 触摸圣诞树'):'<kbd>E</kbd> 点亮圣诞树并领取平安果';
   else if(nearMusic&&!musicMode)$('prompt').innerHTML='<kbd>E</kbd> 进入音乐石阵自由演奏（1–7 弹奏 · Z/X/C 切音区）';
+  else if(nearSl)$('prompt').innerHTML=openedSluices.has(nearSl.i)?'<kbd>E</kbd> 察看已开启的'+nearSl.s.label:'<kbd>E</kbd> 转动青铜水闸 · 开启'+nearSl.s.label;
   else if(nearRelic)$('prompt').innerHTML=stage===1&&!located?(tod<.72?'需先于日晷切换至夜晚，再按 <kbd>Q</kbd>':'<kbd>Q</kbd> 夜间显露圣人的左臂'):'<kbd>E</kbd> 拾取'+names[stage];
   else if(stele)$('prompt').innerHTML='<kbd>E</kbd> '+(foundSteles.has(stele.i)?'重读':'查阅')+stele.s.title;
   else if(timeAnchor)$('prompt').innerHTML='<kbd>T</kbd> / <kbd>E</kbd> 于'+timeAnchor.label+'切换昼夜';
@@ -765,6 +815,10 @@ function createMeshes(){
   const treeLights=landmarks.christmasTreeLights?renderer.mesh(b=>landmarks.christmasTreeLights(b,world)):null;
   musicLayout=landmarks.musicStoneLayout?landmarks.musicStoneLayout(world):[];
   const musicStoneGlows=landmarks.musicStoneGlow?[0,1,2,3,4,5,6].map(i=>renderer.mesh(b=>landmarks.musicStoneGlow(b,world,i))):[];
+  const sluiceDoor=landmarks.sluiceDoor?renderer.mesh(b=>landmarks.sluiceDoor(b)):null;
+  const sluiceWheel=landmarks.sluiceWheel?renderer.mesh(b=>landmarks.sluiceWheel(b)):null;
+  const sluiceRunes=landmarks.sluiceRune&&world.sluices?world.sluices.map((_,i)=>renderer.mesh(b=>landmarks.sluiceRune(b,world,i))):[];
+  const oasisBlooms=landmarks.oasisBloom?[0,1,2].map(t=>renderer.mesh(b=>landmarks.oasisBloom(b,world,t))):[];
   const appleMesh=landmarks.peaceApple?renderer.mesh(b=>landmarks.peaceApple(b)):null;
   const astrolabeRing=landmarks.astrolabeRing?renderer.mesh(b=>landmarks.astrolabeRing(b)):null;
   let starBridgeGrid=null;
@@ -813,7 +867,7 @@ function createMeshes(){
       for(let j=1;j<rings;j++)b.quad(point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1),color);
     }
   });
-  return {stat,foliage,items,engravings,sandLids,flame,sundialHand,bird,tumbleweed,shard,faunaMeshes,treeLights,musicStoneGlows,appleMesh,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler};
+  return {stat,foliage,items,engravings,sandLids,flame,sundialHand,bird,tumbleweed,shard,faunaMeshes,treeLights,musicStoneGlows,sluiceDoor,sluiceWheel,sluiceRunes,oasisBlooms,appleMesh,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler};
 }
 function drawTrail(routes,end,age){
   for(let i=0;i<routes.length;i++){
@@ -1014,6 +1068,32 @@ function simulate(dt){
     if(clock-finishAt>1.85&&clock-finishAt<4.1&&Math.random()<dt*8){
       spawnBurst('water',spring.x,terrain.height(spring.x,spring.z)+.25,spring.z);
       if(Math.random()<.45)spawnBurst('fountain',spring.x,terrain.height(spring.x,spring.z)+.28,spring.z);
+    }
+    // Enhanced Oasis Spring Revival scaled by opened Ancient Aqueduct Sluice Gates (1..3)!
+    const sluiceCount=finaleSluices.length;
+    const finAge=clock-finishAt;
+    const cueBeats=[4.3,5.1,5.9];
+    while(finaleCueStep<sluiceCount&&finAge>=cueBeats[finaleCueStep]){
+      audio?.finaleJetChime(finaleCueStep);
+      spawnBurst('fountain',spring.x,terrain.height(spring.x,spring.z)+.35,spring.z);
+      finaleCueStep++;
+    }
+    if(sluiceCount>0&&finAge>1.55&&finAge<8.2){
+      const spY=terrain.height(spring.x,spring.z);
+      if(Math.random()<dt*(7+sluiceCount*7)&&particles.length<renderer.maxParticles){
+        const spoutAng=(Math.floor(Math.random()*3)*2.094)+clock*.35;
+        const sx=spring.x+Math.cos(spoutAng)*3.0, sz=spring.z+Math.sin(spoutAng)*3.0;
+        particles.push({x:sx,y:spY+.75,z:sz,
+          vx:-Math.cos(spoutAng)*(1.8+sluiceCount*.35),vy:2.2+sluiceCount*.85+Math.random()*1.2,vz:-Math.sin(spoutAng)*(1.8+sluiceCount*.35),
+          r:.56,g:1.12,b:1.12,size:2.0+sluiceCount*.22,life:1.25,age:0,alpha:.92,grav:4.8});
+      }
+      if(sluiceCount>=2&&Math.random()<dt*(8+sluiceCount*5)&&particles.length<renderer.maxParticles){
+        const a=clock*2.2+Math.random()*6.28, r=1.2+Math.random()*(2.8+sluiceCount*.9);
+        const gold=Math.random()<.5;
+        particles.push({x:spring.x+Math.cos(a)*r,y:spY+.35+Math.random()*.8,z:spring.z+Math.sin(a)*r,
+          vx:-Math.sin(a)*1.1,vy:1.8+Math.random()*1.8,vz:Math.cos(a)*1.1,
+          r:gold?1.18:.62,g:gold?.98:1.18,b:gold?.52:1.12,size:1.85+Math.random()*.7,life:1.65,age:0,alpha:.94,grav:-.35});
+      }
     }
     if(clock-finishAt>=9.0&&phase==='play'){scene('end');showPanel('end');}
     return;
@@ -1274,6 +1354,18 @@ function simulate(dt){
           r:k?1.18:.72,g:k?.75:1.15,b:k?.85:1.05,size:2.0,life:.65,age:0,alpha:.95,grav:.2});
       }
     }
+    if(world.sluices&&openedSluices.size){
+      world.sluices.forEach((s,i)=>{
+        if(!openedSluices.has(i)||distance(player,s)>42)return;
+        if(Math.random()<dt*9&&particles.length<renderer.maxParticles){
+          const sy=terrain.height(s.x,s.z), yaw=s.yaw||0, sn=Math.sin(yaw), cs=Math.cos(yaw);
+          const along=.6+Math.random()*2.2;
+          particles.push({x:s.x+sn*along+(Math.random()-.5)*.4,y:sy+.28,z:s.z+cs*along+(Math.random()-.5)*.4,
+            vx:sn*.8,vy:.85+Math.random()*.7,vz:cs*.8,
+            r:.55,g:1.12,b:1.08,size:1.45,life:1.0,age:0,alpha:.82,grav:-.2});
+        }
+      });
+    }
     if(wildlife&&fauna){
     wildlife.update(fauna,dt,{player,world,terrain,tod,scanAge:clock-scanAt,scanOrigin:echo,clock,stage,particles,maxParticles:renderer.maxParticles,hasApple});
   }
@@ -1409,6 +1501,24 @@ function frame(t){
   if(springAwake){
     renderer.draw(meshes.water,5,[0,fill*.14,0]);
     if(channelFill>0)renderer.draw(meshes.channel,19);
+    if(meshes.oasisBlooms&&finaleSluices.length>0){
+      const bloomT=clamp((springAge-2.0)/2.6,0,1);
+      const lift=bloomT*bloomT*(3-2*bloomT);
+      for(let t=0;t<Math.min(finaleSluices.length,meshes.oasisBlooms.length);t++){
+        if(lift>.01)renderer.draw(meshes.oasisBlooms[t],0,[0,-0.65*(1-lift),0],0);
+      }
+    }
+  }
+  if(world.sluices&&meshes.sluiceDoor&&meshes.sluiceWheel){
+    world.sluices.forEach((s,i)=>{
+      const sy=terrain.height(s.x,s.z), yaw=s.yaw||0, sn=Math.sin(yaw), cs=Math.cos(yaw);
+      const open=openedSluices.has(i);
+      const rawT=open?clamp((clock-sluiceOpenAt[i])/1.45,0,1):0;
+      const ease=rawT*rawT*(3-2*rawT);
+      renderer.draw(meshes.sluiceDoor,0,[s.x,sy+ease*1.28,s.z],yaw);
+      renderer.draw(meshes.sluiceWheel,open?2:0,[s.x+sn*.96,sy+1.34,s.z+cs*.96],yaw,0,ease*Math.PI*5);
+      if(meshes.sluiceRunes?.[i])renderer.draw(meshes.sluiceRunes[i],open?4:0,[0,0,0],0);
+    });
   }
   if(meshes.treeLights&&world.christmasTree){
     renderer.draw(meshes.treeLights,treeLit?4:0,[0,0,0],0);

@@ -1107,6 +1107,138 @@
     }
   }
 
+  // Three Realms Ancient Aqueduct Sluice Gates (static stone & bronze housing)
+  function sluiceGateBase(b, w) {
+    if (!w.sluices) return;
+    for (let i = 0; i < w.sluices.length; i++) {
+      const s = w.sluices[i], y = w.height(s.x, s.z), yaw = s.yaw || 0;
+      const pal = s.realm === 'snow' ? stone : s.realm === 'desert' ? sandstone : gobiStone;
+      const sn = Math.sin(yaw), cs = Math.cos(yaw);
+      const pt = (lx, ly, lz) => [s.x + lx * cs + lz * sn, y + ly, s.z - lx * sn + lz * cs];
+      // Stepped stone foundation & dry spillway apron
+      b.box(s.x, y - 0.35, s.z, 3.0, 0.52, 2.6, pal[3], yaw);
+      b.box(s.x, y + 0.14, s.z, 2.65, 0.14, 2.25, pal[1], yaw);
+      // Left & right massive sluice guide piers with rusted bronze channels
+      for (const side of [-1, 1]) {
+        const [px, py, pz] = pt(side * 1.05, 0.16, -0.15);
+        b.box(px, py, pz, 0.68, 2.65, 0.96, pal[0], yaw);
+        b.box(px, py + 2.65, pz, 0.78, 0.22, 1.06, pal[2], yaw);
+        const [rx, ry, rz] = pt(side * 0.70, 0.20, -0.15);
+        b.box(rx, ry, rz, 0.14, 2.45, 0.30, '#6a4a33', yaw);
+      }
+      // Heavy stone lintel beam & bronze gear housing crown
+      const [lx, ly, lz] = pt(0, 2.74, -0.15);
+      b.box(lx, ly, lz, 2.95, 0.42, 1.08, pal[1], yaw);
+      b.box(lx, ly + 0.42, lz, 2.60, 0.16, 0.88, verdigris[2], yaw);
+      b.column(lx, ly + 0.58, lz, 0.38, 0.24, 0.34, 8, brass, yaw);
+      // Front valve pedestal (where the rotating bronze wheel mounts)
+      const [vx, vy, vz] = pt(0, 0.16, 0.72);
+      b.box(vx, vy, vz, 0.54, 1.15, 0.46, pal[2], yaw);
+      b.box(vx, vy + 1.15, vz, 0.62, 0.12, 0.52, brass, yaw);
+      // Outflow stone spillway channel extending 3.2m from the gate
+      const [cx, cy, cz] = pt(0, 0.08, 2.15);
+      b.box(cx, cy - 0.18, cz, 1.48, 0.26, 2.75, pal[3], yaw);
+      for (const side of [-1, 1]) {
+        const [wx, wy, wz] = pt(side * 0.64, 0.14, 2.15);
+        b.box(wx, wy, wz, 0.22, 0.34, 2.75, pal[0], yaw);
+      }
+      if (s.realm === 'snow') {
+        b.box(lx, ly + 0.58, lz, 2.45, 0.10, 0.80, snow, yaw);
+      }
+      block(w, s.x, s.z, 1.25, 3.1);
+    }
+  }
+
+  // Rising heavy bronze-and-verdigris sluice shutter door (local origin at gate center ground)
+  function sluiceDoor(b) {
+    b.box(0, 0.22, -0.15, 1.38, 1.72, 0.16, '#5c4130');
+    b.box(0, 0.26, -0.15, 1.20, 1.58, 0.20, verdigris[2]);
+    for (const h of [0.46, 0.96, 1.46]) b.box(0, h, -0.15, 1.36, 0.10, 0.24, brass);
+    b.column(0, 1.88, -0.15, 0.08, 0.08, 1.05, 8, '#7a593a');
+  }
+
+  // Rotating 8-spoked bronze valve wheel (local origin at wheel hub)
+  function sluiceWheel(b) {
+    const n = 8, r = 0.44;
+    b.column(0, -0.05, 0, 0.11, 0.11, 0.10, 10, brassBright);
+    for (let i = 0; i < n; i++) {
+      const a0 = tau * i / n, a1 = tau * (i + 1) / n;
+      const p0 = [Math.cos(a0) * r, Math.sin(a0) * r, 0];
+      const p1 = [Math.cos(a1) * r, Math.sin(a1) * r, 0];
+      b.beam(p0, p1, 0.055, brass);
+      b.beam([0, 0, 0], p0, 0.038, i % 2 ? brassBright : verdigris[0]);
+    }
+  }
+
+  // Glowing aqueduct rune vein & energized spillway water strip for sluice index 0..2
+  function sluiceRune(b, w, idx) {
+    const s = w.sluices?.[idx];
+    if (!s) return;
+    const y = w.height(s.x, s.z), yaw = s.yaw || 0;
+    const sn = Math.sin(yaw), cs = Math.cos(yaw);
+    const pt = (lx, ly, lz) => [s.x + lx * cs + lz * sn, y + ly, s.z - lx * sn + lz * cs];
+    // Glowing rune pillars along both piers & across the lintel
+    for (const side of [-1, 1]) {
+      const [rx, ry, rz] = pt(side * 1.05, 0.42, 0.35);
+      b.box(rx, ry, rz, 0.16, 2.15, 0.08, '#72f0dc', yaw);
+    }
+    const [lx, ly, lz] = pt(0, 2.86, 0.42);
+    b.box(lx, ly, lz, 2.35, 0.14, 0.08, '#ffe28a', yaw);
+    // Glowing water ribbon running down the outflow spillway trough
+    const [wx, wy, wz] = pt(0, 0.18, 2.15);
+    b.box(wx, wy, wz, 0.96, 0.08, 2.65, '#68e8dc', yaw);
+    // Floating turquoise diamond crest above the gear crown
+    const [tx, ty, tz] = pt(0, 3.85, -0.15);
+    const cr = 0.24;
+    for (let k = 0; k < 4; k++) {
+      const a0 = k * Math.PI / 2, a1 = (k + 1) * Math.PI / 2;
+      const p0 = [tx + Math.cos(a0) * cr, ty, tz + Math.sin(a0) * cr];
+      const p1 = [tx + Math.cos(a1) * cr, ty, tz + Math.sin(a1) * cr];
+      b.tri([tx, ty + 0.38, tz], p0, p1, '#8cf7ea');
+      b.tri([tx, ty - 0.32, tz], p1, p0, '#ffe394');
+    }
+  }
+
+  // Finale Oasis Bloom tiers (tier 0..2 unlocked by opening 1, 2, or 3 sluice gates!)
+  function oasisBloom(b, w, tier) {
+    const sp = w.spring;
+    const count = 14 + tier * 6;
+    const rMin = 3.25 + tier * 0.85, rMax = 4.25 + tier * 1.15;
+    const leafCols = ['#3c8f68', '#52ab78', '#6ac48a'];
+    const flowerCols = tier === 0 ? ['#ffd972', '#fff1b8'] : tier === 1 ? ['#7df5e6', '#ffd27d', '#ff9eb5'] : ['#fff4b8', '#7df5e6', '#ff96b4', '#b4e8ff'];
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * tau + tier * 0.37;
+      // Leave the south-west approach clear so the traveler & final track stay unobstructed
+      const angNorm = ((a % tau) + tau) % tau;
+      if (angNorm > 1.05 && angNorm < 1.85) continue;
+      const rad = rMin + ((i * 7 + tier * 3) % 10) / 10 * (rMax - rMin);
+      const fx = sp.x + Math.cos(a) * rad, fz = sp.z + Math.sin(a) * rad;
+      const fy = w.height(fx, fz) - 0.04;
+      // Lush emerald grass fan
+      for (let k = 0; k < 4; k++) {
+        const ka = a + (k - 1.5) * 0.55;
+        const h = 0.42 + (k % 2) * 0.22 + tier * 0.08;
+        const p0 = [fx - Math.sin(ka) * 0.06, fy, fz + Math.cos(ka) * 0.06];
+        const p1 = [fx + Math.sin(ka) * 0.06, fy, fz - Math.cos(ka) * 0.06];
+        const tip = [fx + Math.cos(ka) * 0.32, fy + h, fz + Math.sin(ka) * 0.32];
+        b.tri(p0, p1, tip, leafCols[(i + k) % leafCols.length]);
+        b.tri(p1, p0, tip, leafCols[(i + k) % leafCols.length]);
+      }
+      // Blooming desert lotus flower crown
+      const fh = 0.50 + (i % 3) * 0.14;
+      const fCol = flowerCols[i % flowerCols.length];
+      b.beam([fx, fy, fz], [fx, fy + fh, fz], 0.032, '#4a9e6e');
+      for (let p = 0; p < 5; p++) {
+        const pa = p * tau / 5 + i;
+        const tip = [fx + Math.cos(pa) * 0.18, fy + fh + 0.08, fz + Math.sin(pa) * 0.18];
+        const side1 = [fx + Math.cos(pa - 0.35) * 0.08, fy + fh, fz + Math.sin(pa - 0.35) * 0.08];
+        const side2 = [fx + Math.cos(pa + 0.35) * 0.08, fy + fh, fz + Math.sin(pa + 0.35) * 0.08];
+        b.tri([fx, fy + fh, fz], side1, tip, fCol);
+        b.tri([fx, fy + fh, fz], tip, side2, fCol);
+      }
+    }
+  }
+
   function build(b, w) {
     flag(b, w);
     tower(b, w);
@@ -1120,6 +1252,7 @@
     monuments(b, w);
     christmasTreeBase(b, w);
     musicStoneCircleBase(b, w);
+    sluiceGateBase(b, w);
     if (w.campfire) campfire(b, w, w.campfire.x, w.campfire.z);
     if (w.sundial) sundial(b, w, w.sundial.x, w.sundial.z);
     // Low octagonal carved trail markers (keep height <= 0.28 so glowing glyph chevrons stay clear)
@@ -1502,6 +1635,6 @@
     b.column(0, -0.02, 0, 0.21, 0.21, 0.04, 8, brassBright);
   }
 
-  window.TracesLandmarks = { build, buildFoliage, channelWater, relic, traveler, flame, sundialHand, bird, tumbleweed, shard, astrolabeRing, starBridge, christmasTreeLights, peaceApple, musicStoneLayout, musicStoneGlow };
+  window.TracesLandmarks = { build, buildFoliage, channelWater, relic, traveler, flame, sundialHand, bird, tumbleweed, shard, astrolabeRing, starBridge, christmasTreeLights, peaceApple, musicStoneLayout, musicStoneGlow, sluiceDoor, sluiceWheel, sluiceRune, oasisBloom };
 })();
 
