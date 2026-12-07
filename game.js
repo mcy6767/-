@@ -1856,17 +1856,17 @@ function frame(t){
       renderer.draw(meshes.outerPetals[k],14,[dx*2.25*open1,-.18*open1,dz*2.25*open1]);
       renderer.draw(meshes.innerPetals[k],14,[dx*1.58*open2,-.15*open2,dz*1.58*open2]);
     }
-    // Layer 0 (ground 6-point star + low floating star-shadow) visible once Q-scanned until outer petals open
+    // Layer 0 (ground cyan spiral half + floating golden spiral half) — no bobbing so the join snaps with pixel precision!
     if(marksSeen===3&&sandStage===0){
       const lit0=marksAligned||alignScore>.65;
       renderer.draw(meshes.groundRunes[0],lit0?4:12,[0,0,0],0);
-      renderer.draw(meshes.floatRunes[0],lit0?4:12,[0,Math.sin(now*2.2)*.06,0],0);
+      renderer.draw(meshes.floatRunes[0],lit0?4:12,[0,0,0],0);
     }
-    // Layer 1 (sunken 8-point inner star + elevated floating star-shadow) visible after Layer 1 petals bloom!
+    // Layer 1 (sunken cyan spiral half + elevated golden spiral half) — snaps cleanly from 4.5m High Overlook!
     if(sandStage>=1&&open2<.85){
       const lit1=sandStage===1&&(marksAligned||highAlignScore>.65);
       renderer.draw(meshes.groundRunes[1],lit1||open2>0?4:12,[0,0,0],0);
-      if(sandStage===1)renderer.draw(meshes.floatRunes[1],lit1?4:12,[0,Math.sin(now*2.4)*.07,0],0);
+      if(sandStage===1)renderer.draw(meshes.floatRunes[1],lit1?4:12,[0,0,0],0);
     }
   }
   if(world.gobiWheels&&meshes.windWheelRotor){

@@ -495,46 +495,77 @@ body.music-focus #notice,#play:has(#musicBar:not([hidden])) #notice{bottom:calc(
   const bank={x:-8,z:-445}, heart={x:-8.5,z:-459}, overlook={x:-10,z:-434,h:4.5};
   const tau=Math.PI*2;
 
-  // Compute exact 3D visual-overlap geometry for the 2-Layer Sunken Star-Rune Altar:
-  // Layer 0 (ground bank): outer ground 6-point star + low floating star-shadow along ray to bank eye
-  // Layer 1 (4.5m high overlook): inner sunken 8-point star + high floating star-shadow along ray to overlook eye
+  // Anamorphic 2-Half Golden Spiral projected onto the 2-Layer Sunken Altar:
+  // Half A (t: -PI..+PI, cyan) is projected flat onto the horizontal altar surface (y = C.y).
+  // Half B (t: +PI..+2*PI, gold) floats at closer depth (s = 0.66) along the exact same camera rays.
+  // From the target vantage (Bank for Layer 0, 4.5m High Overlook for Layer 1), both halves SNAP head-to-tail into ONE unbroken Golden Spiral!
+  function buildSpiralLayer(layer, c, eye, R){
+    const fx=c[0]-eye[0], fy=c[1]-eye[1], fz=c[2]-eye[2];
+    const fl=Math.hypot(fx,fy,fz)||1;
+    const fwd=[fx/fl,fy/fl,fz/fl];
+    // Right = normalize(fwd x upY)
+    let rx=-fwd[2], ry=0, rz=fwd[0];
+    const rl=Math.hypot(rx,rz)||1;
+    rx/=rl; rz/=rl;
+    const right=[rx,0,rz];
+    // Up = right x fwd
+    const up=[
+      right[1]*fwd[2]-right[2]*fwd[1],
+      right[2]*fwd[0]-right[0]*fwd[2],
+      right[0]*fwd[1]-right[1]*fwd[0]
+    ];
+    function ideal(t){
+      const r=(.46+.78*t/tau)*R;
+      const innerBend=.49*R*Math.max(0,Math.min(1,1-t/Math.PI));
+      const sx=-innerBend-Math.sin(t)*r, sy=Math.cos(t)*r;
+      return [
+        c[0]+right[0]*sx+up[0]*sy,
+        c[1]+right[1]*sx+up[1]*sy,
+        c[2]+right[2]*sx+up[2]*sy
+      ];
+    }
+    // Project Half A onto horizontal altar plane y = c[1] along ray from eye
+    function groundPoint(t){
+      const p=ideal(t);
+      const dy=p[1]-eye[1];
+      const s=Math.abs(dy)>.15?(c[1]-eye[1])/dy:1;
+      const clampedS=Math.max(.55,Math.min(1.55,s));
+      return [
+        eye[0]+(p[0]-eye[0])*clampedS,
+        c[1],
+        eye[2]+(p[2]-eye[2])*clampedS
+      ];
+    }
+    // Project Half B at closer depth s = 0.66 along ray from eye
+    function floatPoint(t){
+      const p=ideal(t), s=.66;
+      return [
+        eye[0]+(p[0]-eye[0])*s,
+        eye[1]+(p[1]-eye[1])*s,
+        eye[2]+(p[2]-eye[2])*s
+      ];
+    }
+    return {
+      layer, origin:c, eyeRef:eye,
+      joinGround:groundPoint(Math.PI),
+      joinFloat:floatPoint(Math.PI),
+      groundPoint, floatPoint
+    };
+  }
+
   function layout(height){
     const cy=height(heart.x,heart.z);
     const c0=[heart.x,cy+.28,heart.z];
     const c1=[heart.x,cy+.06,heart.z];
     const e0=[bank.x,height(bank.x,bank.z)+2.65,bank.z+4.8];
     const e1=[overlook.x,height(overlook.x,overlook.z)+overlook.h+2.45,overlook.z+4.2];
-    const f0=c0.map((v,k)=>v+.34*(e0[k]-v));
-    const f1=c1.map((v,k)=>v+.36*(e1[k]-v));
     return [
-      {layer:0,origin:c0,float:f0,eyeRef:e0,radius:2.55,floatRadius:2.55*.66},
-      {layer:1,origin:c1,float:f1,eyeRef:e1,radius:1.68,floatRadius:1.68*.64}
+      buildSpiralLayer(0, c0, e0, 0.72),
+      buildSpiralLayer(1, c1, e1, 0.88)
     ];
   }
 
-  function drawStar(b,center,rad,points,color,innerCol,tiltX=0){
-    const [cx,cy,cz]=center, ct=Math.cos(tiltX), st=Math.sin(tiltX);
-    const pt=(ang,r)=>{
-      const lx=Math.cos(ang)*r, lz=Math.sin(ang)*r;
-      return [cx+lx,cy-lz*st,cz+lz*ct];
-    };
-    const segs=points*4;
-    for(let i=0;i<segs;i++){
-      const a0=i*tau/segs, a1=(i+1)*tau/segs;
-      b.beam(pt(a0,rad),pt(a1,rad),.055*(rad/2.2),color);
-    }
-    const step=points===6?2:3;
-    for(let i=0;i<points;i++){
-      const a0=i*tau/points, a1=((i+step)%points)*tau/points;
-      b.beam(pt(a0,rad*.94),pt(a1,rad*.94),.062*(rad/2.2),innerCol);
-    }
-    for(let i=0;i<16;i++){
-      const a0=i*tau/16, a1=(i+1)*tau/16;
-      b.beam(pt(a0,rad*.38),pt(a1,rad*.38),.042*(rad/2.2),color);
-    }
-  }
-
-  // Monumental 9m Sunken Bronze & Sandstone Star-Rune Altar Rim (replaces old vertical rock pillars!)
+  // Monumental 9m Sunken Bronze & Sandstone Altar Rim (clean horizon, no blocking pillars)
   function pillar(b,w,m){
     if(m.layer!==0)return;
     const [x,y,z]=m.origin, baseY=y-.28;
@@ -559,14 +590,25 @@ body.music-focus #notice,#play:has(#musicBar:not([hidden])) #notice{bottom:calc(
     }
   }
 
+  // Half A: Cyan-jade inner spiral carved flat onto the ground altar surface (t: -PI -> +PI)
   function groundRune(b,m){
-    if(m.layer===0)drawStar(b,m.origin,m.radius,6,'#8ef0e4','#ffe08a',0);
-    else drawStar(b,m.origin,m.radius,8,'#ffe38e','#78f2e6',0);
+    const steps=64, col=m.layer===0?'#8ef0e4':'#78f2e6';
+    let prior=m.groundPoint(-Math.PI);
+    for(let i=1;i<=steps;i++){
+      const next=m.groundPoint(-Math.PI+tau*i/steps);
+      b.beam(prior,next,.115,col);
+      prior=next;
+    }
   }
+  // Half B: Warm golden outer spiral arc hovering at closer depth (t: +PI -> +2*PI)
   function floatRune(b,m){
-    const tilt=m.layer===0?.34:.52;
-    if(m.layer===0)drawStar(b,m.float,m.floatRadius,6,'#a8fff4','#ffe89e',tilt);
-    else drawStar(b,m.float,m.floatRadius,8,'#ffea9e','#9cfaf0',tilt);
+    const steps=36, col=m.layer===0?'#f5cb78':'#ffe58f';
+    let prior=m.floatPoint(Math.PI);
+    for(let i=1;i<=steps;i++){
+      const next=m.floatPoint(Math.PI+Math.PI*i/steps);
+      b.beam(prior,next,.082,col);
+      prior=next;
+    }
   }
 
   // 4-Petal blooming stone lids for Layer 0 (outer, r=3.52) and Layer 1 (inner, r=2.12)
@@ -592,7 +634,7 @@ body.music-focus #notice,#play:has(#musicBar:not([hidden])) #notice{bottom:calc(
       [heart.x+Math.cos(midA)*(rOuter-.25),cy+.03,heart.z+Math.sin(midA)*(rOuter-.25)],.055,trimCol);
   }
 
-  // Visual overlap alignment score (0..1) for Layer 0 (ground bank) and Layer 1 (4.5m High Overlook)
+  // Exact join-point optical alignment score (0..1): measures how tightly Half A's endpoint and Half B's endpoint snap together!
   function alignmentScore(marks,view,player,layer,height){
     const m=marks[layer];
     if(!m||!player.grounded)return 0;
@@ -603,15 +645,15 @@ body.music-focus #notice,#play:has(#musicBar:not([hidden])) #notice{bottom:calc(
       if(player.y<height(overlook.x,overlook.z)+overlook.h-1.0)return 0;
     }
     const e=view.eye;
-    const u=[m.origin[0]-e[0],m.origin[1]-e[1],m.origin[2]-e[2]];
-    const v=[m.float[0]-e[0],m.float[1]-e[1],m.float[2]-e[2]];
+    const u=[m.joinGround[0]-e[0],m.joinGround[1]-e[1],m.joinGround[2]-e[2]];
+    const v=[m.joinFloat[0]-e[0],m.joinFloat[1]-e[1],m.joinFloat[2]-e[2]];
     const ul=Math.hypot(...u)||1, vl=Math.hypot(...v)||1;
     const dot=Math.max(-1,Math.min(1,(u[0]*v[0]+u[1]*v[1]+u[2]*v[2])/(ul*vl)));
     const sepDeg=Math.acos(dot)*(180/Math.PI);
     const wantYaw=Math.atan2(u[0],-u[2]);
     const yawErr=Math.abs(Math.atan2(Math.sin(view.yaw-wantYaw),Math.cos(view.yaw-wantYaw)));
     if(yawErr>.72)return 0;
-    const maxSep=layer===0?9.0:12.0, fullSep=layer===0?3.8:5.8;
+    const maxSep=layer===0?7.5:10.0, fullSep=layer===0?2.6:4.2;
     if(sepDeg>=maxSep)return 0;
     return Math.max(0,Math.min(1,1-(sepDeg-fullSep)/(maxSep-fullSep)));
   }
@@ -6578,17 +6620,17 @@ function frame(t){
       renderer.draw(meshes.outerPetals[k],14,[dx*2.25*open1,-.18*open1,dz*2.25*open1]);
       renderer.draw(meshes.innerPetals[k],14,[dx*1.58*open2,-.15*open2,dz*1.58*open2]);
     }
-    // Layer 0 (ground 6-point star + low floating star-shadow) visible once Q-scanned until outer petals open
+    // Layer 0 (ground cyan spiral half + floating golden spiral half) — no bobbing so the join snaps with pixel precision!
     if(marksSeen===3&&sandStage===0){
       const lit0=marksAligned||alignScore>.65;
       renderer.draw(meshes.groundRunes[0],lit0?4:12,[0,0,0],0);
-      renderer.draw(meshes.floatRunes[0],lit0?4:12,[0,Math.sin(now*2.2)*.06,0],0);
+      renderer.draw(meshes.floatRunes[0],lit0?4:12,[0,0,0],0);
     }
-    // Layer 1 (sunken 8-point inner star + elevated floating star-shadow) visible after Layer 1 petals bloom!
+    // Layer 1 (sunken cyan spiral half + elevated golden spiral half) — snaps cleanly from 4.5m High Overlook!
     if(sandStage>=1&&open2<.85){
       const lit1=sandStage===1&&(marksAligned||highAlignScore>.65);
       renderer.draw(meshes.groundRunes[1],lit1||open2>0?4:12,[0,0,0],0);
-      if(sandStage===1)renderer.draw(meshes.floatRunes[1],lit1?4:12,[0,Math.sin(now*2.4)*.07,0],0);
+      if(sandStage===1)renderer.draw(meshes.floatRunes[1],lit1?4:12,[0,0,0],0);
     }
   }
   if(world.gobiWheels&&meshes.windWheelRotor){
