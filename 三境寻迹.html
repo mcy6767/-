@@ -524,21 +524,13 @@ body.music-focus #notice,#play:has(#musicBar:not([hidden])) #notice{bottom:calc(
         c[2]+right[2]*sx+up[2]*sy
       ];
     }
-    // Project Half A onto horizontal altar plane y = c[1] along ray from eye
+    // Half A sits boldly above the altar center (s = 1.0) so it is 100% unobstructed & dramatic!
     function groundPoint(t){
-      const p=ideal(t);
-      const dy=p[1]-eye[1];
-      const s=Math.abs(dy)>.15?(c[1]-eye[1])/dy:1;
-      const clampedS=Math.max(.55,Math.min(1.55,s));
-      return [
-        eye[0]+(p[0]-eye[0])*clampedS,
-        c[1],
-        eye[2]+(p[2]-eye[2])*clampedS
-      ];
+      return ideal(t);
     }
-    // Project Half B at closer depth s = 0.66 along ray from eye
+    // Half B floats at closer depth (s = 0.72) along the exact same camera rays -> snaps head-to-tail into ONE giant Golden Spiral!
     function floatPoint(t){
-      const p=ideal(t), s=.66;
+      const p=ideal(t), s=.72;
       return [
         eye[0]+(p[0]-eye[0])*s,
         eye[1]+(p[1]-eye[1])*s,
@@ -555,20 +547,20 @@ body.music-focus #notice,#play:has(#musicBar:not([hidden])) #notice{bottom:calc(
 
   function layout(height){
     const cy=height(heart.x,heart.z);
-    const c0=[heart.x,cy+.28,heart.z];
-    const c1=[heart.x,cy+.06,heart.z];
+    const c0=[heart.x,cy+2.95,heart.z];
+    const c1=[heart.x,cy+3.55,heart.z];
     const e0=[bank.x,height(bank.x,bank.z)+2.65,bank.z+4.8];
     const e1=[overlook.x,height(overlook.x,overlook.z)+overlook.h+2.45,overlook.z+4.2];
     return [
-      buildSpiralLayer(0, c0, e0, 0.72),
-      buildSpiralLayer(1, c1, e1, 0.88)
+      buildSpiralLayer(0, c0, e0, 1.55),
+      buildSpiralLayer(1, c1, e1, 1.95)
     ];
   }
 
   // Monumental 9m Sunken Bronze & Sandstone Altar Rim (clean horizon, no blocking pillars)
   function pillar(b,w,m){
     if(m.layer!==0)return;
-    const [x,y,z]=m.origin, baseY=y-.28;
+    const x=heart.x, z=heart.z, baseY=w.height(x,z);
     const gobi=['#8f6353','#a6765d','#b88b6e','#734d44'], sand='#dbb182', brass='#d3974b', verd='#3c7d7c';
     const segs=24;
     for(let i=0;i<segs;i++){
