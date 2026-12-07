@@ -199,6 +199,32 @@
 
     chime() { this.playCue('chime', false); }
 
+    // Tactile parchment notebook sound: 'open' | 'flip' | 'close'
+    pageTurn(kind = 'flip') {
+      if (!this.ensure() || this.muted) return;
+      const ctx = this.ctx, t = ctx.currentTime;
+      if (kind === 'open') {
+        this.burstNoise(0.22, 'bandpass', 1500, 3400, 1.4, 0.11, 0.01);
+        this.burstNoise(0.11, 'lowpass', 360, 140, 0.8, 0.08, 0);
+      } else if (kind === 'close') {
+        this.burstNoise(0.14, 'bandpass', 2500, 1050, 1.5, 0.095, 0);
+        const osc = ctx.createOscillator(), g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(128, t + 0.05);
+        osc.frequency.exponentialRampToValueAtTime(54, t + 0.14);
+        g.gain.setValueAtTime(0.0001, t + 0.05);
+        g.gain.linearRampToValueAtTime(0.085, t + 0.065);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+        osc.connect(g); g.connect(this.master);
+        osc.onended = () => { osc.disconnect(); g.disconnect(); };
+        osc.start(t + 0.05); osc.stop(t + 0.16);
+      } else {
+        // Crisp two-stage paper flip swoosh
+        this.burstNoise(0.12, 'bandpass', 2200, 3800, 1.6, 0.105, 0);
+        this.burstNoise(0.08, 'bandpass', 1700, 950, 1.8, 0.065, 0.065);
+      }
+    }
+
     // Desert Musical Stone Circle: 7 notes (0..6 = Do..Si) x 3 registers (0=Low C3..B3, 1=Mid C4..B4, 2=High C5..B5)
     playStoneNote(noteIndex, registerIndex = 1) {
       if (!this.ensure() || this.muted) return;

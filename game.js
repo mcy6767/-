@@ -412,28 +412,214 @@ function stampFootprint(side,depthScale=1){
 }
 function controlPointer(){if(dragToLook)return;try{const p=canvas.requestPointerLock?.();if(p?.catch)p.catch(()=>{});}catch{}}
 function unlock(){if(document.pointerLockElement===canvas){ignoreUnlock=true;document.exitPointerLock();}}
-function start(){if(panel.open)panel.close();audio?.ensure();audio?.resetScore();reset();paused=false;page='';scene('play');controlPointer();syncMute();hud();tell('WASD 移动，Space 跳跃。沿雪脊前往观测塔。',5);}
+function start(){if(panel.open)panel.close();if(journal?.open)journal.close();audio?.ensure();audio?.resetScore();reset();paused=false;page='';scene('play');controlPointer();syncMute();hud();tell('WASD 移动，Space 跳跃。沿雪脊前往观测塔（按 Tab 可随时翻阅探险日志）。',5.5);}
 function button(label,fn,primary=false){const b=document.createElement('button');b.className=primary?'primary':'secondary';b.textContent=label;b.addEventListener('click',fn);$('sheetActions').append(b);}
-function hidePanel(resume=true){if(!panel.open)return;panel.close();page='';paused=false;last=performance.now();if(resume&&phase==='play'&&!ended)controlPointer();}
+const journal=$('journal');
+let journalTab=0;
+function jCard(title,stamp,stampCls,body,sub='',cardCls=''){
+  return '<div class="j-card '+(cardCls||'')+'"><div class="j-card-top"><b>'+title+'</b><span class="j-stamp '+stampCls+'">'+stamp+'</span></div><p>'+body+'</p>'+(sub?'<div class="j-sub">'+sub+'</div>':'')+'</div>';
+}
+function renderJournal(tab=journalTab,animate=false){
+  journalTab=clamp(tab,0,3);
+  const left=$('jLeft'), right=$('jRight');
+  if(!left||!right)return;
+  if(animate){
+    left.classList.remove('flip');right.classList.remove('flip');
+    void left.offsetWidth;
+    left.classList.add('flip');right.classList.add('flip');
+  }
+  const sluiceTotal=world.sluices?.length||3, shardTotal=world.shards?.length||0, steleTotal=world.steles?.length||0;
+  if(journalTab===0){
+    const s0Done=stage>=1, s0Now=stage===0;
+    const s1Done=stage>=2, s1Now=stage===1;
+    const s2Done=stage>=3, s2Now=stage===2;
+    const s3Done=ended, s3Now=stage===3&&!ended;
+    left.innerHTML='<div class="j-head"><h3>三境行程 · 上</h3><small>主线脉络</small></div>'
+      +'<p class="j-intro">「三件圣人遗物散落于雪岭、沙海与戈壁之尽。循着罗盘金针与旧日痕迹，逐境南行。」</p>'
+      +'<div class="j-list">'
+      +jCard('一、雪岭观测塔 · 圣人的左眼',
+        s0Done?'已取回':s0Now?'进行中':'待启程',
+        s0Done?'done':s0Now?'now':'clue',
+        s0Done?'断桥双棱镜映雪破冰，已于高塔下取回圣人的左眼，得以洞见沙海旧迹与风沙裂隙。':
+        litPrisms.size>=2?'高塔寒冰封印已碎，回到雪地观测塔下即可拾取「圣人的左眼」。':
+        '观测塔底座与遗物被厚冰封锁。留意雪岭西、东两座高处断桥，唤醒桥端引光棱镜（'+litPrisms.size+' / 2）借光破冰。',
+        s0Done?'习得：按 Q 以左眼显出隐形足迹与星纹':'提示：断桥下有上升风柱可助高跃，夜间亦有星光浮桥',
+        s0Done?'done':s0Now?'now':'clue')
+      +jCard('二、沙海古石门 · 圣人的左臂',
+        s1Done?'已取回':s1Now?'进行中':'未抵达',
+        s1Done?'done':s1Now?'now':'clue',
+        s1Done?'夜色下循星仪古谱奏响石阵，震碎青铜音印，已于沙漠石门下取回圣人的左臂。':
+        s1Now?(desertSealBroken?'沙漠石门封印已破，前往石门下拾取「圣人的左臂」。':
+          astrolabeRead?'已记下星仪古谱，待入夜后前往东侧音乐石阵奏响《星仪古谱》即可破印。':
+          '风沙尽头石门紧闭。先往西侧巨型星仪处切至黑夜解读古谱，再赴东侧音乐石阵。'):
+        '唯持圣人左眼方能踏入沙海。传闻沙漠西有巨型星仪、东有七音共鸣石阵，昼夜更替时暗藏玄机。',
+        s1Done?'习得：按 F 以左臂旋开风沙、拨转古轮':'提示：篝火、日晷与星仪旁皆可按 T 切换昼夜',
+        s1Done?'done':s1Now?'now':'clue')
+      +'</div>';
+    right.innerHTML='<div class="j-head"><h3>三境行程 · 下</h3><small>当前：'+region()+'</small></div>'
+      +'<p class="j-intro">「越过风口之后，古老风轮与沉沙祭坛守望着最后一件遗物。」</p>'
+      +'<div class="j-list">'
+      +jCard('三、戈壁风轮与祭坛 · 圣人的心脏',
+        s2Done?'已取回':s2Now?'进行中':'未抵达',
+        s2Done?'done':s2Now?'now':'clue',
+        s2Done?'三座青铜风轮归位，上下两层星纹相继重合，已从绽放的古坛中取回圣人的心脏。':
+        s2Now?(!passed?'先至沙墙风口，按 Q 辨出裂隙后按 F 旋开沙墙步入戈壁。':
+          !allWheelsLocked()?'戈壁三处青铜风轮尚未归位（'+wheelsLockedCount()+' / 3），靠近按 F 拨转对准祭坛。':
+          sandStage===0?'三轮已定，至浅滩岸边按 Q 显出星纹，调整视角令第一层螺旋重合后按 F 展开石盖。':
+          sandStage===1?'第一层石盖已启！登上南侧高台俯瞰祭坛，重合第二层星纹并按 F 升起心脏。':
+          '古坛双层皆已绽放，前往中心拾取「圣人的心脏」。'):
+        '沙海与戈壁之间隔着狂暴风墙。传闻戈壁深处有三座古风轮与沉沙双层祭坛，需借视角令星纹归合。',
+        s2Done?'集齐三件遗物：心口微光与心跳将指引最终归处':'提示：戈壁三境开阔，可随时按 Tab 回看当前线索',
+        s2Done?'done':s2Now?'now':'clue')
+      +jCard('四、干涸泉眼 · 终章归途',
+        s3Done?'泉眼已醒':s3Now?'近在咫尺':'遥望远方',
+        s3Done?'done':s3Now?'now':'clue',
+        s3Done?'你辨认出圣人最后的足迹，三境清泉奔涌苏醒，这段寻迹之旅画下句点。':
+        s3Now?'三件圣人遗物齐聚于身。循着越发清晰的心跳与胸口辉光，前往戈壁深处的干涸泉眼辨认最后足迹。':
+        '集齐三件遗物后，循心跳指引步入戈壁尽头，唤醒沉睡的古老泉眼。',
+        '若沿途开启三境古渠水闸（'+openedSluices.size+' / '+sluiceTotal+'），终章泉畔将现更盛大的绿洲景象',
+        s3Done?'done':s3Now?'now':'clue')
+      +'</div>';
+  }else if(journalTab===1){
+    const egg1Done=hasFoxHat, egg1Mid=treeLit||hasApple;
+    const egg2Done=hasUltimateSpeed, egg2Mid=sarcOpen||maskTaken;
+    const egg3Done=hasMiniRay, egg3Mid=rvChecked||bluePouchDropped||hasBluePowder;
+    const eggCount=(egg1Done?1:0)+(egg2Done?1:0)+(egg3Done?1:0);
+    left.innerHTML='<div class="j-head"><h3>三境奇遇</h3><small>已解锁 '+eggCount+' / 3</small></div>'
+      +'<p class="j-intro">「主路之外，雪岭、沙海与荒原各自藏着一段不为人知的旧闻……」</p>'
+      +'<div class="j-list">'
+      +jCard('雪岭冷杉与雪狐',
+        egg1Done?'已结缘':egg1Mid?'线索初现':'传闻未明',
+        egg1Done?'egg':egg1Mid?'now':'clue',
+        egg1Done?'点亮东崖冷杉并赠予平安果后，雪狐为你戴上了「小雪狐帽」，步入沙漠音乐石阵还会共鸣出节日旋律。':
+        hasApple?'手中已握着一枚清甜平安果——林间徘徊的那只小白狐，或许正等着这份心意。':
+        treeLit?'冷杉已于雪夜中亮起，留意树下或林间雪狐的动静。':
+        '听说雪地东侧高崖上立着一株始终未燃的冷杉，而附近林间常有通人性的小白狐出没，偏爱枝头甜果……',
+        egg1Done?'奖励：小雪狐帽（常驻佩戴）+ 隐藏曲目':'线索区域：雪地东侧高地与松林',
+        egg1Done?'done':egg1Mid?'now':'clue')
+      +jCard('沙海砂岩古棺',
+        egg2Done?'已觉醒':egg2Mid?'异象已启':'传闻未明',
+        egg2Done?'egg':egg2Mid?'now':'clue',
+        egg2Done?'戴上镶嵌艾哲红石的石鬼面并经受红光洗礼后，面具碎裂，你获得了常驻「究极生物疾行」与专属战歌。':
+        maskTaken?'炽烈红光正在涌动，石鬼面的力量即将彻底苏醒……':
+        sarcOpen?'砂岩棺盖已被推开，里面静卧着一具镶嵌红石的古老石面，敢不敢试着戴上它？':
+        '行商曾言，踏入沙漠后沿主路南行，路旁半埋着一具古老砂岩棺椁，缝隙间偶尔渗出奇异红芒……',
+        egg2Done?'奖励：常驻极速奔跑 + 隐藏曲目《Awake》':'线索区域：沙漠主路旁',
+        egg2Done?'done':egg2Mid?'now':'clue')
+      +jCard('戈壁荒野房车',
+        egg3Done?'已相伴':egg3Mid?'蓝光微现':'传闻未明',
+        egg3Done?'egg':egg3Mid?'now':'clue',
+        egg3Done?'将房车门前寻得的蓝色晶体粉末赠予俯冲而来的沙鳐后，一只「迷你沙鳐」从此常伴右肩，并解锁专属主题曲。':
+        hasBluePowder?'怀里的蓝色粉末正散出奇特辉光，似乎连高空盘旋的沙鳐都被吸引着压低了身姿……':
+        bluePouchDropped?'房车车门前落下了一袋泛着幽蓝微光的粉末，不妨靠近拾起看看。':
+        '戈壁最东侧的荒原边缘，孤零零停着一辆格格不入的旧房车；传闻天空巡游的沙鳐极易被奇异蓝光吸引……',
+        egg3Done?'奖励：迷你沙鳐伴飞 + 隐藏曲目':'线索区域：戈壁极东边缘',
+        egg3Done?'done':egg3Mid?'now':'clue')
+      +'</div>';
+    const songCards=musicSongs.map(s=>{
+      const ok=unlockedSongs.has(s.id);
+      const hint=s.id==='starScore'?'入夜后仰望沙漠西侧巨型星仪，或许能读出古人留下的乐谱。':
+        s.id==='xmas'?'戴着雪地里结缘的小礼帽步入石阵，兴许会听见冬日共鸣。':
+        s.id==='breakingBad'?'完成戈壁荒原边缘那辆旧房车的奇遇后，风会带来新的旋律。':
+        s.id==='awake'?'唤醒沙漠路旁砂岩古棺里的红石假面，即可铭记那段震撼回响。':'步入沙漠音乐石阵即可随时聆听。';
+      return jCard(ok?s.title:'？？？（未收录曲目）',ok?'已收录':'待寻觅',ok?'done':'clue',ok?'可于沙漠东侧音乐石阵选择自动演奏。':hint,'',ok?'done':'clue');
+    }).join('');
+    right.innerHTML='<div class="j-head"><h3>石阵曲谱</h3><small>已收录 '+unlockedSongs.size+' / '+musicSongs.length+'</small></div>'
+      +'<p class="j-intro">「沙漠东侧七座共鸣石柱，能记住旅人在三境中听见的每一段回响。」</p>'
+      +'<div class="j-list">'+songCards+'</div>';
+  }else if(journalTab===2){
+    const sluiceHints=[
+      '沿雪岭西侧干涸古渠细寻，半埋雪间的青铜水闸正待转动。',
+      '沙海西侧残渠旁立着一座风化青铜闸门，顺着古渠石槽便能寻见。',
+      '戈壁西侧岩壁古渠尽头藏着最后一座水闸，启之可引清流贯通三境。'
+    ];
+    const sluiceCards=(world.sluices||[]).map((s,i)=>{
+      const ok=openedSluices.has(i);
+      return jCard(s.label,ok?'已开启':'未开启',ok?'done':'clue',
+        ok?'青铜闸轮已转开，古渠符文亮起，清泉正蓄势待发。':(sluiceHints[i]||'留意干涸古渠沿线的青铜闸轮。'),
+        '',ok?'done':'clue');
+    }).join('');
+    left.innerHTML='<div class="j-head"><h3>古渠与星光</h3><small>水闸 '+openedSluices.size+' / '+sluiceTotal+'</small></div>'
+      +'<p class="j-intro">「三境地下原有古渠相连，若将沿途水闸尽数启开，终章泉眼必将繁花盛放。」</p>'
+      +'<div class="j-list">'+sluiceCards
+      +jCard('星光碎片收录',foundShards.size+' / '+shardTotal,foundShards.size>=shardTotal?'done':'now',
+        '散落于雪岭、高桥、沙丘与戈壁高处的微光碎片，每拾一枚都能让左眼显迹多留片刻。',
+        '当前左眼显迹持续时间：'+trailDuration().toFixed(1)+' 秒',foundShards.size>=shardTotal?'done':'')
+      +'</div>';
+    const steleCards=(world.steles||[]).map((st,i)=>{
+      const ok=foundSteles.has(i);
+      return jCard(ok?st.title:'未读铭文石碑 #'+(i+1),ok?'已抄录':'未查阅',ok?'done':'clue',
+        ok?st.note:'旅途沿线尚有一座风化石碑静待拂尘查阅。','',ok?'done':'clue');
+    }).join('');
+    right.innerHTML='<div class="j-head"><h3>铭文抄录</h3><small>'+foundSteles.size+' / '+steleTotal+' 处</small></div>'
+      +'<p class="j-intro">「古人刻在石碑上的只言片语，皆已随手抄录于此。」</p>'
+      +'<div class="j-list">'+steleCards+'</div>';
+  }else{
+    const badges=[
+      [stage>=1,'圣人的左眼','按 Q 显出隐形足迹、沙墙裂隙与祭坛星纹。','沉眠于雪岭观测塔冰封之下。'],
+      [stage>=2,'圣人的左臂','按 F 旋开沙漠风墙、拨转戈壁风轮并展开古坛。','藏于沙海古石门青铜音印之后。'],
+      [stage>=3,'圣人的心脏','以心跳与胸口微光指引干涸泉眼的最后足迹。','封存于戈壁双层沉沙祭坛深处。'],
+      [hasFoxHat,'小雪狐帽','雪狐赠予的暖绒礼帽，在石阵会共鸣冬日旋律。','或许雪岭东崖的冷杉与白狐知道答案。'],
+      [hasMiniRay,'迷你沙鳐','流光伴飞伙伴，滑翔时会洒下星蓝光尾。','传闻与戈壁东缘的奇异蓝光有关。'],
+      [hasUltimateSpeed,'究极生物疾行','经红石石鬼面觉醒，常驻疾风般的奔跑速度。','传闻源自沙漠路旁那具渗出红芒的古棺。']
+    ];
+    left.innerHTML='<div class="j-head"><h3>旅人徽记</h3><small>已得 '+badges.filter(b=>b[0]).length+' / '+badges.length+'</small></div>'
+      +'<p class="j-intro">「每一份遗物与奇遇，都在手记里留下了独特的印记。」</p>'
+      +'<div class="j-badges">'+badges.map(([got,name,desc,hint])=>
+        '<div class="j-badge '+(got?'got':'locked')+'"><b>'+(got?'✦ '+name:'◇ ？？？')+'</b><span>'+(got?desc:hint)+'</span></div>'
+      ).join('')+'</div>';
+    right.innerHTML='<div class="j-head"><h3>随行速查</h3><small>按键与贴士</small></div>'
+      +'<p class="j-intro">「风沙起时不必慌张，随时按 Tab 翻开这本手记即可歇脚。」</p>'
+      +'<div class="j-list">'
+      +jCard('行路与御风','移动','now','W A S D 移动，按住 Shift 奔跑；Space 跳跃，高空下落按住 Space 御风滑翔，踩中上升风柱可高跃。')
+      +jCard('交互与昼夜','探索','now','靠近遗物、石碑、水闸或奇遇物件按 E 交互；在篝火、日晷、星仪旁按 T 切换白昼与黑夜。')
+      +jCard('遗物与石阵','能力','now','按 Q 启用左眼显迹，按 F 施展左臂回旋；在沙漠音乐石阵按 1–7 弹奏、Z / X / C 切音区。')
+      +jCard('手记与声音','系统','now','按 Tab 翻开或合上探险日志（A / D 或方向键翻折）；按 V 静音开关，按 Esc 暂停。')
+      +'</div>';
+  }
+  document.querySelectorAll('.j-tab').forEach(b=>{const on=Number(b.dataset.jtab)===journalTab;b.classList.toggle('active',on);if(on&&journal?.open)b.focus({preventScroll:true});});
+  left.scrollTop=0;right.scrollTop=0;
+  if($('jPageNo'))$('jPageNo').textContent='第 '+(journalTab+1)+' / 4 折';
+  if($('jPrev'))$('jPrev').disabled=journalTab<=0;
+  if($('jNext'))$('jNext').disabled=journalTab>=3;
+}
+function openJournal(tab=journalTab){
+  if(ended||page==='error'||!journal)return;
+  if(panel.open){panel.close();page='';}
+  audio?.setAmbient(0,false);
+  audio?.pageTurn('open');
+  paused=phase==='play';keys.clear();player.jumpUntil=-1;drag=null;unlock();page='journal';
+  renderJournal(tab,false);
+  if(!journal.open)journal.showModal();
+}
+function closeJournal(resume=true){
+  if(!journal?.open)return;
+  audio?.pageTurn('close');
+  journal.close();page='';paused=false;last=performance.now();
+  if(resume&&phase==='play'&&!ended)controlPointer();
+}
+function switchJournalTab(idx){
+  const next=clamp(idx,0,3);
+  if(next===journalTab)return;
+  audio?.pageTurn('flip');
+  renderJournal(next,true);
+}
+function hidePanel(resume=true){if(journal?.open){closeJournal(resume);return;}if(!panel.open)return;panel.close();page='';paused=false;last=performance.now();if(resume&&phase==='play'&&!ended)controlPointer();}
 function showPanel(type){
   if(ended&&type!=='end')return;
+  if(journal?.open){journal.close();page='';}
   audio?.setAmbient(0,false);
   paused=phase==='play';keys.clear();player.jumpUntil=-1;drag=null;unlock();page=type;
   $('sheetActions').replaceChildren();$('sheetBody').replaceChildren();$('close').hidden=type==='end'||type==='error';
-  const config={help:['操作说明','探索操作'],map:['勘探手记','探索路线'],pause:['探索暂停',region()],end:['勘探完成','泉眼苏醒'],error:['图形初始化','无法进入场景']};
+  const config={help:['操作说明','探索操作'],pause:['探索暂停',region()],end:['勘探完成','泉眼苏醒'],error:['图形初始化','无法进入场景']};
   $('sheetLabel').textContent=config[type][0];$('sheetTitle').textContent=config[type][1];
   if(type==='help'){
-    $('sheetBody').innerHTML='<dl><dt>W A S D</dt><dd>按镜头朝向移动旅人，按住 Shift 奔跑</dd><dt>Space</dt><dd>跳跃；高空下落时按住 Space 展开御风滑翔，踩中上升风柱可随时触发超级风跃</dd><dt>鼠标 / 方向键</dt><dd>绕旅人转动镜头。鼠标未锁定时按住左键拖动</dd><dt>滚轮</dt><dd>向上拉近，向下拉远</dd><dt>罗盘</dt><dd>文字显示镜头朝向与时段，金色标记指向下一目标，集齐遗体后改循心跳与胸口的光</dd><dt>E / T</dt><dd>拾取遗体、辨认足迹、查看石碑、点亮圣诞树/进入音乐石阵，或于篝火、日晷、星仪切换昼夜</dd><dt>1–7 / Z X C</dt><dd>在沙漠音乐石阵自由弹奏七个音符（Do–Si），Z / X / C 切换低音、中音、高音三挡</dd><dt>Q / F</dt><dd>用左眼显出足迹与裂隙（石门需在夜间察看），再用左臂旋开风沙</dd><dt>V / M / Esc</dt><dd>静音开关 / 查看地图 / 暂停探索</dd></dl>';
+    $('sheetBody').innerHTML='<dl><dt>W A S D</dt><dd>按镜头朝向移动旅人，按住 Shift 奔跑</dd><dt>Space</dt><dd>跳跃；高空下落时按住 Space 展开御风滑翔，踩中上升风柱可随时触发超级风跃</dd><dt>鼠标 / 方向键</dt><dd>绕旅人转动镜头。鼠标未锁定时按住左键拖动</dd><dt>滚轮</dt><dd>向上拉近，向下拉远</dd><dt>罗盘</dt><dd>文字显示镜头朝向与时段，金色标记指向下一目标，集齐遗体后改循心跳与胸口的光</dd><dt>E / T</dt><dd>拾取遗体、辨认足迹、查看石碑、点亮圣诞树/进入音乐石阵，或于篝火、日晷、星仪切换昼夜</dd><dt>1–7 / Z X C</dt><dd>在沙漠音乐石阵自由弹奏七个音符（Do–Si），Z / X / C 切换低音、中音、高音三挡</dd><dt>Q / F</dt><dd>用左眼显出足迹与裂隙（石门需在夜间察看），再用左臂旋开风沙</dd><dt>Tab</dt><dd>随时翻开/合上探险日志，查看三境流程、奇遇线索、水闸与石碑抄录</dd><dt>V / Esc</dt><dd>静音开关 / 暂停探索</dd></dl>';
     button(phase==='menu'?'返回':'继续探索',()=>hidePanel(),true);
     const modeLabel=()=>dragToLook?'鼠标模式 · 左键拖拽':'鼠标模式 · 锁定指针';
     button(modeLabel(),e=>{dragToLook=!dragToLook;e.currentTarget.textContent=modeLabel();});
-  }else if(type==='map'){
-    const fig=document.createElement('figure'),map=$('mapArt').content.cloneNode(true),cap=document.createElement('figcaption');
-    const eastRoute='塔前向东，经幡旁下坡，绕过废车到日晷。';
-    cap.textContent=phase==='play'&&stage!==1?region()+'　·　'+objectiveText():eastRoute;
-    fig.append(map,cap);$('sheetBody').append(fig);button(phase==='menu'?'返回':'继续探索',()=>hidePanel(),true);
   }else if(type==='pause'){
-    $('sheetBody').textContent='已找到 '+stage+' / 3 件圣人遗体，开启古渠水闸 '+openedSluices.size+' / '+(world.sluices?.length||3)+' 座，查阅铭文 '+foundSteles.size+' / '+world.steles.length+' 处，收集星光碎片 '+foundShards.size+' / '+world.shards.length+' 枚。';button('继续探索',()=>hidePanel(),true);button('操作说明',()=>showPanel('help'));
+    $('sheetBody').textContent='已找到 '+stage+' / 3 件圣人遗体，开启古渠水闸 '+openedSluices.size+' / '+(world.sluices?.length||3)+' 座，查阅铭文 '+foundSteles.size+' / '+world.steles.length+' 处，收集星光碎片 '+foundShards.size+' / '+world.shards.length+' 枚。';button('继续探索',()=>hidePanel(),true);button('探险日志',()=>openJournal());button('操作说明',()=>showPanel('help'));
   }else if(type==='end'){
     const mins=Math.floor(finishAt/60), secs=Math.round(finishAt%60).toString().padStart(2,'0');
     const sc=finaleSluices.length;
@@ -2216,7 +2402,12 @@ function frame(t){
   for(const part of pose.parts)renderer.draw(...part);
   renderer.finish(c,meshes.blowingSand);requestAnimationFrame(frame);
 }
-$('start').onclick=start;$('help').onclick=()=>showPanel('help');$('menuMap').onclick=$('gameMap').onclick=()=>showPanel('map');$('pause').onclick=()=>showPanel('pause');$('close').onclick=()=>hidePanel();if($('mute'))$('mute').onclick=toggleMute;
+$('start').onclick=start;$('help').onclick=()=>showPanel('help');if($('menuJournal'))$('menuJournal').onclick=()=>openJournal();if($('gameJournal'))$('gameJournal').onclick=()=>openJournal();$('pause').onclick=()=>showPanel('pause');$('close').onclick=()=>hidePanel();if($('mute'))$('mute').onclick=toggleMute;
+if($('journalClose'))$('journalClose').onclick=()=>closeJournal();
+if($('jPrev'))$('jPrev').onclick=()=>switchJournalTab(journalTab-1);
+if($('jNext'))$('jNext').onclick=()=>switchJournalTab(journalTab+1);
+document.querySelectorAll('.j-tab').forEach(btn=>btn.addEventListener('click',()=>switchJournalTab(Number(btn.dataset.jtab))));
+if(journal)journal.addEventListener('cancel',e=>{e.preventDefault();closeJournal();});
 if($('musicExit'))$('musicExit').onclick=()=>setMusicMode(false);
 if($('musicAutoBtn'))$('musicAutoBtn').onclick=e=>{e.stopPropagation();audio?.ensure();if(autoPlay)stopAutoPlay();else startAutoPlay();};
 if($('musicSong'))$('musicSong').onchange=()=>{if(autoPlay)startAutoPlay($('musicSong').value);};
@@ -2227,11 +2418,27 @@ if($('musicBar')){
 panel.addEventListener('cancel',e=>{e.preventDefault();if(page!=='end'&&page!=='error')hidePanel();});
 document.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.altKey||e.metaKey)return;
+  if(e.code==='Tab'){
+    if(ended||page==='error')return;
+    e.preventDefault();
+    if(e.repeat)return;
+    audio?.ensure();
+    if(journal?.open)closeJournal();else openJournal();
+    return;
+  }
+  if(journal?.open){
+    if(e.repeat)return;
+    if(e.code==='ArrowLeft'||e.code==='KeyA'){e.preventDefault();switchJournalTab(journalTab-1);return;}
+    if(e.code==='ArrowRight'||e.code==='KeyD'){e.preventDefault();switchJournalTab(journalTab+1);return;}
+    const tabNum=/^(?:Digit|Numpad)([1-4])$/.exec(e.code);
+    if(tabNum){switchJournalTab(Number(tabNum[1])-1);return;}
+    return;
+  }
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)&&phase==='play'&&!panel.open)e.preventDefault();
   if(e.repeat)return;
   audio?.ensure();
   if(e.code==='KeyV'&&phase==='play'&&!panel.open&&!ended){toggleMute();return;}
-  if(e.code==='KeyM'||e.code==='KeyH'){if(ended||page==='error')return;const target=e.code==='KeyM'?'map':'help';if(page===target)hidePanel();else showPanel(target);return;}
+  if(e.code==='KeyH'){if(ended||page==='error')return;if(page==='help')hidePanel();else showPanel('help');return;}
   if(panel.open||phase!=='play'||ended)return;
   if(nearMusicStones()){
     const numMatch=/^(?:Digit|Numpad)([1-7])$/.exec(e.code);
