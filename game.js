@@ -38,7 +38,7 @@ const world={
   ],
   gobiOverlook:{x:-10,z:-434,h:4.5},
   rv:{x:42,z:-432,yaw:-.58},
-  sarcophagus:{x:-44,z:-276,yaw:.42},
+  sarcophagus:{x:8,z:-244,yaw:-.35},
   pois:[
     {x:-14,z:6,title:'废弃探险营地',note:'前人留下的防风木架与补给箱，积雪已掩去大半。'},
     {x:-36,z:-46,title:'冰川断桥西阶',note:'十余米高的古石桥横跨百米雪谷却在中央断裂。可随时乘风柱跃上桥面：白昼需御风滑翔飞越断口，入夜后断口自凝星桥。'},
@@ -162,7 +162,7 @@ const musicSongs=[
     ],endBeat:20.8
   },
   {
-    id:'awaken',title:'Awaken（阿姨压一压 · 柱之男主题曲）',lockedTitle:'🔒 Awaken（沙漠砂岩古棺石鬼面解锁）',customTrack:'awaken',beat:.38,
+    id:'awake',title:'Awake（阿姨压一压 · 柱之男主题曲）',lockedTitle:'🔒 Awake（沙漠路边砂岩古棺石鬼面解锁）',customTrack:'awake',beat:.38,
     events:[
       [0.0,[[2,2]]],[0.5,[[3,2]]],[1.0,[[2,2]]],[1.4,[[1,2]]],[2.0,[[0,2]]],[2.5,[[6,1]]],[3.0,[[5,1],[5,0]]],
       [4.5,[[5,1],[5,0]]],[5.3,[[6,1]]],[5.8,[[0,2]]],[6.7,[[1,2]]],[7.3,[[0,2]]],[8.0,[[6,1]]],[8.5,[[5,1],[5,0]]],
@@ -445,8 +445,14 @@ function walkBounds(z){
   const dynamicW=terrain.corridorWidth?terrain.corridorWidth(z)+14:74;
   return {mid:axis+(world.pass.x-axis)*narrow,width:dynamicW*(1-narrow)+6.2*narrow};
 }
+let desertWarnAt=-10;
 function move(dx,dz){
   let z=clamp(player.z+dz,-542,46);
+  const desertBlock=stage<1?-128:-Infinity;
+  if(z<desertBlock){
+    z=desertBlock;
+    if(clock-desertWarnAt>2.8){desertWarnAt=clock;tell('前方沙海风沙遮天蔽日，盲目前进只会迷失方向！先登上断桥点亮高塔、取回「圣人的左眼」再南下。',3.8);}
+  }
   const opening=riftOpening(),gapWidth=4.4*opening-.36;
   const windLimit=!passed&&Math.abs(player.x+dx-world.pass.x)>gapWidth?Math.min(player.z,wallFront):-Infinity;
   if(z<windLimit){z=windLimit;if($('notice').textContent===''||clock>=msgUntil)tell(stage<2?'风沙挡住了路。先去石门找回圣人的左臂。':riftSeen?'裂隙就在眼前，按 F 旋开沙墙。':'按 Q 用左眼辨认沙墙裂隙。',2);}
@@ -457,7 +463,7 @@ function move(dx,dz){
     const ax=x-b.x,az=z-b.z,dist=Math.hypot(ax,az),safe=b.r+.28;
     if(dist<safe){const k=(safe-dist)/(dist||1);x+=ax*k;z+=az*k;}
   }
-  z=Math.max(z,windLimit);
+  z=Math.max(z,windLimit,desertBlock);
   x=clamp(x,bounds.mid-bounds.width,bounds.mid+bounds.width);
   // Slide along solid scenery, including the rock faces outside the marked trail.
   const canStep=(tx,tz)=>{
@@ -747,7 +753,7 @@ function startAutoPlay(songId){
   }
   if(!musicMode)setMusicMode(true);
   audio?.stopCustomTrack();
-  if(song.customTrack==='awaken')audio?.playAwakenTheme(false);
+  if(song.customTrack==='awake')audio?.playAwakenTheme(false);
   else if(song.customTrack==='breakingBad')audio?.playBreakingBadTheme();
   autoPlay={song,startAt:clock+.08,cursor:0};
   syncMusicSongs(song.id);
@@ -1065,7 +1071,7 @@ function collect(){
         }
         for(let k=0;k<30&&particles.length<renderer.maxParticles;k++){
           const a=k/30*Math.PI*2, spd=2.2+Math.random()*2.8;
-          particles.push({x:r0.x,y:ty+10.4,z:r0.z-4.4,vx:Math.cos(a)*spd,vy:1.4+Math.random()*2.2,vz:Math.sin(a)*spd,
+          particles.push({x:r0.x,y:ty+14.55,z:r0.z-4.4,vx:Math.cos(a)*spd,vy:1.4+Math.random()*2.2,vz:Math.sin(a)*spd,
             r:1.2,g:.96,b:.48,size:2.4,life:1.35,age:0,alpha:.96,grav:.8});
         }
         tell('双桥光束汇聚高塔灯塔，塔底寒冰应声碎裂！纵身御风滑翔回高塔下拾取「圣人的左眼」吧！',6.5);
@@ -1690,7 +1696,7 @@ function simulate(dt){
     }
     if(player.z>-150&&Math.random()<dt*3.5){
       const tx=world.relics[0].x, tz=world.relics[0].z-4.4;
-      spawnBurst('beacon',tx,terrain.height(tx,tz)+13.2,tz);
+      spawnBurst('beacon',tx,terrain.height(tx,tz)+17.5,tz);
     }
     if(world.campfire&&distance(player,world.campfire)<45){
       const cf=world.campfire, cy=terrain.height(cf.x,cf.z)+.22, nearF=distance(player,cf)<1.8;
@@ -1894,7 +1900,7 @@ function simulate(dt){
       }else if(mAge>=3.55){
         maskShattered=true;
         hasUltimateSpeed=true;
-        unlockedSongs.add('awaken');
+        unlockedSongs.add('awake');
         syncMusicSongs();
         audio?.calm();audio?.reveal();
         const sn=Math.sin(player.yaw), cs=Math.cos(player.yaw);
@@ -1907,7 +1913,7 @@ function simulate(dt){
             r:kind===0?.62:kind===1?1.28:1.2,g:kind===0?.66:kind===1?.22:.96,b:kind===0?.64:kind===1?.38:.44,
             size:kind===0?1.8:2.3,life:1.3+Math.random()*.5,age:0,alpha:.98,grav:kind===0?4.8:2.0});
         }
-        tell('石鬼面应声脱落粉碎！你获得了「究极生物」之力——移速与冲刺大幅提升，并解锁曲目：《Awaken（阿姨压一压）》！',6.5);
+        tell('石鬼面应声脱落粉碎！你获得了「究极生物」之力——移速与冲刺大幅提升，并解锁曲目：《Awake（阿姨压一压）》！',6.5);
         hud();
       }
     }
