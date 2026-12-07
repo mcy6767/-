@@ -2195,6 +2195,68 @@ body.music-focus #notice,#play:has(#musicBar:not([hidden])) #notice{bottom:calc(
     b.beam([0, 0.0, 0.54], [0, 0.02, 0.78], 0.018, tip);
   }
 
+  // Ancient Desert Sandstone Sarcophagus (JoJo Part 2 Stone Mask Easter Egg!)
+  function sarcophagusBase(b, w) {
+    if (!w.sarcophagus) return;
+    const { x, z, yaw = 0.42 } = w.sarcophagus, y = w.height(x, z);
+    const sn = Math.sin(yaw), cs = Math.cos(yaw);
+    const pt = (lx, ly, lz) => [x + lx * cs + lz * sn, y + ly, z - lx * sn + lz * cs];
+    // Stepped desert sandstone plinth
+    b.box(x, y - 0.30, z, 2.25, 0.42, 3.25, sandstone[2], yaw);
+    b.box(x, y + 0.12, z, 1.85, 0.16, 2.85, sandstone[0], yaw);
+    // Hollow stone sarcophagus walls (left, right, head, foot) + dark recessed bed
+    const [bx, by, bz] = pt(0, 0.28, 0);
+    b.box(bx, by, bz, 1.32, 0.28, 2.28, '#382a24', yaw);
+    for (const side of [-1, 1]) {
+      const [wx, wy, wz] = pt(side * 0.62, 0.28, 0);
+      b.box(wx, wy, wz, 0.22, 0.72, 2.48, sandstone[1], yaw);
+      const [tx, ty, tz] = pt(side * 0.74, 0.56, 0);
+      b.box(tx, ty, tz, 0.05, 0.14, 2.25, verdigris[0], yaw);
+    }
+    for (const end of [-1, 1]) {
+      const [ex, ey, ez] = pt(0, 0.28, end * 1.14);
+      b.box(ex, ey, ez, 1.46, 0.72, 0.22, sandstone[2], yaw);
+    }
+    // Corner bronze bosses
+    for (const sx of [-0.68, 0.68]) for (const sz of [-1.18, 1.18]) {
+      const [cx, cy, cz] = pt(sx, 0.96, sz);
+      b.box(cx, cy, cz, 0.16, 0.12, 0.16, brass, yaw);
+    }
+    block(w, x, z, 1.45, 1.4);
+  }
+
+  // Heavy carved sandstone sarcophagus lid (local origin at sarcophagus center ground)
+  function sarcophagusLid(b) {
+    b.box(0, 0.98, 0, 1.56, 0.20, 2.60, sandstone[0]);
+    b.box(0, 1.18, 0, 1.24, 0.14, 2.24, sandstone[3]);
+    b.box(0, 1.32, 0, 0.44, 0.08, 1.65, brass);
+    b.column(0, 1.38, -0.35, 0.26, 0.18, 0.08, 8, verdigris[0]);
+    b.column(0, 1.44, -0.35, 0.12, 0.04, 0.10, 6, '#e0354b');
+  }
+
+  // JoJo Part 2 Stone Mask inlaid with the radiant crimson Red Stone of Aja! (local -Z faces forward)
+  function stoneMask(b) {
+    const maskStone = '#7c8482', maskShade = '#58605f', maskHi = '#9aa3a0', fang = '#e6e8e2';
+    // Sculpted ancient stone faceplate & dramatic brow/cheekbones
+    b.box(0, 0, 0, 0.34, 0.44, 0.10, maskStone);
+    b.box(0, 0.12, -0.04, 0.36, 0.14, 0.08, maskHi);
+    b.box(0, -0.14, -0.02, 0.24, 0.16, 0.10, maskShade);
+    // Fierce glowing eye sockets & sculpted nose bridge
+    for (const s of [-1, 1]) {
+      b.box(s * 0.085, 0.06, -0.06, 0.08, 0.045, 0.04, '#1b1d20');
+      b.box(s * 0.085, 0.06, -0.075, 0.04, 0.022, 0.02, '#ff6e84');
+      // Carved Aztec cheek engravings & fangs
+      b.beam([s * 0.15, 0.14, -0.06], [s * 0.12, -0.12, -0.06], 0.025, maskShade);
+      b.tri([s * 0.055, -0.12, -0.07], [s * 0.095, -0.12, -0.07], [s * 0.075, -0.20, -0.08], fang);
+    }
+    b.box(0, -0.02, -0.065, 0.055, 0.14, 0.05, maskHi);
+    // Radiant faceted crimson RED STONE OF AJA inlaid at the forehead!
+    b.column(0, 0.14, -0.08, 0.075, 0.05, 0.05, 8, brassBright);
+    b.tri([0, 0.22, -0.12], [-0.055, 0.15, -0.095], [0.055, 0.15, -0.095], '#ff2442');
+    b.tri([0, 0.08, -0.12], [0.055, 0.15, -0.095], [-0.055, 0.15, -0.095], '#ff5e78');
+    b.box(0, 0.15, -0.105, 0.05, 0.05, 0.05, '#ff8fa0');
+  }
+
   function build(b, w) {
     flag(b, w);
     tower(b, w);
@@ -2212,6 +2274,7 @@ body.music-focus #notice,#play:has(#musicBar:not([hidden])) #notice{bottom:calc(
     snowPrismBase(b, w);
     gobiPuzzleBase(b, w);
     breakingBadRV(b, w);
+    sarcophagusBase(b, w);
     if (w.campfire) campfire(b, w, w.campfire.x, w.campfire.z);
     if (w.sundial) sundial(b, w, w.sundial.x, w.sundial.z);
     // Low octagonal carved trail markers (keep height <= 0.28 so glowing glyph chevrons stay clear)
@@ -2594,7 +2657,7 @@ body.music-focus #notice,#play:has(#musicBar:not([hidden])) #notice{bottom:calc(
     b.column(0, -0.02, 0, 0.21, 0.21, 0.04, 8, brassBright);
   }
 
-  window.TracesLandmarks = { build, buildFoliage, channelWater, relic, traveler, flame, sundialHand, bird, tumbleweed, shard, astrolabeRing, starBridge, christmasTreeLights, peaceApple, musicStoneLayout, musicStoneGlow, sluiceDoor, sluiceWheel, sluiceRune, oasisBloom, snowPrismCore, snowPrismBeam, towerAwakenBeam, eyeIceSeal, desertGateSeal, astrolabeStarBeam, windWheelRotor, windWheelVein, bluePowderPouch, miniSkyRay };
+  window.TracesLandmarks = { build, buildFoliage, channelWater, relic, traveler, flame, sundialHand, bird, tumbleweed, shard, astrolabeRing, starBridge, christmasTreeLights, peaceApple, musicStoneLayout, musicStoneGlow, sluiceDoor, sluiceWheel, sluiceRune, oasisBloom, snowPrismCore, snowPrismBeam, towerAwakenBeam, eyeIceSeal, desertGateSeal, astrolabeStarBeam, windWheelRotor, windWheelVein, bluePowderPouch, miniSkyRay, sarcophagusLid, stoneMask };
 })();
 
 
@@ -4859,6 +4922,189 @@ window.TracesScore = {
         });
       }
     }
+
+    stopCustomTrack() {
+      if (this._customNodes) {
+        for (const n of this._customNodes) { try { n.stop?.(); n.disconnect?.(); } catch {} }
+        this._customNodes = [];
+      }
+    }
+
+    _regCustom(node) {
+      if (!this._customNodes) this._customNodes = [];
+      this._customNodes.push(node);
+      return node;
+    }
+
+    // Authentic multi-track WebAudio synth for JoJo Part 2 "Awaken" (Pillar Men / 阿姨压一压)
+    // Uses exact Hijaz / Phrygian Dominant intervals + Middle-Eastern brassy reed lead + sub-bass drop + percussion!
+    playAwakenTheme(shortMode = false) {
+      if (!this.ensure() || this.muted) return 0;
+      this.stopCustomTrack();
+      const ctx = this.ctx, t0 = ctx.currentTime + 0.05;
+      const midi = m => 440 * (2 ** ((m - 69) / 12));
+      const lead = (m, start, dur, vol = 0.22, slideFrom = null) => {
+        const osc = this._regCustom(ctx.createOscillator());
+        const osc2 = this._regCustom(ctx.createOscillator());
+        const filt = this._regCustom(ctx.createBiquadFilter());
+        const g = this._regCustom(ctx.createGain());
+        osc.type = 'sawtooth'; osc2.type = 'triangle';
+        const f = midi(m);
+        if (slideFrom !== null) {
+          osc.frequency.setValueAtTime(midi(slideFrom), t0 + start);
+          osc.frequency.exponentialRampToValueAtTime(f, t0 + start + 0.065);
+          osc2.frequency.setValueAtTime(midi(slideFrom) * 1.004, t0 + start);
+          osc2.frequency.exponentialRampToValueAtTime(f * 1.004, t0 + start + 0.065);
+        } else {
+          osc.frequency.setValueAtTime(f, t0 + start);
+          osc2.frequency.setValueAtTime(f * 1.004, t0 + start);
+        }
+        filt.type = 'bandpass'; filt.frequency.setValueAtTime(Math.min(3400, f * 2.6), t0 + start); filt.Q.value = 2.2;
+        g.gain.setValueAtTime(0.0001, t0 + start);
+        g.gain.linearRampToValueAtTime(vol, t0 + start + 0.018);
+        g.gain.setValueAtTime(vol * 0.85, t0 + start + Math.max(0.02, dur - 0.05));
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + dur);
+        osc.connect(filt); osc2.connect(filt); filt.connect(g); g.connect(this.master);
+        osc.start(t0 + start); osc.stop(t0 + start + dur + 0.03);
+        osc2.start(t0 + start); osc2.stop(t0 + start + dur + 0.03);
+      };
+      const subBass = (m, start, dur, vol = 0.34) => {
+        const osc = this._regCustom(ctx.createOscillator()), g = this._regCustom(ctx.createGain());
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(midi(m), t0 + start);
+        g.gain.setValueAtTime(0.0001, t0 + start);
+        g.gain.linearRampToValueAtTime(vol, t0 + start + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + dur);
+        osc.connect(g); g.connect(this.master);
+        osc.start(t0 + start); osc.stop(t0 + start + dur + 0.03);
+      };
+      const kick = (start) => {
+        const osc = this._regCustom(ctx.createOscillator()), g = this._regCustom(ctx.createGain());
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(135, t0 + start);
+        osc.frequency.exponentialRampToValueAtTime(38, t0 + start + 0.14);
+        g.gain.setValueAtTime(0.36, t0 + start);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + 0.18);
+        osc.connect(g); g.connect(this.master);
+        osc.start(t0 + start); osc.stop(t0 + start + 0.2);
+      };
+
+      // Signature "AYAYAYAY~~" vocal-horn intro motif (E Hijaz: E5-F5-E5-D5-C5-B4-A4)
+      lead(76, 0.00, 0.22, 0.24, 74); // A-
+      lead(77, 0.20, 0.18, 0.25);     // YA-
+      lead(76, 0.36, 0.18, 0.24);     // YA-
+      lead(74, 0.52, 0.24, 0.23);     // YAY~
+      lead(72, 0.76, 0.18, 0.22);
+      lead(71, 0.94, 0.20, 0.22);
+      lead(69, 1.14, 0.52, 0.26, 71);
+      subBass(45, 0.00, 1.65, 0.28);
+
+      // Explosive Pillar Men Beat Drop (A Hijaz: A4-Bb4-C#5-D5-E5-F5-G#5-A5)
+      const drop = 1.72;
+      const bar1 = [
+        [69, 0.00, 0.28, 68], [70, 0.30, 0.18, null], [73, 0.48, 0.32, 70], [74, 0.82, 0.22, null],
+        [73, 1.06, 0.22, null], [70, 1.28, 0.22, null], [69, 1.50, 0.42, 70]
+      ];
+      for (const [m, d, dur, sl] of bar1) lead(m, drop + d, dur, 0.26, sl);
+      kick(drop + 0.0); kick(drop + 0.48); kick(drop + 0.96); kick(drop + 1.44);
+      subBass(45, drop + 0.0, 0.9, 0.36); subBass(46, drop + 0.96, 0.48, 0.34); subBass(45, drop + 1.44, 0.52, 0.36);
+      this.burstNoise(0.11, 'highpass', 1800, 1200, 1.0, 0.10, drop + 0.48);
+      this.burstNoise(0.11, 'highpass', 1800, 1200, 1.0, 0.10, drop + 1.44);
+
+      if (shortMode) return 3.75;
+
+      // Full auto-play second phrase: soaring climax Hijaz horn run + heavy bass drop!
+      const p2 = drop + 2.02;
+      const bar2 = [
+        [76, 0.00, 0.26, 74], [77, 0.26, 0.20, null], [80, 0.46, 0.34, 77], [81, 0.82, 0.38, null],
+        [80, 1.22, 0.20, null], [77, 1.42, 0.22, null], [76, 1.64, 0.26, null], [73, 1.90, 0.28, null],
+        [74, 2.18, 0.22, null], [70, 2.40, 0.22, null], [69, 2.64, 0.85, 70]
+      ];
+      for (const [m, d, dur, sl] of bar2) lead(m, p2 + d, dur, 0.26, sl);
+      for (const k of [0, 0.48, 0.96, 1.44, 1.92, 2.40, 2.64]) kick(p2 + k);
+      subBass(45, p2 + 0.0, 0.96, 0.36); subBass(48, p2 + 0.96, 0.96, 0.34); subBass(46, p2 + 1.92, 0.70, 0.34); subBass(45, p2 + 2.64, 0.95, 0.38);
+      return p2 + 3.7;
+    }
+
+    // Authentic multi-track WebAudio synth for Dave Porter's "Breaking Bad Theme"
+    // Resonator/dobro metallic slide guitar with pitch-bend glissandos + Western desert bass & rimshots!
+    playBreakingBadTheme() {
+      if (!this.ensure() || this.muted) return 0;
+      this.stopCustomTrack();
+      const ctx = this.ctx, t0 = ctx.currentTime + 0.05;
+      const midi = m => 440 * (2 ** ((m - 69) / 12));
+      const dobro = (m, start, dur, vol = 0.24, slideFrom = null, slideTime = 0.14) => {
+        const osc = this._regCustom(ctx.createOscillator());
+        const osc2 = this._regCustom(ctx.createOscillator());
+        const filt = this._regCustom(ctx.createBiquadFilter());
+        const g = this._regCustom(ctx.createGain());
+        osc.type = 'sawtooth'; osc2.type = 'triangle';
+        const f = midi(m);
+        if (slideFrom !== null) {
+          osc.frequency.setValueAtTime(midi(slideFrom), t0 + start);
+          osc.frequency.exponentialRampToValueAtTime(f, t0 + start + slideTime);
+          osc2.frequency.setValueAtTime(midi(slideFrom) * 2, t0 + start);
+          osc2.frequency.exponentialRampToValueAtTime(f * 2, t0 + start + slideTime);
+        } else {
+          osc.frequency.setValueAtTime(f, t0 + start);
+          osc2.frequency.setValueAtTime(f * 2, t0 + start);
+        }
+        // Metallic resonator guitar body resonance around 1.4kHz
+        filt.type = 'bandpass'; filt.frequency.setValueAtTime(1450, t0 + start); filt.Q.value = 1.65;
+        g.gain.setValueAtTime(0.0001, t0 + start);
+        g.gain.linearRampToValueAtTime(vol, t0 + start + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + dur);
+        osc.connect(filt); osc2.connect(filt); filt.connect(g); g.connect(this.master);
+        osc.start(t0 + start); osc.stop(t0 + start + dur + 0.04);
+        osc2.start(t0 + start); osc2.stop(t0 + start + dur + 0.04);
+      };
+      const drone = (m, start, dur, vol = 0.26) => {
+        const osc = this._regCustom(ctx.createOscillator()), g = this._regCustom(ctx.createGain());
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(midi(m), t0 + start);
+        g.gain.setValueAtTime(0.0001, t0 + start);
+        g.gain.linearRampToValueAtTime(vol, t0 + start + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + dur);
+        osc.connect(g); g.connect(this.master);
+        osc.start(t0 + start); osc.stop(t0 + start + dur + 0.04);
+      };
+      const tom = (start, pitch = 96) => {
+        const osc = this._regCustom(ctx.createOscillator()), g = this._regCustom(ctx.createGain());
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(pitch, t0 + start);
+        osc.frequency.exponentialRampToValueAtTime(42, t0 + start + 0.16);
+        g.gain.setValueAtTime(0.28, t0 + start);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + 0.22);
+        osc.connect(g); g.connect(this.master);
+        osc.start(t0 + start); osc.stop(t0 + start + 0.24);
+      };
+
+      // Iconic D-minor / Phrygian Breaking Bad slide guitar riff!
+      drone(38, 0.0, 4.2, 0.26); // Low D2 desert drone
+      drone(45, 0.0, 4.2, 0.16); // A2 fifth drone
+      dobro(50, 0.05, 1.15, 0.26);               // Open D3 twang
+      dobro(57, 0.55, 0.65, 0.22);               // A3
+      dobro(62, 0.95, 1.35, 0.28, 60, 0.16);     // C4 -> slide up to D4!
+      dobro(66, 2.05, 1.15, 0.26, 65, 0.18);     // F4 -> bluesy slide to F#4!
+      dobro(62, 2.95, 1.10, 0.26, 65, 0.14);     // slide back down to D4
+      tom(0.05, 92); tom(1.45, 84); tom(2.05, 98); tom(3.45, 82);
+      this.burstNoise(0.05, 'bandpass', 2200, 1400, 2.0, 0.09, 0.95);
+      this.burstNoise(0.05, 'bandpass', 2200, 1400, 2.0, 0.09, 2.95);
+
+      // Second iconic phrase: high metallic slide + ominous low D-A-D resolution
+      const p2 = 4.25;
+      drone(38, p2, 4.4, 0.28);
+      drone(46, p2 + 1.5, 1.2, 0.20); // Bb2 tension
+      drone(45, p2 + 2.7, 1.8, 0.22); // A2 -> D2
+      dobro(69, p2 + 0.05, 1.05, 0.27, 67, 0.16); // G4 -> slide to A4
+      dobro(74, p2 + 0.85, 1.25, 0.28, 72, 0.18); // C5 -> slide to D5!
+      dobro(70, p2 + 1.85, 0.95, 0.24, 72, 0.14); // Bb4 bend
+      dobro(69, p2 + 2.55, 0.85, 0.25);           // A4
+      dobro(62, p2 + 3.20, 1.65, 0.30, 65, 0.16); // Final D4 twang
+      dobro(50, p2 + 3.22, 1.75, 0.26);           // Low D3 octave
+      tom(p2 + 0.05, 95); tom(p2 + 1.85, 88); tom(p2 + 3.20, 108);
+      return p2 + 5.1;
+    }
   }
 
   window.TracesAudio = SoundEngine;
@@ -4905,6 +5151,7 @@ const world={
   ],
   gobiOverlook:{x:-10,z:-434,h:4.5},
   rv:{x:42,z:-432,yaw:-.58},
+  sarcophagus:{x:-44,z:-276,yaw:.42},
   pois:[
     {x:-14,z:6,title:'废弃探险营地',note:'前人留下的防风木架与补给箱，积雪已掩去大半。'},
     {x:-36,z:-46,title:'冰川断桥西阶',note:'十余米高的古石桥横跨百米雪谷却在中央断裂。可随时乘风柱跃上桥面：白昼需御风滑翔飞越断口，入夜后断口自凝星桥。'},
@@ -4974,6 +5221,7 @@ let riftSeen=false,riftDistance=Infinity,lastBeat=-100,nextBeat=0,springAwake=fa
 let treeLit=false,hasApple=false,hasFoxHat=false,treeFxAt=-100,treePeakDone=false,foxFxAt=-100,foxFxOrigin=null;
 let rvChecked=false,rvCutUntil=-100,rvDropDone=false,bluePouchDropped=false,hasBluePowder=false,hasMiniRay=false,rayFxAt=-100,rayFxOrigin=null;
 const miniRayPos={x:0,y:0,z:0,yaw:0};
+let sarcOpen=false,sarcOpenAt=-100,maskTaken=false,maskAwakenAt=-100,maskShattered=false,hasUltimateSpeed=false;
 let musicMode=false,musicReg=1,musicLayout=[];
 const stoneHitAt=[-10,-10,-10,-10,-10,-10,-10],stoneHitReg=[1,1,1,1,1,1,1],musicKeyTimers={};
 const musicSongs=[
@@ -5020,16 +5268,19 @@ const musicSongs=[
     ],endBeat:49.5
   },
   {
-    id:'breakingBad',title:'Breaking Bad Theme（绝命毒师主题曲）',lockedTitle:'🔒 Breaking Bad Theme（戈壁房车彩蛋解锁）',beat:.34,
+    id:'breakingBad',title:'Breaking Bad Theme（绝命毒师原曲风）',lockedTitle:'🔒 Breaking Bad Theme（戈壁房车彩蛋解锁）',customTrack:'breakingBad',beat:.45,
     events:[
-      [0,[[1,0],[5,0]]],[1.5,[[1,1]]],[2.5,[[3,1]]],[3.0,[[2,1]]],
-      [4.0,[[1,0],[5,1]]],[5.5,[[0,2]]],[6.5,[[1,2],[1,0]]],[8.0,[[5,1],[5,0]]],
-      [9.5,[[4,1]]],[10.5,[[3,1]]],[11.5,[[2,1]]],[12.5,[[1,1],[1,0]]],
-      [14.0,[[5,0]]],[15.0,[[1,1]]],[16.0,[[1,0],[5,1],[1,2]]],
-      [17.5,[[0,2]]],[18.5,[[1,2]]],[19.5,[[2,2]]],[20.5,[[1,2],[1,0]]],
-      [21.5,[[5,1]]],[22.5,[[4,1]]],[23.5,[[3,1],[3,0]]],[24.5,[[2,1]]],
-      [25.5,[[1,1],[1,0]]],[27.0,[[5,0]]],[28.0,[[1,0],[5,0],[1,1],[5,1],[1,2]]]
-    ],endBeat:32.0
+      [0.1,[[1,0],[5,0]]],[1.2,[[5,0]]],[2.1,[[1,1]]],[4.5,[[3,1]]],[6.5,[[1,1]]],
+      [9.5,[[5,1]]],[11.3,[[1,2]]],[13.5,[[6,1]]],[15.1,[[5,1]]],[16.6,[[1,1],[1,0]]]
+    ],endBeat:20.8
+  },
+  {
+    id:'awaken',title:'Awaken（阿姨压一压 · 柱之男主题曲）',lockedTitle:'🔒 Awaken（沙漠砂岩古棺石鬼面解锁）',customTrack:'awaken',beat:.38,
+    events:[
+      [0.0,[[2,2]]],[0.5,[[3,2]]],[1.0,[[2,2]]],[1.4,[[1,2]]],[2.0,[[0,2]]],[2.5,[[6,1]]],[3.0,[[5,1],[5,0]]],
+      [4.5,[[5,1],[5,0]]],[5.3,[[6,1]]],[5.8,[[0,2]]],[6.7,[[1,2]]],[7.3,[[0,2]]],[8.0,[[6,1]]],[8.5,[[5,1],[5,0]]],
+      [9.8,[[2,2],[5,0]]],[10.5,[[3,2]]],[11.0,[[4,2]]],[12.0,[[5,2],[0,0]]],[13.0,[[4,2]]],[13.6,[[3,2]]],[14.2,[[2,2]]],[15.5,[[5,1],[5,0],[5,2]]]
+    ],endBeat:19.8
   }
 ];
 const unlockedSongs=new Set(['desertWind']);
@@ -5137,6 +5388,8 @@ function reset(){
   riftSeen=false;riftDistance=Infinity;marksSeen=0;marksAligned=false;sandOpenedAt=null;lastBeat=-100;nextBeat=0;springAwake=false;desertDawnDone=false;echo=[0,0,0];finalShot=null;
   treeLit=false;hasApple=false;hasFoxHat=false;treeFxAt=-100;treePeakDone=false;foxFxAt=-100;foxFxOrigin=null;
   rvChecked=false;rvCutUntil=-100;rvDropDone=false;bluePouchDropped=false;hasBluePowder=false;hasMiniRay=false;rayFxAt=-100;rayFxOrigin=null;
+  sarcOpen=false;sarcOpenAt=-100;maskTaken=false;maskAwakenAt=-100;maskShattered=false;hasUltimateSpeed=false;
+  audio?.stopCustomTrack();
   if($('rvCurtain'))$('rvCurtain').classList.remove('show');
   musicMode=false;musicReg=1;stoneHitAt.fill(-10);stoneHitReg.fill(1);
   unlockedSongs.clear();unlockedSongs.add('desertWind');autoPlay=null;
@@ -5533,6 +5786,9 @@ function nearRay(){
   }
   return best;
 }
+function nearSarcophagus(){
+  return world.sarcophagus&&distance(player,world.sarcophagus)<=3.6?world.sarcophagus:null;
+}
 function nearMusicStones(){
   return world.musicStones&&distance(player,world.musicStones)<=9.8?world.musicStones:null;
 }
@@ -5590,6 +5846,7 @@ function syncMusicSongs(selectId=null){
   }
 }
 function stopAutoPlay(){
+  audio?.stopCustomTrack();
   if(!autoPlay)return;
   autoPlay=null;
   syncMusicSongs();
@@ -5602,7 +5859,10 @@ function startAutoPlay(songId){
     return;
   }
   if(!musicMode)setMusicMode(true);
-  autoPlay={song,startAt:clock+.15,cursor:0};
+  audio?.stopCustomTrack();
+  if(song.customTrack==='awaken')audio?.playAwakenTheme(false);
+  else if(song.customTrack==='breakingBad')audio?.playBreakingBadTheme();
+  autoPlay={song,startAt:clock+.08,cursor:0};
   syncMusicSongs(song.id);
   if(song.id==='starScore'&&!desertSealBroken&&tod<.72){
     tell('已自动演奏《星仪古谱》，但白昼风沙吞没了回响——请切至黑夜后再奏即可震碎石门封印。',5);
@@ -5617,10 +5877,10 @@ function updateAutoPlay(){
   const elapsed=clock-startAt;
   while(autoPlay.cursor<song.events.length&&elapsed>=song.events[autoPlay.cursor][0]*song.beat){
     const notes=song.events[autoPlay.cursor][1];
-    // Sync HUD register indicator to the melody (highest) note in the chord
     const leadReg=notes.reduce((m,n)=>Math.max(m,n[1]),0);
     if(leadReg!==musicReg)setMusicReg(leadReg,true);
-    for(const [noteIdx,reg] of notes)playMusicNote(noteIdx,reg,true);
+    const silentAudio=!!song.customTrack;
+    for(const [noteIdx,reg] of notes)playMusicNote(noteIdx,reg,true,silentAudio);
     if(song.id==='starScore'&&autoPlay.cursor<4&&!desertSealBroken&&tod>=.72){
       sealStep=autoPlay.cursor+1;
       syncSealHint();
@@ -5663,9 +5923,9 @@ function setMusicMode(on){
   }
   hud();
 }
-function playMusicNote(idx,reg=musicReg,fromAuto=false){
+function playMusicNote(idx,reg=musicReg,fromAuto=false,silentAudio=false){
   if(idx<0||idx>6)return;
-  audio?.playStoneNote(idx,reg);
+  if(!silentAudio)audio?.playStoneNote(idx,reg);
   stoneHitAt[idx]=clock;
   stoneHitReg[idx]=reg;
   // Track manual 4-note Star Score (Mid 1 -> Mid 3 -> Mid 5 -> High 1) during Night to break the Desert Gate seal!
@@ -5839,6 +6099,31 @@ function collect(){
     }
     hud();return;
   }
+  const sarc=nearSarcophagus();
+  if(sarc){
+    faceTarget={x:sarc.x,z:sarc.z,until:clock+.55};
+    actionType='pick';actionUntil=clock+.55;
+    const sy=terrain.height(sarc.x,sarc.z);
+    if(!sarcOpen){
+      sarcOpen=true;sarcOpenAt=clock;
+      audio?.sluiceOpen(1);
+      spawnBurst('windWave',sarc.x,sy+.95,sarc.z);
+      tell('沉重的砂岩棺盖被推开，里面静卧着一具镶嵌「艾哲红石」的古老石鬼面！再按 E 戴在脸上。',5.5);
+    }else if(!maskTaken){
+      maskTaken=true;maskAwakenAt=clock;maskShattered=false;
+      audio?.playAwakenTheme(true);
+      for(let i=0;i<36&&particles.length<renderer.maxParticles;i++){
+        const a=i/36*Math.PI*2;
+        particles.push({x:player.x+Math.cos(a)*.5,y:player.y+1.65,z:player.z+Math.sin(a)*.5,
+          vx:Math.cos(a)*2.6,vy:1.6+Math.random()*1.8,vz:Math.sin(a)*2.6,
+          r:1.25,g:i%2?.24:.88,b:i%2?.36:.38,size:2.2,life:1.25,age:0,alpha:.98,grav:.8});
+      }
+      tell('石鬼面与艾哲红石在脸上迸发炽烈红光——「阿姨压一压」！！',4.2);
+    }else{
+      tell('古老的砂岩棺椁已经空了，体内的「究极生物」之力仍在奔涌。',3.5);
+    }
+    hud();return;
+  }
   const tree=nearChristmasTree();
   if(tree){
     faceTarget={x:tree.x,z:tree.z,until:clock+.55};
@@ -5978,23 +6263,25 @@ function hud(){
   const nearFeedRay=!ended&&hasBluePowder&&!nearGiftFox?nearRay():null;
   const nearPouch=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay?nearBluePouch():null;
   const nearRvDoor=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch?nearRV():null;
-  const nearTree=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor?nearChristmasTree():null;
-  const nearMusic=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearTree?nearMusicStones():null;
-  const nearPr=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearTree&&!nearMusic?nearSnowPrism():null;
+  const nearSarc=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor?nearSarcophagus():null;
+  const nearTree=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearSarc?nearChristmasTree():null;
+  const nearMusic=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearSarc&&!nearTree?nearMusicStones():null;
+  const nearPr=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearSarc&&!nearTree&&!nearMusic?nearSnowPrism():null;
   const nearWh=!ended&&stage===2&&passed&&sandOpenedAt===null&&!nearRelic?nearGobiWheel():null;
-  const nearSl=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearTree&&!nearMusic&&!nearPr&&!nearWh?nearSluice():null;
+  const nearSl=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearSarc&&!nearTree&&!nearMusic&&!nearPr&&!nearWh?nearSluice():null;
   const sealCutActive=(desertSealBroken&&clock-sealBeamAt>=0&&clock-sealBeamAt<3.9)||(sandOpenedAt!==null&&clock-heartCutAt>=0&&clock-heartCutAt<3.6)||(clock<rvCutUntil);
   if(musicMode&&!nearMusic)setMusicMode(false);
   if($('musicBar')){$('musicBar').hidden=!nearMusic||ended||phase!=='play'||sealCutActive;if(nearMusic&&!sealCutActive)syncSealHint();}
-  const stele=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearTree&&!nearMusic&&!nearPr&&!nearWh&&!nearSl?nearStele():null;
-  const timeAnchor=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearTree&&!nearMusic&&!nearPr&&!nearWh&&!nearSl&&!stele?nearTimeAnchor():null;
-  const poi=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearTree&&!nearMusic&&!nearPr&&!nearWh&&!nearSl&&!stele&&!timeAnchor?nearPoi():null;
-  $('prompt').hidden=sealCutActive||(!nearTrack&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearTree&&!(nearMusic&&!musicMode)&&!nearPr&&!nearWh&&!nearSl&&!stele&&!timeAnchor&&!poi);
+  const stele=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearSarc&&!nearTree&&!nearMusic&&!nearPr&&!nearWh&&!nearSl?nearStele():null;
+  const timeAnchor=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearSarc&&!nearTree&&!nearMusic&&!nearPr&&!nearWh&&!nearSl&&!stele?nearTimeAnchor():null;
+  const poi=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearSarc&&!nearTree&&!nearMusic&&!nearPr&&!nearWh&&!nearSl&&!stele&&!timeAnchor?nearPoi():null;
+  $('prompt').hidden=sealCutActive||(!nearTrack&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearSarc&&!nearTree&&!(nearMusic&&!musicMode)&&!nearPr&&!nearWh&&!nearSl&&!stele&&!timeAnchor&&!poi);
   if(nearTrack)$('prompt').innerHTML='<kbd>E</kbd> 辨认最后的足迹';
   else if(nearGiftFox)$('prompt').innerHTML='<kbd>E</kbd> 将平安果送给雪狐';
   else if(nearFeedRay)$('prompt').innerHTML='<kbd>E</kbd> 对沙鳐使用蓝色晶体粉末';
   else if(nearPouch)$('prompt').innerHTML='<kbd>E</kbd> 拾取房车门前的蓝色晶体粉末';
   else if(nearRvDoor)$('prompt').innerHTML=rvChecked?'<kbd>E</kbd> 察看戈壁复古房车':'<kbd>E</kbd> 打开房车车门查看';
+  else if(nearSarc)$('prompt').innerHTML=!sarcOpen?'<kbd>E</kbd> 推开古老砂岩棺盖':!maskTaken?'<kbd>E</kbd> 戴上镶嵌艾哲红石的石鬼面':'<kbd>E</kbd> 察看空砂岩古棺';
   else if(nearTree)$('prompt').innerHTML=treeLit?(hasApple?'<kbd>E</kbd> 欣赏发光圣诞树':'<kbd>E</kbd> 触摸圣诞树'):'<kbd>E</kbd> 点亮圣诞树并领取平安果';
   else if(nearMusic&&!musicMode)$('prompt').innerHTML='<kbd>E</kbd> 进入音乐石阵自由演奏（1–7 弹奏 · Z/X/C 切音区）';
   else if(nearPr)$('prompt').innerHTML=litPrisms.has(nearPr.i)?'<kbd>E</kbd> 察看已点亮的'+nearPr.p.label:'<kbd>E</kbd> 唤醒'+nearPr.p.label+'（'+litPrisms.size+' / 2）';
@@ -6053,6 +6340,8 @@ function createMeshes(){
   const appleMesh=landmarks.peaceApple?renderer.mesh(b=>landmarks.peaceApple(b)):null;
   const bluePouchMesh=landmarks.bluePowderPouch?renderer.mesh(b=>landmarks.bluePowderPouch(b)):null;
   const miniRayMesh=landmarks.miniSkyRay?renderer.mesh(b=>landmarks.miniSkyRay(b)):null;
+  const sarcLidMesh=landmarks.sarcophagusLid?renderer.mesh(b=>landmarks.sarcophagusLid(b)):null;
+  const stoneMaskMesh=landmarks.stoneMask?renderer.mesh(b=>landmarks.stoneMask(b)):null;
   const astrolabeRing=landmarks.astrolabeRing?renderer.mesh(b=>landmarks.astrolabeRing(b)):null;
   let starBridgeGrid=null;
   const starBridge=landmarks.starBridge?renderer.mesh(b=>{landmarks.starBridge(b,world);starBridgeGrid=new terrain.SurfaceGrid(b.data);}):null;
@@ -6100,7 +6389,7 @@ function createMeshes(){
       for(let j=1;j<rings;j++)b.quad(point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1),color);
     }
   });
-  return {stat,foliage,items,groundRunes,floatRunes,outerPetals,innerPetals,windWheelRotor,windWheelVeins,flame,sundialHand,bird,tumbleweed,shard,faunaMeshes,treeLights,musicStoneGlows,sluiceDoor,sluiceWheel,sluiceRunes,oasisBlooms,prismCores,prismBeams,towerAwakenBeam,eyeIceSeal,desertGateSeal,astrolabeStarBeam,appleMesh,bluePouchMesh,miniRayMesh,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler};
+  return {stat,foliage,items,groundRunes,floatRunes,outerPetals,innerPetals,windWheelRotor,windWheelVeins,flame,sundialHand,bird,tumbleweed,shard,faunaMeshes,treeLights,musicStoneGlows,sluiceDoor,sluiceWheel,sluiceRunes,oasisBlooms,prismCores,prismBeams,towerAwakenBeam,eyeIceSeal,desertGateSeal,astrolabeStarBeam,appleMesh,bluePouchMesh,miniRayMesh,sarcLidMesh,stoneMaskMesh,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler};
 }
 function drawTrail(routes,end,age){
   for(let i=0;i<routes.length;i++){
@@ -6400,7 +6689,8 @@ function simulate(dt){
   // Smooth downhill skiing / sand-surfing momentum across the 560m basins!
   const downhillSurf=climb<-.06&&sprint?(1+Math.min(.52,-climb*1.65)):1;
   const slopeFactor=climb>0?1/(1+climb*.38):(1+Math.min(.22,-climb*.25))*downhillSurf;
-  const maxSpeed=player.gliding?(sprint?15.5:13.4):(sprint?11.6:6.4)*slopeFactor;
+  const ultBoost=hasUltimateSpeed?1.55:1;
+  const maxSpeed=(player.gliding?(sprint?15.5:13.4):(sprint?11.6:6.4)*slopeFactor)*ultBoost;
   const tx=ix*maxSpeed, tz=iz*maxSpeed;
   const traction=player.grounded?(surf==='snow'?25:surf==='sand'?21:32):(player.gliding?10.5:7.2);
   const damp=player.grounded?(surf==='snow'?8.5:surf==='sand'?10.5:12.5):(player.gliding?1.6:.85);
@@ -6704,6 +6994,43 @@ function simulate(dt){
           r:.42,g:.96,b:1.25,size:1.35,life:.75,age:0,alpha:.78,grav:.05});
       }
     }
+    // JoJo Part 2 Stone Mask awakening vortex -> dramatic shatter -> Ultimate Lifeform speed boost!
+    if(maskTaken&&!maskShattered){
+      const mAge=clock-maskAwakenAt;
+      if(mAge>=0&&mAge<3.55){
+        if(Math.random()<dt*36&&particles.length<renderer.maxParticles){
+          const a=clock*8.5+Math.random()*6.28, r=.65+Math.random()*.55, crim=Math.random()<.65;
+          particles.push({x:player.x+Math.cos(a)*r,y:player.y+.4+Math.random()*1.6,z:player.z+Math.sin(a)*r,
+            vx:-Math.sin(a)*2.2,vy:2.4+Math.random()*1.8,vz:Math.cos(a)*2.2,
+            r:crim?1.25:1.2,g:crim?.22:.92,b:crim?.36:.42,size:2.0+Math.random()*.7,life:.85,age:0,alpha:.96,grav:-.4});
+        }
+      }else if(mAge>=3.55){
+        maskShattered=true;
+        hasUltimateSpeed=true;
+        unlockedSongs.add('awaken');
+        syncMusicSongs();
+        audio?.calm();audio?.reveal();
+        const sn=Math.sin(player.yaw), cs=Math.cos(player.yaw);
+        const fx=player.x+sn*.28, fy=player.y+1.66, fz=player.z-cs*.28;
+        for(let i=0;i<60&&particles.length<renderer.maxParticles;i++){
+          const phi=Math.acos(1-2*(i+.5)/60), th=i*2.39996, spd=2.4+Math.random()*4.0;
+          const kind=i%3; // 0: stone shard, 1: crimson Aja crystal, 2: golden aura
+          particles.push({x:fx,y:fy,z:fz,
+            vx:Math.sin(phi)*Math.cos(th)*spd,vy:Math.cos(phi)*spd+1.4,vz:Math.sin(phi)*Math.sin(th)*spd,
+            r:kind===0?.62:kind===1?1.28:1.2,g:kind===0?.66:kind===1?.22:.96,b:kind===0?.64:kind===1?.38:.44,
+            size:kind===0?1.8:2.3,life:1.3+Math.random()*.5,age:0,alpha:.98,grav:kind===0?4.8:2.0});
+        }
+        tell('石鬼面应声脱落粉碎！你获得了「究极生物」之力——移速与冲刺大幅提升，并解锁曲目：《Awaken（阿姨压一压）》！',6.5);
+        hud();
+      }
+    }
+    // Crimson-gold speed trail when sprinting with Ultimate Lifeform speed boost!
+    if(hasUltimateSpeed&&speedNow>8.5&&Math.random()<dt*22&&particles.length<renderer.maxParticles){
+      const crim=Math.random()<.55;
+      particles.push({x:player.x+(Math.random()-.5)*.45,y:player.y+.35+Math.random()*1.2,z:player.z+(Math.random()-.5)*.45,
+        vx:-player.vx*.12,vy:.45,vz:-player.vz*.12,
+        r:crim?1.25:1.2,g:crim?.25:.92,b:crim?.38:.44,size:1.6,life:.55,age:0,alpha:.85,grav:.2});
+    }
     if(wildlife&&fauna){
     wildlife.update(fauna,dt,{player,world,terrain,tod,scanAge:clock-scanAt,scanOrigin:echo,clock,stage,particles,maxParticles:renderer.maxParticles,hasApple,hasBluePowder});
   }
@@ -6969,6 +7296,19 @@ function frame(t){
   }
   if(hasMiniRay&&meshes.miniRayMesh&&!menu){
     renderer.draw(meshes.miniRayMesh,4,[miniRayPos.x,miniRayPos.y,miniRayPos.z],-miniRayPos.yaw,Math.sin(now*2.6)*.10,Math.sin(now*3.4)*.18);
+  }
+  if(world.sarcophagus&&meshes.sarcLidMesh){
+    const sc=world.sarcophagus, sy=terrain.height(sc.x,sc.z), yaw=sc.yaw||.42, sn=Math.sin(yaw), cs=Math.cos(yaw);
+    const tLid=sarcOpen?clamp((clock-sarcOpenAt)/1.15,0,1):0, slide=tLid*tLid*(3-2*tLid);
+    renderer.draw(meshes.sarcLidMesh,0,[sc.x+cs*1.28*slide,sy-.18*slide,sc.z-sn*1.28*slide],yaw,0,-slide*.22);
+    if(sarcOpen&&!maskTaken&&meshes.stoneMaskMesh){
+      renderer.draw(meshes.stoneMaskMesh,4,[sc.x,sy+.98+Math.sin(now*2.8)*.08,sc.z],yaw+now*.6,.15,0);
+    }
+  }
+  if(maskTaken&&!maskShattered&&meshes.stoneMaskMesh&&!menu){
+    const sn=Math.sin(player.yaw), cs=Math.cos(player.yaw);
+    const shake=clock-maskAwakenAt>2.6?Math.sin(now*48)*.03:0;
+    renderer.draw(meshes.stoneMaskMesh,4,[player.x+sn*.24+shake,player.y+1.66,player.z-cs*.24],-player.yaw,0,0);
   }
   if(wildlife&&fauna&&meshes.faunaMeshes){
     wildlife.draw(fauna,meshes.faunaMeshes,renderer,now,menu?0:tod);

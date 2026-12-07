@@ -1530,6 +1530,68 @@
     b.beam([0, 0.0, 0.54], [0, 0.02, 0.78], 0.018, tip);
   }
 
+  // Ancient Desert Sandstone Sarcophagus (JoJo Part 2 Stone Mask Easter Egg!)
+  function sarcophagusBase(b, w) {
+    if (!w.sarcophagus) return;
+    const { x, z, yaw = 0.42 } = w.sarcophagus, y = w.height(x, z);
+    const sn = Math.sin(yaw), cs = Math.cos(yaw);
+    const pt = (lx, ly, lz) => [x + lx * cs + lz * sn, y + ly, z - lx * sn + lz * cs];
+    // Stepped desert sandstone plinth
+    b.box(x, y - 0.30, z, 2.25, 0.42, 3.25, sandstone[2], yaw);
+    b.box(x, y + 0.12, z, 1.85, 0.16, 2.85, sandstone[0], yaw);
+    // Hollow stone sarcophagus walls (left, right, head, foot) + dark recessed bed
+    const [bx, by, bz] = pt(0, 0.28, 0);
+    b.box(bx, by, bz, 1.32, 0.28, 2.28, '#382a24', yaw);
+    for (const side of [-1, 1]) {
+      const [wx, wy, wz] = pt(side * 0.62, 0.28, 0);
+      b.box(wx, wy, wz, 0.22, 0.72, 2.48, sandstone[1], yaw);
+      const [tx, ty, tz] = pt(side * 0.74, 0.56, 0);
+      b.box(tx, ty, tz, 0.05, 0.14, 2.25, verdigris[0], yaw);
+    }
+    for (const end of [-1, 1]) {
+      const [ex, ey, ez] = pt(0, 0.28, end * 1.14);
+      b.box(ex, ey, ez, 1.46, 0.72, 0.22, sandstone[2], yaw);
+    }
+    // Corner bronze bosses
+    for (const sx of [-0.68, 0.68]) for (const sz of [-1.18, 1.18]) {
+      const [cx, cy, cz] = pt(sx, 0.96, sz);
+      b.box(cx, cy, cz, 0.16, 0.12, 0.16, brass, yaw);
+    }
+    block(w, x, z, 1.45, 1.4);
+  }
+
+  // Heavy carved sandstone sarcophagus lid (local origin at sarcophagus center ground)
+  function sarcophagusLid(b) {
+    b.box(0, 0.98, 0, 1.56, 0.20, 2.60, sandstone[0]);
+    b.box(0, 1.18, 0, 1.24, 0.14, 2.24, sandstone[3]);
+    b.box(0, 1.32, 0, 0.44, 0.08, 1.65, brass);
+    b.column(0, 1.38, -0.35, 0.26, 0.18, 0.08, 8, verdigris[0]);
+    b.column(0, 1.44, -0.35, 0.12, 0.04, 0.10, 6, '#e0354b');
+  }
+
+  // JoJo Part 2 Stone Mask inlaid with the radiant crimson Red Stone of Aja! (local -Z faces forward)
+  function stoneMask(b) {
+    const maskStone = '#7c8482', maskShade = '#58605f', maskHi = '#9aa3a0', fang = '#e6e8e2';
+    // Sculpted ancient stone faceplate & dramatic brow/cheekbones
+    b.box(0, 0, 0, 0.34, 0.44, 0.10, maskStone);
+    b.box(0, 0.12, -0.04, 0.36, 0.14, 0.08, maskHi);
+    b.box(0, -0.14, -0.02, 0.24, 0.16, 0.10, maskShade);
+    // Fierce glowing eye sockets & sculpted nose bridge
+    for (const s of [-1, 1]) {
+      b.box(s * 0.085, 0.06, -0.06, 0.08, 0.045, 0.04, '#1b1d20');
+      b.box(s * 0.085, 0.06, -0.075, 0.04, 0.022, 0.02, '#ff6e84');
+      // Carved Aztec cheek engravings & fangs
+      b.beam([s * 0.15, 0.14, -0.06], [s * 0.12, -0.12, -0.06], 0.025, maskShade);
+      b.tri([s * 0.055, -0.12, -0.07], [s * 0.095, -0.12, -0.07], [s * 0.075, -0.20, -0.08], fang);
+    }
+    b.box(0, -0.02, -0.065, 0.055, 0.14, 0.05, maskHi);
+    // Radiant faceted crimson RED STONE OF AJA inlaid at the forehead!
+    b.column(0, 0.14, -0.08, 0.075, 0.05, 0.05, 8, brassBright);
+    b.tri([0, 0.22, -0.12], [-0.055, 0.15, -0.095], [0.055, 0.15, -0.095], '#ff2442');
+    b.tri([0, 0.08, -0.12], [0.055, 0.15, -0.095], [-0.055, 0.15, -0.095], '#ff5e78');
+    b.box(0, 0.15, -0.105, 0.05, 0.05, 0.05, '#ff8fa0');
+  }
+
   function build(b, w) {
     flag(b, w);
     tower(b, w);
@@ -1547,6 +1609,7 @@
     snowPrismBase(b, w);
     gobiPuzzleBase(b, w);
     breakingBadRV(b, w);
+    sarcophagusBase(b, w);
     if (w.campfire) campfire(b, w, w.campfire.x, w.campfire.z);
     if (w.sundial) sundial(b, w, w.sundial.x, w.sundial.z);
     // Low octagonal carved trail markers (keep height <= 0.28 so glowing glyph chevrons stay clear)
@@ -1929,6 +1992,6 @@
     b.column(0, -0.02, 0, 0.21, 0.21, 0.04, 8, brassBright);
   }
 
-  window.TracesLandmarks = { build, buildFoliage, channelWater, relic, traveler, flame, sundialHand, bird, tumbleweed, shard, astrolabeRing, starBridge, christmasTreeLights, peaceApple, musicStoneLayout, musicStoneGlow, sluiceDoor, sluiceWheel, sluiceRune, oasisBloom, snowPrismCore, snowPrismBeam, towerAwakenBeam, eyeIceSeal, desertGateSeal, astrolabeStarBeam, windWheelRotor, windWheelVein, bluePowderPouch, miniSkyRay };
+  window.TracesLandmarks = { build, buildFoliage, channelWater, relic, traveler, flame, sundialHand, bird, tumbleweed, shard, astrolabeRing, starBridge, christmasTreeLights, peaceApple, musicStoneLayout, musicStoneGlow, sluiceDoor, sluiceWheel, sluiceRune, oasisBloom, snowPrismCore, snowPrismBeam, towerAwakenBeam, eyeIceSeal, desertGateSeal, astrolabeStarBeam, windWheelRotor, windWheelVein, bluePowderPouch, miniSkyRay, sarcophagusLid, stoneMask };
 })();
 

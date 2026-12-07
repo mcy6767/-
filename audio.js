@@ -333,6 +333,189 @@
         });
       }
     }
+
+    stopCustomTrack() {
+      if (this._customNodes) {
+        for (const n of this._customNodes) { try { n.stop?.(); n.disconnect?.(); } catch {} }
+        this._customNodes = [];
+      }
+    }
+
+    _regCustom(node) {
+      if (!this._customNodes) this._customNodes = [];
+      this._customNodes.push(node);
+      return node;
+    }
+
+    // Authentic multi-track WebAudio synth for JoJo Part 2 "Awaken" (Pillar Men / 阿姨压一压)
+    // Uses exact Hijaz / Phrygian Dominant intervals + Middle-Eastern brassy reed lead + sub-bass drop + percussion!
+    playAwakenTheme(shortMode = false) {
+      if (!this.ensure() || this.muted) return 0;
+      this.stopCustomTrack();
+      const ctx = this.ctx, t0 = ctx.currentTime + 0.05;
+      const midi = m => 440 * (2 ** ((m - 69) / 12));
+      const lead = (m, start, dur, vol = 0.22, slideFrom = null) => {
+        const osc = this._regCustom(ctx.createOscillator());
+        const osc2 = this._regCustom(ctx.createOscillator());
+        const filt = this._regCustom(ctx.createBiquadFilter());
+        const g = this._regCustom(ctx.createGain());
+        osc.type = 'sawtooth'; osc2.type = 'triangle';
+        const f = midi(m);
+        if (slideFrom !== null) {
+          osc.frequency.setValueAtTime(midi(slideFrom), t0 + start);
+          osc.frequency.exponentialRampToValueAtTime(f, t0 + start + 0.065);
+          osc2.frequency.setValueAtTime(midi(slideFrom) * 1.004, t0 + start);
+          osc2.frequency.exponentialRampToValueAtTime(f * 1.004, t0 + start + 0.065);
+        } else {
+          osc.frequency.setValueAtTime(f, t0 + start);
+          osc2.frequency.setValueAtTime(f * 1.004, t0 + start);
+        }
+        filt.type = 'bandpass'; filt.frequency.setValueAtTime(Math.min(3400, f * 2.6), t0 + start); filt.Q.value = 2.2;
+        g.gain.setValueAtTime(0.0001, t0 + start);
+        g.gain.linearRampToValueAtTime(vol, t0 + start + 0.018);
+        g.gain.setValueAtTime(vol * 0.85, t0 + start + Math.max(0.02, dur - 0.05));
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + dur);
+        osc.connect(filt); osc2.connect(filt); filt.connect(g); g.connect(this.master);
+        osc.start(t0 + start); osc.stop(t0 + start + dur + 0.03);
+        osc2.start(t0 + start); osc2.stop(t0 + start + dur + 0.03);
+      };
+      const subBass = (m, start, dur, vol = 0.34) => {
+        const osc = this._regCustom(ctx.createOscillator()), g = this._regCustom(ctx.createGain());
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(midi(m), t0 + start);
+        g.gain.setValueAtTime(0.0001, t0 + start);
+        g.gain.linearRampToValueAtTime(vol, t0 + start + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + dur);
+        osc.connect(g); g.connect(this.master);
+        osc.start(t0 + start); osc.stop(t0 + start + dur + 0.03);
+      };
+      const kick = (start) => {
+        const osc = this._regCustom(ctx.createOscillator()), g = this._regCustom(ctx.createGain());
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(135, t0 + start);
+        osc.frequency.exponentialRampToValueAtTime(38, t0 + start + 0.14);
+        g.gain.setValueAtTime(0.36, t0 + start);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + 0.18);
+        osc.connect(g); g.connect(this.master);
+        osc.start(t0 + start); osc.stop(t0 + start + 0.2);
+      };
+
+      // Signature "AYAYAYAY~~" vocal-horn intro motif (E Hijaz: E5-F5-E5-D5-C5-B4-A4)
+      lead(76, 0.00, 0.22, 0.24, 74); // A-
+      lead(77, 0.20, 0.18, 0.25);     // YA-
+      lead(76, 0.36, 0.18, 0.24);     // YA-
+      lead(74, 0.52, 0.24, 0.23);     // YAY~
+      lead(72, 0.76, 0.18, 0.22);
+      lead(71, 0.94, 0.20, 0.22);
+      lead(69, 1.14, 0.52, 0.26, 71);
+      subBass(45, 0.00, 1.65, 0.28);
+
+      // Explosive Pillar Men Beat Drop (A Hijaz: A4-Bb4-C#5-D5-E5-F5-G#5-A5)
+      const drop = 1.72;
+      const bar1 = [
+        [69, 0.00, 0.28, 68], [70, 0.30, 0.18, null], [73, 0.48, 0.32, 70], [74, 0.82, 0.22, null],
+        [73, 1.06, 0.22, null], [70, 1.28, 0.22, null], [69, 1.50, 0.42, 70]
+      ];
+      for (const [m, d, dur, sl] of bar1) lead(m, drop + d, dur, 0.26, sl);
+      kick(drop + 0.0); kick(drop + 0.48); kick(drop + 0.96); kick(drop + 1.44);
+      subBass(45, drop + 0.0, 0.9, 0.36); subBass(46, drop + 0.96, 0.48, 0.34); subBass(45, drop + 1.44, 0.52, 0.36);
+      this.burstNoise(0.11, 'highpass', 1800, 1200, 1.0, 0.10, drop + 0.48);
+      this.burstNoise(0.11, 'highpass', 1800, 1200, 1.0, 0.10, drop + 1.44);
+
+      if (shortMode) return 3.75;
+
+      // Full auto-play second phrase: soaring climax Hijaz horn run + heavy bass drop!
+      const p2 = drop + 2.02;
+      const bar2 = [
+        [76, 0.00, 0.26, 74], [77, 0.26, 0.20, null], [80, 0.46, 0.34, 77], [81, 0.82, 0.38, null],
+        [80, 1.22, 0.20, null], [77, 1.42, 0.22, null], [76, 1.64, 0.26, null], [73, 1.90, 0.28, null],
+        [74, 2.18, 0.22, null], [70, 2.40, 0.22, null], [69, 2.64, 0.85, 70]
+      ];
+      for (const [m, d, dur, sl] of bar2) lead(m, p2 + d, dur, 0.26, sl);
+      for (const k of [0, 0.48, 0.96, 1.44, 1.92, 2.40, 2.64]) kick(p2 + k);
+      subBass(45, p2 + 0.0, 0.96, 0.36); subBass(48, p2 + 0.96, 0.96, 0.34); subBass(46, p2 + 1.92, 0.70, 0.34); subBass(45, p2 + 2.64, 0.95, 0.38);
+      return p2 + 3.7;
+    }
+
+    // Authentic multi-track WebAudio synth for Dave Porter's "Breaking Bad Theme"
+    // Resonator/dobro metallic slide guitar with pitch-bend glissandos + Western desert bass & rimshots!
+    playBreakingBadTheme() {
+      if (!this.ensure() || this.muted) return 0;
+      this.stopCustomTrack();
+      const ctx = this.ctx, t0 = ctx.currentTime + 0.05;
+      const midi = m => 440 * (2 ** ((m - 69) / 12));
+      const dobro = (m, start, dur, vol = 0.24, slideFrom = null, slideTime = 0.14) => {
+        const osc = this._regCustom(ctx.createOscillator());
+        const osc2 = this._regCustom(ctx.createOscillator());
+        const filt = this._regCustom(ctx.createBiquadFilter());
+        const g = this._regCustom(ctx.createGain());
+        osc.type = 'sawtooth'; osc2.type = 'triangle';
+        const f = midi(m);
+        if (slideFrom !== null) {
+          osc.frequency.setValueAtTime(midi(slideFrom), t0 + start);
+          osc.frequency.exponentialRampToValueAtTime(f, t0 + start + slideTime);
+          osc2.frequency.setValueAtTime(midi(slideFrom) * 2, t0 + start);
+          osc2.frequency.exponentialRampToValueAtTime(f * 2, t0 + start + slideTime);
+        } else {
+          osc.frequency.setValueAtTime(f, t0 + start);
+          osc2.frequency.setValueAtTime(f * 2, t0 + start);
+        }
+        // Metallic resonator guitar body resonance around 1.4kHz
+        filt.type = 'bandpass'; filt.frequency.setValueAtTime(1450, t0 + start); filt.Q.value = 1.65;
+        g.gain.setValueAtTime(0.0001, t0 + start);
+        g.gain.linearRampToValueAtTime(vol, t0 + start + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + dur);
+        osc.connect(filt); osc2.connect(filt); filt.connect(g); g.connect(this.master);
+        osc.start(t0 + start); osc.stop(t0 + start + dur + 0.04);
+        osc2.start(t0 + start); osc2.stop(t0 + start + dur + 0.04);
+      };
+      const drone = (m, start, dur, vol = 0.26) => {
+        const osc = this._regCustom(ctx.createOscillator()), g = this._regCustom(ctx.createGain());
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(midi(m), t0 + start);
+        g.gain.setValueAtTime(0.0001, t0 + start);
+        g.gain.linearRampToValueAtTime(vol, t0 + start + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + dur);
+        osc.connect(g); g.connect(this.master);
+        osc.start(t0 + start); osc.stop(t0 + start + dur + 0.04);
+      };
+      const tom = (start, pitch = 96) => {
+        const osc = this._regCustom(ctx.createOscillator()), g = this._regCustom(ctx.createGain());
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(pitch, t0 + start);
+        osc.frequency.exponentialRampToValueAtTime(42, t0 + start + 0.16);
+        g.gain.setValueAtTime(0.28, t0 + start);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + 0.22);
+        osc.connect(g); g.connect(this.master);
+        osc.start(t0 + start); osc.stop(t0 + start + 0.24);
+      };
+
+      // Iconic D-minor / Phrygian Breaking Bad slide guitar riff!
+      drone(38, 0.0, 4.2, 0.26); // Low D2 desert drone
+      drone(45, 0.0, 4.2, 0.16); // A2 fifth drone
+      dobro(50, 0.05, 1.15, 0.26);               // Open D3 twang
+      dobro(57, 0.55, 0.65, 0.22);               // A3
+      dobro(62, 0.95, 1.35, 0.28, 60, 0.16);     // C4 -> slide up to D4!
+      dobro(66, 2.05, 1.15, 0.26, 65, 0.18);     // F4 -> bluesy slide to F#4!
+      dobro(62, 2.95, 1.10, 0.26, 65, 0.14);     // slide back down to D4
+      tom(0.05, 92); tom(1.45, 84); tom(2.05, 98); tom(3.45, 82);
+      this.burstNoise(0.05, 'bandpass', 2200, 1400, 2.0, 0.09, 0.95);
+      this.burstNoise(0.05, 'bandpass', 2200, 1400, 2.0, 0.09, 2.95);
+
+      // Second iconic phrase: high metallic slide + ominous low D-A-D resolution
+      const p2 = 4.25;
+      drone(38, p2, 4.4, 0.28);
+      drone(46, p2 + 1.5, 1.2, 0.20); // Bb2 tension
+      drone(45, p2 + 2.7, 1.8, 0.22); // A2 -> D2
+      dobro(69, p2 + 0.05, 1.05, 0.27, 67, 0.16); // G4 -> slide to A4
+      dobro(74, p2 + 0.85, 1.25, 0.28, 72, 0.18); // C5 -> slide to D5!
+      dobro(70, p2 + 1.85, 0.95, 0.24, 72, 0.14); // Bb4 bend
+      dobro(69, p2 + 2.55, 0.85, 0.25);           // A4
+      dobro(62, p2 + 3.20, 1.65, 0.30, 65, 0.16); // Final D4 twang
+      dobro(50, p2 + 3.22, 1.75, 0.26);           // Low D3 octave
+      tom(p2 + 0.05, 95); tom(p2 + 1.85, 88); tom(p2 + 3.20, 108);
+      return p2 + 5.1;
+    }
   }
 
   window.TracesAudio = SoundEngine;
