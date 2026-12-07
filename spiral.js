@@ -1,119 +1,132 @@
 (function(){
   'use strict';
-  const bank={x:-8,z:-445}, heart={x:-8.5,z:-459};
+  const bank={x:-8,z:-445}, heart={x:-8.5,z:-459}, overlook={x:-10,z:-434,h:4.5};
   const tau=Math.PI*2;
 
-  // Project one spiral onto two stone faces at different depths. Its halves
-  // have the same apparent scale from the approach, even on sloping terrain.
+  // Compute exact 3D visual-overlap geometry for the 2-Layer Sunken Star-Rune Altar:
+  // Layer 0 (ground bank): outer ground 6-point star + low floating star-shadow along ray to bank eye
+  // Layer 1 (4.5m high overlook): inner sunken 8-point star + high floating star-shadow along ray to overlook eye
   function layout(height){
-    const eye=[bank.x,height(bank.x,bank.z)+2.80,bank.z+5.2];
-    const center=[-8.65,height(-8.65,-454.1)+3.43,-454.1];
-    return [center[2],-462.9].map((z,i)=>{
-      const scale=(z-eye[2])/(center[2]-eye[2]);
-      const origin=center.map((v,k)=>eye[k]+(v-eye[k])*scale);
-      const side=i===0?-1:1;
-      function point(t){
-        const r=(.46+.78*t/tau)*1.08*scale;
-        const innerBend=.49*scale*Math.max(0,Math.min(1,1-t/Math.PI));
-        return [origin[0]-innerBend-Math.sin(t)*r,origin[1]+Math.cos(t)*r,z];
-      }
-      return {origin,scale,side,point,join:point(Math.PI),sample:point((i+.5)*Math.PI)};
-    });
+    const cy=height(heart.x,heart.z);
+    const c0=[heart.x,cy+.28,heart.z];
+    const c1=[heart.x,cy+.06,heart.z];
+    const e0=[bank.x,height(bank.x,bank.z)+2.65,bank.z+4.8];
+    const e1=[overlook.x,height(overlook.x,overlook.z)+overlook.h+2.45,overlook.z+4.2];
+    const f0=c0.map((v,k)=>v+.34*(e0[k]-v));
+    const f1=c1.map((v,k)=>v+.36*(e1[k]-v));
+    return [
+      {layer:0,origin:c0,float:f0,eyeRef:e0,radius:2.55,floatRadius:2.55*.66},
+      {layer:1,origin:c1,float:f1,eyeRef:e1,radius:1.68,floatRadius:1.68*.64}
+    ];
   }
+
+  function drawStar(b,center,rad,points,color,innerCol,tiltX=0){
+    const [cx,cy,cz]=center, ct=Math.cos(tiltX), st=Math.sin(tiltX);
+    const pt=(ang,r)=>{
+      const lx=Math.cos(ang)*r, lz=Math.sin(ang)*r;
+      return [cx+lx,cy-lz*st,cz+lz*ct];
+    };
+    const segs=points*4;
+    for(let i=0;i<segs;i++){
+      const a0=i*tau/segs, a1=(i+1)*tau/segs;
+      b.beam(pt(a0,rad),pt(a1,rad),.055*(rad/2.2),color);
+    }
+    const step=points===6?2:3;
+    for(let i=0;i<points;i++){
+      const a0=i*tau/points, a1=((i+step)%points)*tau/points;
+      b.beam(pt(a0,rad*.94),pt(a1,rad*.94),.062*(rad/2.2),innerCol);
+    }
+    for(let i=0;i<16;i++){
+      const a0=i*tau/16, a1=(i+1)*tau/16;
+      b.beam(pt(a0,rad*.38),pt(a1,rad*.38),.042*(rad/2.2),color);
+    }
+  }
+
+  // Monumental 9m Sunken Bronze & Sandstone Star-Rune Altar Rim (replaces old vertical rock pillars!)
   function pillar(b,w,m){
-    const [x,y,z]=m.origin,s=m.scale,side=m.side;
-    const base=w.height(x+side*s,z-1.0)-.58,mid=y-base,h=mid+2.7*s;
-    const bands=[[0,1.95,-.20],[mid-1.45*s,1.68,-.05],[mid-.98*s,1.52,-.04],
-      [mid+.33*s,1.65,-.05],[mid+1.34*s,1.54,-.04],[h-.8*s,1.37,.03],[h,.94,.25]];
-    const palette=['#936b5b','#b98c6d','#805b51','#ae8069','#946652','#be9275'];
-    function ring([dy,width,edge],i){
-      const py=base+dy,d=1.70*s,ox=x+side*width*s,ix=x+side*edge*s;
-      return [[ix,py,z-.085],[ox,py+.035,z-.085],[ox+side*.32*s,py-.04,z-.50*s],
-        [ox+side*(.14+.09*Math.sin(i))*s,py-.07,z-d],[ix+side*.18*s,py,z-d*1.10],[ix,py,z-.38*s]];
+    if(m.layer!==0)return;
+    const [x,y,z]=m.origin, baseY=y-.28;
+    const gobi=['#8f6353','#a6765d','#b88b6e','#734d44'], sand='#dbb182', brass='#d3974b', verd='#3c7d7c';
+    const segs=24;
+    for(let i=0;i<segs;i++){
+      const a0=i*tau/segs, a1=(i+1)*tau/segs;
+      const p=(a,r,h)=>[x+Math.cos(a)*r,baseY+h,z+Math.sin(a)*r];
+      b.quad(p(a0,4.55,-.25),p(a0,4.35,.26),p(a1,4.35,.26),p(a1,4.55,-.25),gobi[i%4]);
+      b.quad(p(a0,4.35,.26),p(a0,3.55,.24),p(a1,3.55,.24),p(a1,4.35,.26),i%2?sand:gobi[2]);
+      b.quad(p(a0,3.55,.24),p(a0,3.55,-.18),p(a1,3.55,-.18),p(a1,3.55,.24),gobi[3]);
+      b.beam(p(a0,3.95,.27),p(a1,3.95,.27),.07,i%3===0?verd:brass);
     }
-    let lo=ring(bands[0],0);
-    for(let i=1;i<bands.length;i++){
-      const hi=ring(bands[i],i);
-      for(let k=0;k<lo.length;k++){
-        const n=(k+1)%lo.length,p=[lo[k],hi[k],hi[n],lo[n]];
-        if(side>0)p.reverse();
-        b.quad(...p,palette[(i-1+(k===0?0:k+1))%palette.length]);
-      }
-      lo=hi;
+    for(let i=0;i<segs;i++){
+      const a0=i*tau/segs, a1=(i+1)*tau/segs;
+      b.tri([x,baseY-.12,z],[x+Math.cos(a1)*3.6,baseY-.12,z+Math.sin(a1)*3.6],[x+Math.cos(a0)*3.6,baseY-.12,z+Math.sin(a0)*3.6],'#4c3b36');
     }
-    for(let i=1;i<lo.length-1;i++){
-      const top=[lo[0],lo[i],lo[i+1]];
-      if(side<0)top.reverse();
-      b.tri(...top,'#bb9277');
-    }
-    w.block(x+side*.9*s,z-.86*s,.70*s,h);
-  }
-  function engraving(b,m,index){
-    const start=index?Math.PI:-Math.PI,end=index?tau:Math.PI,steps=index?36:72;
-    let prior=m.point(start);
-    for(let i=1;i<=steps;i++){
-      const next=m.point(start+(end-start)*i/steps);
-      b.beam(prior,next,.105*m.scale,index?'#eac58b':'#a6e8d8');
-      prior=next;
+    for(let k=0;k<3;k++){
+      const a=k*tau/3+.35, px=x+Math.cos(a)*4.15, pz=z+Math.sin(a)*4.15;
+      b.column(px,baseY+.12,pz,.44,.32,.78,8,gobi[1]);
+      b.column(px,baseY+.90,pz,.30,.10,.32,8,brass);
     }
   }
-  // Elevated golden spiral crest on the upper pillar faces for Stage 2 High-Overlook parallax
-  function highEngraving(b,m,index){
-    const lift=1.55*m.scale;
-    const start=index?Math.PI:-Math.PI,end=index?tau:Math.PI,steps=index?28:48;
-    let prior=m.point(start);
-    prior=[prior[0],prior[1]+lift,prior[2]];
-    for(let i=1;i<=steps;i++){
-      const raw=m.point(start+(end-start)*i/steps);
-      const next=[raw[0],raw[1]+lift,raw[2]];
-      b.beam(prior,next,.12*m.scale,index?'#ffe28a':'#84f5ea');
-      prior=next;
+
+  function groundRune(b,m){
+    if(m.layer===0)drawStar(b,m.origin,m.radius,6,'#8ef0e4','#ffe08a',0);
+    else drawStar(b,m.origin,m.radius,8,'#ffe38e','#78f2e6',0);
+  }
+  function floatRune(b,m){
+    const tilt=m.layer===0?.34:.52;
+    if(m.layer===0)drawStar(b,m.float,m.floatRadius,6,'#a8fff4','#ffe89e',tilt);
+    else drawStar(b,m.float,m.floatRadius,8,'#ffea9e','#9cfaf0',tilt);
+  }
+
+  // 4-Petal blooming stone lids for Layer 0 (outer, r=3.52) and Layer 1 (inner, r=2.12)
+  function altarPetal(b,height,layer,petalIndex){
+    const cy=height(heart.x,heart.z)+(layer===0?.24:.02);
+    const rOuter=layer===0?3.52:2.12, thick=layer===0?.18:.14;
+    const aStart=petalIndex*(Math.PI/2)+.03, aEnd=(petalIndex+1)*(Math.PI/2)-.03;
+    const segs=6;
+    const topCol=layer===0?'#b88c6b':'#7e6456', sideCol=layer===0?'#87604c':'#54403a', trimCol=layer===0?'#d9a552':'#48968f';
+    const cTop=[heart.x,cy,heart.z], cBot=[heart.x,cy-thick,heart.z];
+    for(let i=0;i<segs;i++){
+      const a0=aStart+(aEnd-aStart)*i/segs, a1=aStart+(aEnd-aStart)*(i+1)/segs;
+      const p0=[heart.x+Math.cos(a0)*rOuter,cy,heart.z+Math.sin(a0)*rOuter];
+      const p1=[heart.x+Math.cos(a1)*rOuter,cy,heart.z+Math.sin(a1)*rOuter];
+      const q0=[p0[0],cy-thick,p0[2]], q1=[p1[0],cy-thick,p1[2]];
+      b.tri(cTop,p1,p0,topCol);
+      b.tri(cBot,q0,q1,sideCol);
+      b.quad(p0,p1,q1,q0,sideCol);
+      b.beam([p0[0],cy+.02,p0[2]],[p1[0],cy+.02,p1[2]],.06,trimCol);
     }
+    const midA=(aStart+aEnd)*.5;
+    b.beam([heart.x+Math.cos(midA)*.4,cy+.03,heart.z+Math.sin(midA)*.4],
+      [heart.x+Math.cos(midA)*(rOuter-.25),cy+.03,heart.z+Math.sin(midA)*(rOuter-.25)],.055,trimCol);
   }
-  function sandHalf(b,height,side){
-    const radii=[0,.47,1.12,1.83],heights=[.56,.50,.31,.035],colors=['#b58a66','#d1a276','#ae815f'];
-    function p(i,j){
-      const a=side*Math.PI*j/18,r=radii[i],x=heart.x+Math.sin(a)*r,z=heart.z+Math.cos(a)*r*.84;
-      return [x,height(x,z)+heights[i]+r*.023*Math.sin(5*a),z];
+
+  // Visual overlap alignment score (0..1) for Layer 0 (ground bank) and Layer 1 (4.5m High Overlook)
+  function alignmentScore(marks,view,player,layer,height){
+    const m=marks[layer];
+    if(!m||!player.grounded)return 0;
+    if(layer===0){
+      if(Math.hypot(player.x-bank.x,player.z-bank.z)>9.5)return 0;
+    }else{
+      if(Math.hypot(player.x-overlook.x,player.z-overlook.z)>4.6)return 0;
+      if(player.y<height(overlook.x,overlook.z)+overlook.h-1.0)return 0;
     }
-    for(let i=1;i<radii.length;i++)for(let j=0;j<18;j++){
-      const q=[p(i-1,j),p(i,j),p(i,j+1),p(i-1,j+1)];
-      if(side<0)q.reverse();
-      b.quad(...q,colors[i-1]);
-    }
-  }
-  function alignmentScore(marks,view,player,aspect,surfaces){
-    if(!player.grounded||Math.hypot(player.x-bank.x,player.z-bank.z)>8.5)return 0;
-    const e=view.eye,[near,far]=marks;
-    if(e[2]<near.join[2]+4)return 0;
-    const t=(near.join[2]-e[2])/(far.join[2]-e[2]);
-    const dx=e[0]+t*(far.join[0]-e[0])-near.join[0],dy=e[1]+t*(far.join[1]-e[1])-near.join[1];
-    const err=Math.hypot(dx/.38,dy/.48);
-    if(err>=2.8)return 0;
-    const sn=Math.sin(view.yaw),cs=Math.cos(view.yaw),sp=Math.sin(view.pitch),cp=Math.cos(view.pitch);
-    const inView=marks.every(m=>{
-      const [x,y,z]=m.sample.map((v,i)=>v-e[i]),forward=x*sn-z*cs,depth=forward*cp+y*sp;
-      if(depth<=0||Math.abs((x*cs+z*sn)*1.43)>depth*aspect*.82||Math.abs((y*cp-forward*sp)*1.43)>depth*.84)return false;
-      const len=Math.hypot(x,y,z);
-      return surfaces.cast(...e,x/len,y/len,z/len,len)>=len-.055;
-    });
-    if(!inView)return 0;
-    return Math.max(0,Math.min(1,1-(err-.95)/1.85));
-  }
-  function aligned(marks,view,player,aspect,surfaces){
-    return alignmentScore(marks,view,player,aspect,surfaces)>=.98;
-  }
-  function highAlignedScore(view,player,overlook,height){
-    if(!overlook||!player.grounded)return 0;
-    const d=Math.hypot(player.x-overlook.x,player.z-overlook.z);
-    const minY=height(overlook.x,overlook.z)+overlook.h-1.0;
-    if(d>4.4||player.y<minY)return 0;
-    const dx=heart.x-view.eye[0], dz=heart.z-view.eye[2];
-    const wantYaw=Math.atan2(dx,-dz);
+    const e=view.eye;
+    const u=[m.origin[0]-e[0],m.origin[1]-e[1],m.origin[2]-e[2]];
+    const v=[m.float[0]-e[0],m.float[1]-e[1],m.float[2]-e[2]];
+    const ul=Math.hypot(...u)||1, vl=Math.hypot(...v)||1;
+    const dot=Math.max(-1,Math.min(1,(u[0]*v[0]+u[1]*v[1]+u[2]*v[2])/(ul*vl)));
+    const sepDeg=Math.acos(dot)*(180/Math.PI);
+    const wantYaw=Math.atan2(u[0],-u[2]);
     const yawErr=Math.abs(Math.atan2(Math.sin(view.yaw-wantYaw),Math.cos(view.yaw-wantYaw)));
-    const pitchOk=view.pitch>=-1.38&&view.pitch<=0.25;
-    if(!pitchOk||yawErr>.72)return 0;
-    return Math.max(0,Math.min(1,1-(yawErr-.26)/.46));
+    if(yawErr>.72)return 0;
+    const maxSep=layer===0?9.0:12.0, fullSep=layer===0?3.8:5.8;
+    if(sepDeg>=maxSep)return 0;
+    return Math.max(0,Math.min(1,1-(sepDeg-fullSep)/(maxSep-fullSep)));
   }
-  window.TracesSpiral={bank,heart,layout,pillar,engraving,highEngraving,sandHalf,aligned,alignmentScore,highAlignedScore};
+
+  function aligned(marks,view,player,layer,height){
+    return alignmentScore(marks,view,player,layer,height)>=.95;
+  }
+
+  window.TracesSpiral={bank,heart,overlook,layout,pillar,groundRune,floatRune,altarPetal,alignmentScore,aligned};
 })();
