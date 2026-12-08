@@ -160,15 +160,11 @@
     const canyonStrata = mixColor(canyonBandA, canyonBandB, grain);
     const cliffWeight = smooth(0.36, 0.94, steep);
 
-    const springDist = Math.hypot(x + 10, z + 508);
-    const altarDist = Math.hypot(x + 8.5, z + 459);
-    const springTint = 1 - smooth(4, 28, springDist);
-    const dryRiverbed = clamp((1 - smooth(6, 30, altarDist)) * 0.55 + springTint * 0.85 + smooth(0.62, 0.86, 1 - steep) * smooth(0.56, 0.82, 1 - macro) * 0.42);
-    const gravelBase = mixColor([138, 102, 88], [186, 144, 114], grain * 0.68 + micro * 0.32);
-    const blownOchre = mixColor(gravelBase, [214, 168, 122], smooth(0.48, 0.78, macro) * 0.58);
-    const alkaliSoil = mixColor(blownOchre, [196, 176, 148], dryRiverbed * 0.52);
-    const gravelOasis = mixColor(alkaliSoil, [144, 168, 156], springTint * 0.34);
-    const gobiCol = mixColor(gravelOasis, canyonStrata, cliffWeight * 0.84);
+    const springTint = 1 - smooth(3, 13, Math.hypot(x + 10, z + 508));
+    const gravelBase = mixColor([127, 108, 93], [184, 157, 127], grain * 0.62 + micro * 0.38);
+    const blownOchre = mixColor(gravelBase, [203, 168, 124], smooth(0.48, 0.78, macro) * 0.48);
+    const springSilt = mixColor(blownOchre, [167, 151, 128], springTint * 0.48);
+    const gobiCol = mixColor(springSilt, canyonStrata, cliffWeight * 0.84);
 
     const desertFinal = mixColor(redSand, canyonStrata, cliffWeight * 0.74);
 
@@ -813,6 +809,7 @@
 
   function build(builder) {
     terrainGrid(builder);
+    builder.groundEnd = builder.data.length;
     ground = new SurfaceGrid(builder.data);
     const plateaus = [
       [-98,-330,28,42,24], [ 96,-352,32,38,28], [-92,-438,26,38,22],

@@ -1,14 +1,36 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#17272a"><link rel="icon" href="data:,"><title>三境寻迹 · 探索手记</title><link rel="stylesheet" href="game.css"></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#17272a"><link rel="icon" href="data:,"><title>奇妙冒险</title><link rel="stylesheet" href="game.css"></head>
 <body data-scene="menu">
 <canvas id="landscape" aria-label="跟随旅人探索雪地、沙漠与戈壁的第三人称三维场景"></canvas>
 <div class="shade" aria-hidden="true"></div>
-<header><div class="brand"><span class="emblem" aria-hidden="true">◈</span><span>勘探手记</span></div><button class="quiet" id="help">操作说明 <kbd>H</kbd></button></header>
-<main id="menu"><div class="biomes">雪地<span></span>沙漠<span></span>戈壁</div><h1>三境寻迹</h1><p>观测塔下，一只眼睛仍望着山路。<br>循着圣人的足迹，越过雪脊，穿过风沙。</p><div class="actions"><button id="start" class="primary">开始探索</button><button id="menuJournal" class="secondary">探险日志 <kbd>Tab</kbd></button></div></main>
-<div class="caption" id="caption">出发地<span>雪脊 · 观测塔</span></div>
+<header class="menu-tools"><button class="menu-help" id="help">操作说明 <kbd>H</kbd></button></header>
+<main id="menu">
+  <div class="menu-sign" aria-hidden="true"><span class="spiral-seal"></span></div>
+  <h1>奇妙冒险</h1>
+  <p>观测塔下，一只眼睛仍望着山路。</p>
+  <div class="actions">
+    <button id="start" class="menu-start">开始探索 <span aria-hidden="true">↗</span></button>
+    <button id="menuJournal" class="menu-journal">探险日志 <kbd>Tab</kbd></button>
+  </div>
+</main>
 <section id="play" hidden aria-label="游戏状态"><div class="objective"><small id="region"></small><strong id="objective"></strong></div><div id="compass" aria-label="镜头朝向与目标方位"><span id="direction"></span><span id="needle">◆</span><b></b></div><div class="collection">圣人遗体 <strong id="count">0 / 3</strong></div><div id="notice" role="status"></div><div id="prompt" hidden></div><div id="musicBar" hidden data-reg="1" aria-label="沙漠音乐石阵弹奏面板"><div class="m-top"><span class="m-title">◈ 沙漠音乐石阵</span><div class="m-regs" role="group" aria-label="音区挡位"><button type="button" class="m-reg" data-reg="0">低音 <kbd>Z</kbd></button><button type="button" class="m-reg active" data-reg="1">中音 <kbd>X</kbd></button><button type="button" class="m-reg" data-reg="2">高音 <kbd>C</kbd></button></div><button type="button" class="m-exit" id="musicExit" hidden>离开演奏 <kbd>Esc</kbd></button></div><div class="m-seal" id="musicSealHint" hidden></div><div class="m-auto" id="musicAutoRow"><span class="m-auto-lbl">曲目</span><select id="musicSong" aria-label="选择已解锁曲目"></select><button type="button" class="m-auto-btn" id="musicAutoBtn">▶ 自动演奏</button></div><div class="m-keys" role="group" aria-label="七音共鸣石"><button type="button" class="m-key" data-note="0"><b class="m-num">1</b><span>Do</span></button><button type="button" class="m-key" data-note="1"><b class="m-num">2</b><span>Re</span></button><button type="button" class="m-key" data-note="2"><b class="m-num">3</b><span>Mi</span></button><button type="button" class="m-key" data-note="3"><b class="m-num">4</b><span>Fa</span></button><button type="button" class="m-key" data-note="4"><b class="m-num">5</b><span>Sol</span></button><button type="button" class="m-key" data-note="5"><b class="m-num">6</b><span>La</span></button><button type="button" class="m-key" data-note="6"><b class="m-num">7</b><span>Si</span></button></div></div><div class="talents"><span id="lens"></span><span id="wind"></span></div><div class="playtools"><button id="mute" class="quiet">声音 <kbd>V</kbd></button><button id="gameJournal" class="quiet">日志 <kbd>Tab</kbd></button><button id="pause" class="quiet">暂停 <kbd>Esc</kbd></button></div></section>
 <dialog id="panel"><div class="sheet"><button id="close" class="close" aria-label="关闭">×</button><small id="sheetLabel"></small><h2 id="sheetTitle"></h2><div id="sheetBody"></div><div id="sheetActions" class="actions"></div></div></dialog>
-<dialog id="journal" aria-label="三境探险日志"><div class="j-shell"><div class="j-tabs" role="tablist" aria-label="日志章节"><button type="button" class="j-tab active" data-jtab="0">一 · 三境行程</button><button type="button" class="j-tab" data-jtab="1">二 · 奇遇彩蛋</button><button type="button" class="j-tab" data-jtab="2">三 · 古渠遗迹</button><button type="button" class="j-tab" data-jtab="3">四 · 旅人徽记</button><button type="button" class="j-close" id="journalClose" aria-label="合上日志">×</button></div><div class="j-book"><div class="j-page j-left" id="jLeft"></div><div class="j-spine" aria-hidden="true"></div><div class="j-page j-right" id="jRight"></div></div><div class="j-foot"><button type="button" class="j-nav" id="jPrev">◀ 上一折 <kbd>A</kbd></button><span class="j-pageno" id="jPageNo">第 1 / 4 折</span><button type="button" class="j-nav" id="jNext">下一折 <kbd>D</kbd> ▶</button></div></div></dialog>
+<dialog id="journal" aria-label="探险日志">
+  <div class="j-shell">
+    <div class="j-cover">
+      <div class="j-cover-title"><span class="spiral-seal" aria-hidden="true"></span>探险日志</div>
+      <nav class="j-tabs" aria-label="日志章节">
+        <button type="button" class="j-tab active" data-jtab="0" aria-current="page">行程</button>
+        <button type="button" class="j-tab" data-jtab="1">奇遇</button>
+        <button type="button" class="j-tab" data-jtab="2">古渠</button>
+        <button type="button" class="j-tab" data-jtab="3">徽记</button>
+      </nav>
+      <button type="button" class="j-close" id="journalClose" aria-label="合上日志">×</button>
+    </div>
+    <div class="j-book"><section class="j-page j-left" id="jLeft" aria-label="左页" tabindex="0"></section><div class="j-spine" aria-hidden="true"></div><section class="j-page j-right" id="jRight" aria-label="右页" tabindex="0"></section></div>
+    <div class="j-foot"><button type="button" class="j-nav" id="jPrev"><span aria-hidden="true">←</span> 上一章 <kbd>A</kbd></button><span class="j-pageno" id="jPageNo">1 / 4</span><button type="button" class="j-nav" id="jNext">下一章 <kbd>D</kbd> <span aria-hidden="true">→</span></button></div>
+  </div>
+</dialog>
 <div id="rvCurtain" aria-hidden="true"><p id="rvCaption">里面没人，但是找到了一袋蓝蓝的东西……</p></div>
 <noscript>请启用 JavaScript 以运行游戏。</noscript>
-<script src="terrain.js"></script><script src="spiral.js"></script><script src="landmarks.js"></script><script src="wildlife.js"></script><script src="render.js"></script><script src="instrument-bank.js"></script><script src="score.js"></script><script src="music.js"></script><script src="audio.js"></script><script src="game.js"></script></body></html>
+<script src="terrain.js"></script><script src="spiral.js"></script><script src="landmarks.js"></script><script src="wildlife.js"></script><script src="render.js"></script><script src="traveler.js"></script><script src="instrument-bank.js"></script><script src="score.js"></script><script src="music.js"></script><script src="audio.js"></script><script src="game.js"></script></body></html>

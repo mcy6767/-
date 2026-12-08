@@ -602,7 +602,7 @@
         r.bank += (clamp(-turn * 2.0 + extraRoll, -0.85, 0.85) - r.bank) * (1 - Math.exp(-dt * 5));
         r.tilt += (clamp(vy / Math.max(0.05, horiz) * 0.6, -0.28, 0.28) - r.tilt) * (1 - Math.exp(-dt * 5));
       }
-      if (pDist < 70 && particles.length < maxParticles - 4 && Math.random() < dt * (attractedByPowder ? 16 : accompanying || nightMix > 0.5 ? 10 : 4)) {
+      if (pDist < 70 && particles.length < maxParticles - 4 && Math.random() < dt * (attractedByPowder ? 3 : accompanying || nightMix > 0.5 ? 1 : 0.5)) {
         particles.push({
           x: r.x + (Math.random() - 0.5) * 0.9, y: r.y - 0.1, z: r.z + (Math.random() - 0.5) * 0.9,
           vx: (Math.random() - 0.5) * 0.3, vy: -0.2, vz: (Math.random() - 0.5) * 0.3,

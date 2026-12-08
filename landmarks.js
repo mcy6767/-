@@ -4000,600 +4000,135 @@
     [saintEye, saintArm, saintHeart][index](b);
   }
 
-  // Sculpted Journey-inspired (风之旅人) Desert- & Snow-Pilgrim Traveler + Richly Sculpted Snow Fox Hat! Local -Z is forward.
-  function garment(b, rings, colors, facets = 24) {
-    const point = ([y, width, depth, cz], i) => {
-      const a = (i + 0.5) * tau / facets;
-      return [width * Math.cos(a), y, cz + depth * Math.sin(a)];
-    };
-    for (let j = 1; j < rings.length; j++) for (let i = 0; i < facets; i++) {
-      const lo = rings[j - 1], hi = rings[j], next = (i + 1) % facets;
-      b.quad(point(lo, i), point(hi, i), point(hi, next), point(lo, next), colors[(j - 1) % colors.length]);
-      if (j === 1) b.tri([0, lo[0], lo[3]], point(lo, i), point(lo, next), colors[0]);
-      if (j === rings.length - 1) b.tri([0, hi[0], hi[3]], point(hi, next), point(hi, i), colors[(j - 1) % colors.length]);
+  function foxHat(b) {
+    const gold='#ffd678',goldDeep='#d99e3e',goldPale='#fff1be',ivoryTrim='#f7efe0';
+    const y0 = 2.01;
+    const fur = '#f6fbff', furPure = '#ffffff', shade = '#cfe4ef', deepShade = '#b3cfde';
+    const glow = '#98f7e8', nose = '#1f2d36', innerEar = '#ffadb6', scarfRed = '#c93b2e';
+
+    // 1. Warm braided crimson-and-gold silk wreath + fluffy cream shearling fur trim around the hood crown
+    sweptRing(b, 0, y0 - 0.015, 0.02, 0.195, 0.036, 0.028, 28, 0, Math.PI * 0.5, 0,
+      i => i % 2 ? scarfRed : gold, goldDeep, ivoryTrim);
+    sweptRing(b, 0, y0 + 0.015, 0.02, 0.185, 0.032, 0.024, 24, 0, Math.PI * 0.5, 0,
+      i => i % 2 ? ivoryTrim : furPure, shade, fur);
+    // Tiny golden festive jingle bells on the side trim
+    for (const s of [-1, 1]) {
+      oval(b, [s * 0.195, y0 - 0.02, -0.08], [0.026, 0.026, 0.026], [gold, goldPale], 6, 10);
     }
-  }
 
-  // Journey Pilgrim Palette: Sun-warmed Cinnabar-Crimson Cloak, Champagne-Gold Embroidery, Twilight-Indigo Lining
-  const cloakRed = ['#c83d2b', '#d94d38', '#b53223', '#df5a42', '#a1291d', '#cf4431'];
-  const cloakLining = '#202436';
-  const tunicSlate = ['#262c40', '#2f364f', '#38405c', '#212638'];
-  const gold = '#ffd678';
-  const goldDeep = '#d99e3e';
-  const goldPale = '#fff1be';
-  const ivoryTrim = '#f7efe0';
-
-  // Helper to embroider a raised 3D diamond/chevron rune onto a Parametric Cloak surface fn(theta, v, lift)
-  function cloakDiamondRune(b, surfFn, thC, vC, dTh, dV, colOuter, colInner) {
-    const top = surfFn(thC, vC - dV, 0.008), bot = surfFn(thC, vC + dV, 0.008);
-    const left = surfFn(thC - dTh, vC, 0.008), right = surfFn(thC + dTh, vC, 0.008);
-    const peak = surfFn(thC, vC, 0.016);
-    b.tri(peak, top, right, colOuter);
-    b.tri(peak, right, bot, colOuter);
-    b.tri(peak, bot, left, colOuter);
-    b.tri(peak, left, top, colOuter);
-    if (colInner) {
-      const it = surfFn(thC, vC - dV * 0.48, 0.017), ib = surfFn(thC, vC + dV * 0.48, 0.017);
-      const il = surfFn(thC - dTh * 0.48, vC, 0.017), ir = surfFn(thC + dTh * 0.48, vC, 0.017);
-      const ip = surfFn(thC, vC, 0.022);
-      b.tri(ip, it, ir, colInner); b.tri(ip, ir, ib, colInner);
-      b.tri(ip, ib, il, colInner); b.tri(ip, il, it, colInner);
+    // 2. Smoothly sculpted curled/perched Snow Fox torso & fluffy 10-tuft chest ruff
+    oval(b, [0, y0 + 0.115, 0.045], [0.125, 0.096, 0.175], [fur, furPure, shade], 12, 22);
+    oval(b, [0, y0 + 0.135, -0.065], [0.118, 0.092, 0.105], [furPure, fur], 10, 18);
+    for (let k = -4; k <= 4; k++) {
+      const a = k * 0.24;
+      crystalSpire(b, Math.sin(a) * 0.105, y0 + 0.095, -0.08 - Math.cos(a) * 0.085, 0.028, 0.075, 5,
+        a, -0.75, Math.sin(a) * 0.35, [furPure, fur, shade]);
     }
-  }
 
-  const traveler = {
-    coat(b) {
-      // 1. Inner Draped Twilight-Indigo Pilgrim Under-Tunic, Gilded Waist Sash & Front Tabard (y = 0.62..1.45)
-      const innerTunic = [
-        [0.64, 0.225, 0.165, 0.00],
-        [0.76, 0.236, 0.174, 0.00],
-        [0.88, 0.228, 0.168, 0.00],
-        [0.98, 0.222, 0.164, 0.00],
-        [1.14, 0.244, 0.175, 0.00],
-        [1.30, 0.272, 0.186, 0.00],
-        [1.43, 0.195, 0.148, 0.00]
+    // 3. Expressive sculpted fox head dome, tapered muzzle, glossy nose & 3-layer swept cheek tufts!
+    oval(b, [0, y0 + 0.235, -0.115], [0.112, 0.098, 0.108], [furPure, fur, shade], 14, 22);
+    // Tapered fox snout & nose button
+    profileLathe(b, 0, y0 + 0.212, -0.185, [
+      [0.00, 0.062, 0.052, fur],
+      [0.045, 0.042, 0.036, furPure],
+      [0.082, 0.022, 0.020, shade]
+    ], 14, [fur, furPure], 0, 0, 8, -Math.PI * 0.46, 0);
+    oval(b, [0, y0 + 0.220, -0.272], [0.020, 0.017, 0.018], nose, 6, 12);
+
+    for (const s of [-1, 1]) {
+      // Happy glossy dark eyes + starlight catchlight + soft rosy cheek blush
+      oval(b, [s * 0.056, y0 + 0.246, -0.204], [0.018, 0.020, 0.012], nose, 6, 12);
+      oval(b, [s * 0.052, y0 + 0.252, -0.214], [0.007, 0.008, 0.005], furPure, 4, 8);
+      oval(b, [s * 0.082, y0 + 0.218, -0.186], [0.022, 0.014, 0.010], innerEar, 6, 10);
+
+      // 3 Layered swept cheek fur tufts flaring gracefully from each cheek!
+      for (let t = 0; t < 3; t++) {
+        crystalSpire(b, s * (0.092 + t * 0.010), y0 + 0.225 - t * 0.018, -0.135 + t * 0.014,
+          0.026 - t * 0.003, 0.082 - t * 0.010, 5, t * 0.4, 0.18, -s * (1.15 + t * 0.16), [furPure, fur, shade]);
+      }
+
+      // Tall sculpted pointed fox ears: curved snow-white outer shell, warm rose inner hollow & fluffy white ear-tufts!
+      const earXf = makeXform(s * 0.068, y0 + 0.305, -0.098, -s * 0.22, -0.12, -s * 0.24);
+      const earRings = [
+        [0.00, 0.044, 0.028],
+        [0.05, 0.040, 0.024],
+        [0.11, 0.026, 0.016],
+        [0.165, 0.007, 0.006]
       ];
-      garment(b, innerTunic, tunicSlate, 24);
-      // Gilded braided waist sash & front hanging pilgrim tabard visible through the arched front cloak opening
-      garment(b, [
-        [0.875, 0.238, 0.176, 0], [0.915, 0.244, 0.180, 0], [0.955, 0.236, 0.175, 0]
-      ], [goldDeep, gold], 24);
-      // Front embroidered tabard panel (hangs cleanly between the thighs at z = -0.17..-0.19, x in [-0.11, 0.11])
-      const tabRows = 8, tabCols = 6;
-      const tabPt = (u, v, zOff = 0) => {
-        const lx = (u - 0.5) * (0.21 - 0.04 * v);
-        const ly = 0.90 - v * 0.34 - (1 - Math.abs(u - 0.5) * 2) * 0.05 * v;
-        const lz = -0.176 - 0.016 * Math.sin(v * Math.PI) - zOff;
-        return [lx, ly, lz];
-      };
-      for (let r = 0; r < tabRows; r++) {
-        const v0 = r / tabRows, v1 = (r + 1) / tabRows;
-        for (let c = 0; c < tabCols; c++) {
-          const u0 = c / tabCols, u1 = (c + 1) / tabCols;
-          const isEdge = r === tabRows - 1 || c === 0 || c === tabCols - 1;
-          const col = isEdge ? gold : ((r + c) % 2 ? '#b83526' : '#c94130');
-          b.quad(tabPt(u0, v0), tabPt(u1, v0), tabPt(u1, v1), tabPt(u0, v1), col);
-          b.quad(tabPt(u0, v1, -0.008), tabPt(u1, v1, -0.008), tabPt(u1, v0, -0.008), tabPt(u0, v0, -0.008), cloakLining);
+      const ePts = earRings.map(([ly, rx, rz]) => {
+        const ring = [];
+        for (let i = 0; i < 10; i++) {
+          const a = i * tau / 10;
+          // Flatten front (-Z) into concave inner ear cup
+          const zc = Math.sin(a) < 0 ? Math.sin(a) * rz * 0.45 : Math.sin(a) * rz;
+          ring.push(earXf(Math.cos(a) * rx, ly, zc));
         }
-      }
-      // Hip expedition astrolabe charm & gilded scroll case on right hip
-      profileLathe(b, 0.235, 0.86, -0.02, [
-        [0.00, 0.036], [0.02, 0.044], [0.16, 0.044], [0.18, 0.034]
-      ], 12, [goldDeep, '#6b422b', gold], 0.2, 0, 8, 0.35, -0.18);
-
-      // 2. Sculpted Multi-Segment Flowing Journey Cloak with 14 Harmonic Skirt Pleats & Embroidered Golden Runes!
-      // Parametric cloak surface: theta = 0 is BACK (+Z), theta = PI is FRONT (-Z).
-      // Front arches gracefully up to y = 0.80 so striding legs never clip; back flows down to y = 0.37 flared train!
-      const cSectors = 56, cRings = 16;
-      const cloakPoint = (theta, v, lift = 0) => {
-        // v = 0 at neck/shoulder yoke (y = 1.46), v = 1 at undulating pleated hem
-        const frontness = 0.5 - 0.5 * Math.cos(theta); // 0 at back (+Z), 1 at front (-Z)
-        const backness = 1 - frontness;
-        const yTop = 1.455 - 0.025 * frontness;
-        // Arched front cutout peaking at front center (theta = PI) to reveal inner tunic & sash!
-        const frontArch = Math.pow(frontness, 2.4) * 0.41;
-        const hemWave = 0.018 * Math.cos(theta * 12) * Math.pow(v, 1.5);
-        const yHem = 0.375 + frontArch + hemWave;
-        const y = yTop + (yHem - yTop) * Math.pow(v, 0.94);
-
-        // Bell/A-line flare profile + 12 deep vertical cloth pleats growing smoothly toward the hem
-        const shoulderFlare = Math.sin(Math.min(1, v * 2.8) * Math.PI * 0.5);
-        const skirtFlare = Math.pow(v, 1.28);
-        const pleat = (0.026 * Math.cos(theta * 12) + 0.009 * Math.sin(theta * 24)) * Math.pow(v, 1.35);
-        const rx = 0.145 + 0.168 * shoulderFlare + 0.125 * skirtFlare + pleat + lift;
-        const rzBase = 0.132 + 0.115 * shoulderFlare + (0.175 * backness + 0.065 * frontness) * skirtFlare + pleat + lift;
-        const zCenter = 0.015 * v + 0.068 * Math.pow(v, 1.6) * backness;
-        return [Math.sin(theta) * rx, y, zCenter + Math.cos(theta) * rzBase];
-      };
-
-      for (let j = 0; j < cRings; j++) {
-        const v0 = j / cRings, v1 = (j + 1) / cRings;
-        const isGoldUpper = j === cRings - 3;
-        const isGoldHem = j === cRings - 1;
-        const isDarkGap = j === cRings - 2;
-        for (let i = 0; i < cSectors; i++) {
-          const th0 = i * tau / cSectors, th1 = (i + 1) * tau / cSectors;
-          // Leave a clean narrow V-slit at dead-front bottom (v > 0.45, theta within 14 deg of PI)
-          const thMid = (th0 + th1) * 0.5;
-          const frontDist = Math.abs(thMid - Math.PI);
-          if (v1 > 0.38 && frontDist < 0.16 + (v1 - 0.38) * 0.28) continue;
-
-          const p00 = cloakPoint(th0, v0, 0), p10 = cloakPoint(th1, v0, 0);
-          const p11 = cloakPoint(th1, v1, 0), p01 = cloakPoint(th0, v1, 0);
-          const q00 = cloakPoint(th0, v0, -0.010), q10 = cloakPoint(th1, v0, -0.010);
-          const q11 = cloakPoint(th1, v1, -0.010), q01 = cloakPoint(th0, v1, -0.010);
-
-          const pleatShade = Math.cos(thMid * 12) > 0 ? 0 : 2;
-          let outerCol = cloakRed[(j + pleatShade) % cloakRed.length];
-          if (isGoldHem) outerCol = (i % 2 === 0) ? gold : goldPale;
-          else if (isGoldUpper) outerCol = (i % 3 === 0) ? goldPale : goldDeep;
-          else if (isDarkGap) outerCol = (i % 2 === 0) ? '#8f2218' : gold;
-
-          // Outer sculpted cloak face + deep twilight-indigo inner lining
-          b.quad(p00, p01, p11, p10, outerCol);
-          b.quad(q00, q10, q11, q01, isGoldHem ? goldDeep : cloakLining);
-          // Close the thick beveled golden hem edge at bottom ring
-          if (j === cRings - 1) {
-            b.quad(p01, q01, q11, p11, gold);
-          }
-        }
-      }
-
-      // 3. Raised 3D Golden Geometric Journey Runes & Greek-Key Meander Border around the Cloak Skirt & Sacred Back Spine!
-      for (let k = 0; k < 24; k++) {
-        const th = k * tau / 24;
-        if (Math.abs(th - Math.PI) < 0.44) continue;
-        cloakDiamondRune(b, cloakPoint, th, 0.75, 0.068, 0.052, gold, k % 2 === 0 ? goldPale : ivoryTrim);
-        cloakDiamondRune(b, cloakPoint, th + tau / 48, 0.875, 0.048, 0.032, goldPale, goldDeep);
-      }
-      // Continuous 3D golden geometric meander key-pattern stitched above the hem!
-      for (let k = 0; k < 44; k++) {
-        const th0 = k * tau / 44, th1 = (k + 0.72) * tau / 44;
-        if (Math.abs(th0 - Math.PI) < 0.40) continue;
-        const vMeander = (k % 2 === 0) ? 0.825 : 0.915;
-        b.beam(cloakPoint(th0, vMeander, 0.008), cloakPoint(th1, vMeander, 0.008), 0.014, gold);
-        b.beam(cloakPoint(th1, 0.825, 0.008), cloakPoint(th1, 0.915, 0.008), 0.013, goldPale);
-      }
-      // Iconic vertical Journey golden spine totem down the center-back (theta = 0)
-      for (const [vc, sz, innerC] of [[0.36, 0.068, goldPale], [0.51, 0.082, '#9ef7ea'], [0.66, 0.066, goldPale]]) {
-        cloakDiamondRune(b, cloakPoint, 0, vc, sz * 1.25, sz * 0.85, gold, innerC);
-      }
-      for (const sideS of [-0.22, 0.22]) {
-        for (const vc of [0.44, 0.59]) cloakDiamondRune(b, cloakPoint, sideS, vc, 0.052, 0.042, gold, goldPale);
-      }
-      for (let s = 0; s < 10; s++) {
-        const v0 = 0.28 + s * 0.052, v1 = v0 + 0.032;
-        b.beam(cloakPoint(0, v0, 0.009), cloakPoint(0, v1, 0.009), 0.016, goldPale);
-      }
-
-      // 4. Layered Scalloped Journey Shoulder Mantle / Poncho Capelet (y = 1.10..1.49)
-      const mSectors = 44, mRings = 8;
-      const mantlePt = (theta, v, lift = 0) => {
-        // Pointed poncho drape: dips lower at back (+Z, theta=0), front (-Z, theta=PI), and over both shoulders!
-        const fourPoint = 0.055 * Math.cos(theta * 2) + 0.035 * Math.cos(theta);
-        const yTop = 1.475, yBot = 1.135 - fourPoint;
-        const y = yTop + (yBot - yTop) * v;
-        const flare = Math.sin(v * Math.PI * 0.56);
-        const ripple = 0.012 * Math.cos(theta * 10) * v;
-        const rx = 0.138 + 0.232 * flare + ripple + lift;
-        const rz = 0.128 + 0.175 * flare + ripple + lift;
-        return [Math.sin(theta) * rx, y, 0.008 * v + Math.cos(theta) * rz];
-      };
-      for (let j = 0; j < mRings; j++) {
-        const v0 = j / mRings, v1 = (j + 1) / mRings;
-        const isTrim = j >= mRings - 2;
-        for (let i = 0; i < mSectors; i++) {
-          const th0 = i * tau / mSectors, th1 = (i + 1) * tau / mSectors;
-          const p00 = mantlePt(th0, v0, 0), p10 = mantlePt(th1, v0, 0);
-          const p11 = mantlePt(th1, v1, 0), p01 = mantlePt(th0, v1, 0);
-          const col = j === mRings - 1 ? (i % 2 ? gold : goldPale)
-            : j === mRings - 2 ? '#912218'
-            : cloakRed[(j + (i % 2)) % 4];
-          b.quad(p00, p01, p11, p10, col);
-          if (isTrim) {
-            const q00 = mantlePt(th0, v0, -0.008), q10 = mantlePt(th1, v0, -0.008);
-            const q11 = mantlePt(th1, v1, -0.008), q01 = mantlePt(th0, v1, -0.008);
-            b.quad(q00, q10, q11, q01, cloakLining);
-          }
-        }
-      }
-      // Raised golden shoulder runes & throat clasp brooch
-      for (const th of [0, Math.PI * 0.5, Math.PI * 1.5, Math.PI]) {
-        cloakDiamondRune(b, mantlePt, th, 0.62, 0.11, 0.13, gold, goldPale);
-      }
-      chamferBox(b, 0, 1.38, -0.175, 0.078, 0.078, 0.036, gold, goldPale, 0, 0.015, 0, Math.PI * 0.25);
-
-      // 5. High Draped Cowl Collar, Luminous Obsidian-Indigo Pilgrim Mask Face & Pointed Journey Hood (y = 1.46..2.04)
-      garment(b, [
-        [1.44, 0.165, 0.155, 0.00],
-        [1.50, 0.182, 0.170, -0.005],
-        [1.56, 0.175, 0.165, -0.008],
-        [1.60, 0.155, 0.150, -0.005]
-      ], ['#9e271c', gold, '#b83325'], 28);
-
-      // Serene curved obsidian-indigo Journey face mask inside the hood shadow (y = 1.54..1.84, front at z ≈ -0.19)
-      garment(b, [
-        [1.52, 0.095, 0.105, -0.015],
-        [1.58, 0.142, 0.152, -0.024],
-        [1.66, 0.166, 0.178, -0.028],
-        [1.75, 0.168, 0.176, -0.022],
-        [1.83, 0.145, 0.155, -0.010]
-      ], ['#161929', '#1d2236', '#232940', '#191d2e'], 24);
-      // Gilded forehead circlet arc & central star-drop gem on the mask brow
-      for (let i = -6; i < 6; i++) {
-        const a0 = i * 0.16, a1 = (i + 1) * 0.16;
-        const p0 = [Math.sin(a0) * 0.166, 1.745 - Math.abs(i) * 0.003, -0.022 - Math.cos(a0) * 0.178];
-        const p1 = [Math.sin(a1) * 0.166, 1.745 - Math.abs(i + 1) * 0.003, -0.022 - Math.cos(a1) * 0.178];
-        b.beam(p0, p1, 0.016, gold);
-      }
-      chamferBox(b, 0, 1.718, -0.202, 0.036, 0.052, 0.018, goldPale, gold, 0, 0.006);
-      // Twin luminous warm-ivory & starlight-cyan crescent pilgrim eyes!
-      for (const side of [-1, 1]) {
-        const eyePts = [];
-        for (let k = 0; k <= 8; k++) {
-          const t = k / 8, x = side * (0.034 + t * 0.078);
-          const y = 1.672 + Math.sin(t * Math.PI) * 0.020 + t * 0.010;
-          const z = -0.194 + t * 0.024;
-          eyePts.push([x, y, z]);
-        }
-        sweptTube(b, eyePts, 0.013, 0.009, [goldPale, '#ffffff'], 8);
-        oval(b, [side * 0.068, 1.686, -0.196], [0.022, 0.015, 0.010], '#fffbe6', 6, 12);
-      }
-
-      // Sculpted Pointed Journey Cowl Hood (36 sectors x 14 rings, open at front face window, crowned at y = 2.02 for foxHat!)
-      const hSectors = 36, hRings = 14;
-      const hoodPt = (theta, v, lift = 0) => {
-        // v = 0 at collar base (y = 1.52), v = 1 at soft swept-back hood peak (y = 2.025, z = +0.035)
-        const frontness = 0.5 - 0.5 * Math.cos(theta);
-        const y = 1.515 + 0.510 * Math.pow(v, 0.88) - 0.028 * frontness * (1 - v);
-        const dome = Math.sin(Math.min(1, v * 1.06) * Math.PI * 0.78);
-        const taper = 1 - Math.pow(v, 1.75) * 0.86;
-        const fold = 0.010 * Math.cos(theta * 6) * (1 - v);
-        const rx = (0.175 + 0.068 * dome) * taper + fold + lift;
-        const rz = (0.175 + 0.076 * dome) * taper + fold + lift;
-        const cz = -0.012 + 0.048 * Math.pow(v, 1.5);
-        return [Math.sin(theta) * rx, y, cz + Math.cos(theta) * rz];
-      };
-      for (let j = 0; j < hRings; j++) {
-        const v0 = j / hRings, v1 = (j + 1) / hRings;
-        for (let i = 0; i < hSectors; i++) {
-          const th0 = i * tau / hSectors, th1 = (i + 1) * tau / hSectors, thMid = (th0 + th1) * 0.5;
-          const frontAng = Math.abs(thMid - Math.PI);
-          // Sculpted oval cowl opening framing the luminous face mask (v in [0.06, 0.66], frontAng < 0.78)
-          const windowWidth = v1 < 0.68 ? Math.sin(Math.max(0, (v1 - 0.04) / 0.64) * Math.PI) * 0.82 : 0;
-          if (frontAng < windowWidth) continue;
-          const isRim = frontAng < windowWidth + (tau / hSectors) * 1.35 && v1 < 0.72;
-
-          const p00 = hoodPt(th0, v0, 0), p10 = hoodPt(th1, v0, 0);
-          const p11 = hoodPt(th1, v1, 0), p01 = hoodPt(th0, v1, 0);
-          const q00 = hoodPt(th0, v0, -0.012), q10 = hoodPt(th1, v0, -0.012);
-          const q11 = hoodPt(th1, v1, -0.012), q01 = hoodPt(th0, v1, -0.012);
-          const col = isRim ? gold : cloakRed[(j + (i % 2)) % cloakRed.length];
-          b.quad(p00, p01, p11, p10, col);
-          b.quad(q00, q10, q11, q01, isRim ? goldDeep : cloakLining);
-          if (isRim) b.quad(p00, q00, q01, p01, gold);
-        }
-      }
-      // Golden hood-peak finial ornament & trailing back hood seam piping
-      profileLathe(b, 0, 2.005, 0.036, [
-        [0.00, 0.046, 0.052, goldDeep],
-        [0.022, 0.032, 0.036, gold],
-        [0.042, 0.012, 0.014, goldPale]
-      ], 14, [gold, goldPale]);
-      for (let j = 0; j < 10; j++) {
-        b.beam(hoodPt(0, j / 10, 0.005), hoodPt(0, (j + 1) / 10, 0.005), 0.016, gold);
-      }
-    },
-
-    arm(b) {
-      // Sculpted 24-facet draped wide pilgrim upper sleeve with harmonic cloth folds & golden geometric band
-      const upperRings = [
-        [-0.275, 0.106, 0.102, 0.005],
-        [-0.245, 0.114, 0.110, 0.006],
-        [-0.215, 0.108, 0.105, 0.004],
-        [-0.145, 0.118, 0.112, 0.002],
-        [-0.075, 0.124, 0.116, 0.000],
-        [-0.015, 0.118, 0.110, 0.000],
-        [ 0.045, 0.092, 0.088, 0.000]
-      ];
-      profileLathe(b, 0, 0, 0, upperRings.map(r => [r[0], r[1], r[2]]), 24,
-        [gold, goldDeep, cloakRed[0], cloakRed[1], cloakRed[2], cloakRed[3]], 0, 0.045, 8);
-      sweptRing(b, 0, -0.252, 0.005, 0.112, 0.012, 0.014, 24, 0, Math.PI * 0.5, 0, goldPale, goldDeep, gold);
-    },
-
-    forearm(b) {
-      // 1. Pleated twilight-indigo under-sleeve
-      profileLathe(b, 0, 0, 0, [
-        [-0.235, 0.064, 0.066, gold],
-        [-0.195, 0.074, 0.076, tunicSlate[0]],
-        [-0.125, 0.082, 0.084, tunicSlate[1]],
-        [-0.055, 0.086, 0.088, tunicSlate[2]],
-        [ 0.022, 0.078, 0.080, tunicSlate[0]]
-      ], 22, tunicSlate, 0, 0.035, 8);
-
-      // 2. Ornate gilded-bronze & leather pilgrim vambrace bracer with turquoise rune gem
-      profileLathe(b, 0, 0, 0, [
-        [-0.246, 0.070, 0.072, gold],
-        [-0.225, 0.077, 0.079, '#6e432c'],
-        [-0.175, 0.083, 0.085, '#855338'],
-        [-0.125, 0.087, 0.088, '#6e432c'],
-        [-0.108, 0.089, 0.090, goldDeep]
-      ], 20, ['#6e432c', gold]);
-      for (const hy of [-0.235, -0.180, -0.120]) {
-        sweptRing(b, 0, hy, 0, 0.084, 0.008, 0.010, 20, 0, Math.PI * 0.5, 0, gold, goldDeep, goldPale);
-      }
-      chamferBox(b, 0, -0.195, -0.082, 0.034, 0.048, 0.022, '#62ded2', gold, 0, 0.006);
-
-      // 3. Sculpted multi-fingered wrapped pilgrim hand (palm + thumb + 4 articulated fingers)
-      oval(b, [0, -0.278, -0.008], [0.048, 0.046, 0.056], [tunicSlate[1], '#3d4563'], 10, 16);
-      sweptRing(b, 0, -0.268, -0.008, 0.050, 0.007, 0.009, 16, 0, Math.PI * 0.5, 0, gold, goldDeep, goldPale);
-      for (let f = 0; f < 4; f++) {
-        const fx = (f - 1.5) * 0.021;
-        const len = 0.068 + (f === 1 || f === 2 ? 0.012 : 0);
-        sweptTube(b, [
-          [fx, -0.305, -0.022],
-          [fx * 0.95, -0.305 - len * 0.55, -0.032],
-          [fx * 0.88, -0.305 - len, -0.018]
-        ], 0.012, 0.008, ['#363e59', '#272d42', gold], 8);
-      }
-      sweptTube(b, [
-        [0.032, -0.272, -0.028],
-        [0.046, -0.305, -0.046],
-        [0.040, -0.336, -0.038]
-      ], 0.014, 0.009, ['#363e59', gold], 8);
-    },
-
-    thigh(b) {
-      // 24-facet pleated indigo-slate nomad hakama/breeches with golden side seam piping & knee-band embroidery
-      profileLathe(b, 0, 0, 0, [
-        [-0.43, 0.086, 0.092],
-        [-0.36, 0.098, 0.106],
-        [-0.28, 0.114, 0.124],
-        [-0.18, 0.128, 0.138],
-        [-0.08, 0.136, 0.144],
-        [ 0.04, 0.132, 0.140]
-      ], 24, tunicSlate, 0, 0.045, 8);
-      for (const hy of [-0.38, -0.33]) {
-        sweptRing(b, 0, hy, 0, 0.098, 0.007, 0.009, 20, 0, Math.PI * 0.5, 0, gold, goldDeep, goldPale);
-      }
-      for (const s of [-1, 1]) {
-        sweptTube(b, [
-          [s * 0.132, -0.04, 0], [s * 0.124, -0.20, 0], [s * 0.092, -0.40, 0]
-        ], 0.010, 0.008, [gold, goldDeep], 8);
-      }
-    },
-
-    shin(b) {
-      // Sculpted cross-wrapped expedition leg puttees + embossed golden knee rondel
-      profileLathe(b, 0, 0, 0, [
-        [-0.40, 0.074, 0.082],
-        [-0.31, 0.082, 0.092],
-        [-0.20, 0.090, 0.102],
-        [-0.10, 0.096, 0.108],
-        [-0.02, 0.092, 0.102],
-        [ 0.03, 0.084, 0.092]
-      ], 22, ['#4a3936', '#5e4740', '#3d2f2e', '#6b5146'], 0, 0.025, 6);
-      // 5 Criss-crossing spiral cloth wrap bands around the shin
-      for (let k = 0; k < 5; k++) {
-        const yc = -0.35 + k * 0.068;
-        sweptRing(b, 0, yc, 0.004, 0.086 + k * 0.003, 0.008, 0.011, 20, 0, Math.PI * 0.5 + (k % 2 ? 0.22 : -0.22), 0,
-          k === 4 ? gold : '#b89f82', '#8c755c', goldDeep);
-      }
-      // Embossed bronze knee-guard shield on front (-Z)
-      oval(b, [0, -0.035, -0.096], [0.056, 0.068, 0.028], [gold, goldDeep], 8, 14);
-      chamferBox(b, 0, -0.062, -0.112, 0.038, 0.052, 0.018, goldPale, gold, 0, 0.006);
-    },
-
-    boot(b) {
-      // CRITICAL: Sole bottom preserved at exact y = -0.115 for IK footing contact!
-      // 1. Sculpted chamfered expedition outsole, heel block & lugged cleats
-      chamferBox(b, 0, -0.115, -0.058, 0.174, 0.030, 0.296, '#262330', '#383446', 0, 0.012);
-      chamferBox(b, 0, -0.115, 0.048, 0.164, 0.038, 0.092, '#1d1a26', '#2e2a3b', 0, 0.010);
-      for (let k = 0; k < 4; k++) {
-        chamferBox(b, 0, -0.115, -0.16 + k * 0.042, 0.152, 0.012, 0.022, '#1c1924', '#302c3d', 0, 0.004);
-      }
-      // Golden welt trim tracing the boot perimeter
-      profileLathe(b, 0, -0.088, -0.058, [
-        [0.000, 0.090, 0.150, goldDeep],
-        [0.012, 0.092, 0.152, gold]
-      ], 22, [goldDeep, gold]);
-
-      // 2. Contoured leather vamp, upturned nomad brass-reinforced toe cap & folded ankle gaiter cuff
-      const vampRings = [
-        [-0.084, 0.088, 0.146, -0.058],
-        [-0.052, 0.091, 0.150, -0.062],
-        [-0.018, 0.084, 0.130, -0.046],
-        [ 0.018, 0.078, 0.106, -0.024],
-        [ 0.058, 0.082, 0.088,  0.000],
-        [ 0.082, 0.090, 0.094,  0.002]
-      ];
-      garment(b, vampRings, ['#703d37', '#874b42', '#9c594d', '#75413a', '#b53527'], 22);
-      // Upturned desert-pilgrim golden toe curl & heel spur guard
-      oval(b, [0, -0.064, -0.192], [0.062, 0.032, 0.042], [gold, goldDeep], 8, 14);
-      sweptTube(b, [[0, -0.068, -0.206], [0, -0.045, -0.222], [0, -0.024, -0.214]], 0.020, 0.009, [gold, goldPale], 8);
-      // Folded crimson-and-gold boot cuff + dual buckled instep straps
-      sweptRing(b, 0, 0.068, 0.001, 0.088, 0.013, 0.018, 22, 0, Math.PI * 0.5, 0, gold, goldDeep, goldPale);
-      for (const [sy, sz, r] of [[-0.022, -0.042, 0.096], [0.024, -0.012, 0.086]]) {
-        sweptRing(b, 0, sy, sz, r, 0.009, 0.011, 20, 0, Math.PI * 0.42, 0, '#4f2c27', '#381f1c', gold);
-        chamferBox(b, 0.082, sy - 0.008, sz, 0.020, 0.026, 0.026, goldPale, gold, 0, 0.005);
-      }
-      chamferBox(b, 0, -0.052, 0.096, 0.058, 0.038, 0.026, gold, goldDeep, 0, 0.008);
-    },
-
-    scarf(b) {
-      // Twin Flowing Journey Rune Sashes!
-      // Pivot in game.js is (+0.18, 0.95+torso, +0.092), so offsetting lx around -0.18 centers twin ribbons down the spine!
-      // All vertices keep ly <= 0.04 so negative wind/glide tilt makes them billow skyward behind the traveler!
-      const ribbons = [
-        { xOff: -0.24, len: 0.78, w0: 0.086, w1: 0.124, zCurve: 0.34, wavePh: 0.0, rows: 22, cols: 6 },
-        { xOff: -0.09, len: 0.58, w0: 0.068, w1: 0.098, zCurve: 0.27, wavePh: 1.4, rows: 18, cols: 5 }
-      ];
-      for (const R of ribbons) {
-        const pt = (u, v, thickOff = 0) => {
-          // u in [0,1] across width, v in [0,1] down ribbon length
-          const notch = v > 0.84 ? (1 - Math.abs(u - 0.5) * 2) * ((v - 0.84) / 0.16) * 0.11 : 0;
-          const effV = Math.max(0, v - notch);
-          const w = R.w0 + (R.w1 - R.w0) * effV;
-          const swayX = Math.sin(effV * 4.2 + R.wavePh) * 0.032 * effV;
-          const lx = R.xOff + (u - 0.5) * w + swayX;
-          const ly = 0.025 - effV * R.len;
-          const lz = 0.085 + Math.pow(effV, 1.18) * R.zCurve + Math.sin(effV * 5.6 + R.wavePh) * 0.024 + thickOff;
-          return [lx, ly, lz];
-        };
-        for (let r = 0; r < R.rows; r++) {
-          const v0 = r / R.rows, v1 = (r + 1) / R.rows;
-          const isRuneBand = (r % 3 === 1) && r < R.rows - 2;
-          const isTipGold = r >= R.rows - 2;
-          for (let c = 0; c < R.cols; c++) {
-            const u0 = c / R.cols, u1 = (c + 1) / R.cols;
-            const isBorder = c === 0 || c === R.cols - 1;
-            const isCenterGlyph = isRuneBand && c >= 1 && c <= R.cols - 2 && ((r + c) % 2 === 0);
-            const col = (isBorder || isTipGold) ? gold
-              : isCenterGlyph ? goldPale
-              : cloakRed[(r + c) % 3];
-            const p00 = pt(u0, v0, 0.004), p10 = pt(u1, v0, 0.004), p11 = pt(u1, v1, 0.004), p01 = pt(u0, v1, 0.004);
-            const q00 = pt(u0, v0, -0.004), q10 = pt(u1, v0, -0.004), q11 = pt(u1, v1, -0.004), q01 = pt(u0, v1, -0.004);
-            b.quad(p00, p10, p11, p01, col);
-            b.quad(q01, q11, q10, q00, col);
-            if (c === 0) b.quad(q00, p00, p01, q01, goldDeep);
-            if (c === R.cols - 1) b.quad(p10, q10, q11, p11, goldDeep);
-          }
-        }
-      }
-      // Golden dorsal waist brooch anchoring both sashes at the lower mantle
-      chamferBox(b, -0.165, -0.01, 0.095, 0.22, 0.055, 0.032, gold, goldPale, 0, 0.012);
-    },
-
-    // Richly Sculpted Perched Snow Fox Hat (foxHat) with Multi-Tuft Ears, Cheek Ruff, Warm Shearling Trim & Plumed Tail!
-    foxHat(b) {
-      const y0 = 2.01;
-      const fur = '#f6fbff', furPure = '#ffffff', shade = '#cfe4ef', deepShade = '#b3cfde';
-      const glow = '#98f7e8', nose = '#1f2d36', innerEar = '#ffadb6', scarfRed = '#c93b2e';
-
-      // 1. Warm braided crimson-and-gold silk wreath + fluffy cream shearling fur trim around the hood crown
-      sweptRing(b, 0, y0 - 0.015, 0.02, 0.195, 0.036, 0.028, 28, 0, Math.PI * 0.5, 0,
-        i => i % 2 ? scarfRed : gold, goldDeep, ivoryTrim);
-      sweptRing(b, 0, y0 + 0.015, 0.02, 0.185, 0.032, 0.024, 24, 0, Math.PI * 0.5, 0,
-        i => i % 2 ? ivoryTrim : furPure, shade, fur);
-      // Tiny golden festive jingle bells on the side trim
-      for (const s of [-1, 1]) {
-        oval(b, [s * 0.195, y0 - 0.02, -0.08], [0.026, 0.026, 0.026], [gold, goldPale], 6, 10);
-      }
-
-      // 2. Smoothly sculpted curled/perched Snow Fox torso & fluffy 10-tuft chest ruff
-      oval(b, [0, y0 + 0.115, 0.045], [0.125, 0.096, 0.175], [fur, furPure, shade], 12, 22);
-      oval(b, [0, y0 + 0.135, -0.065], [0.118, 0.092, 0.105], [furPure, fur], 10, 18);
-      for (let k = -4; k <= 4; k++) {
-        const a = k * 0.24;
-        crystalSpire(b, Math.sin(a) * 0.105, y0 + 0.095, -0.08 - Math.cos(a) * 0.085, 0.028, 0.075, 5,
-          a, -0.75, Math.sin(a) * 0.35, [furPure, fur, shade]);
-      }
-
-      // 3. Expressive sculpted fox head dome, tapered muzzle, glossy nose & 3-layer swept cheek tufts!
-      oval(b, [0, y0 + 0.235, -0.115], [0.112, 0.098, 0.108], [furPure, fur, shade], 14, 22);
-      // Tapered fox snout & nose button
-      profileLathe(b, 0, y0 + 0.212, -0.185, [
-        [0.00, 0.062, 0.052, fur],
-        [0.045, 0.042, 0.036, furPure],
-        [0.082, 0.022, 0.020, shade]
-      ], 14, [fur, furPure], 0, 0, 8, -Math.PI * 0.46, 0);
-      oval(b, [0, y0 + 0.220, -0.272], [0.020, 0.017, 0.018], nose, 6, 12);
-
-      for (const s of [-1, 1]) {
-        // Happy glossy dark eyes + starlight catchlight + soft rosy cheek blush
-        oval(b, [s * 0.056, y0 + 0.246, -0.204], [0.018, 0.020, 0.012], nose, 6, 12);
-        oval(b, [s * 0.052, y0 + 0.252, -0.214], [0.007, 0.008, 0.005], furPure, 4, 8);
-        oval(b, [s * 0.082, y0 + 0.218, -0.186], [0.022, 0.014, 0.010], innerEar, 6, 10);
-
-        // 3 Layered swept cheek fur tufts flaring gracefully from each cheek!
-        for (let t = 0; t < 3; t++) {
-          crystalSpire(b, s * (0.092 + t * 0.010), y0 + 0.225 - t * 0.018, -0.135 + t * 0.014,
-            0.026 - t * 0.003, 0.082 - t * 0.010, 5, t * 0.4, 0.18, -s * (1.15 + t * 0.16), [furPure, fur, shade]);
-        }
-
-        // Tall sculpted pointed fox ears: curved snow-white outer shell, warm rose inner hollow & fluffy white ear-tufts!
-        const earXf = makeXform(s * 0.068, y0 + 0.305, -0.098, -s * 0.22, -0.12, -s * 0.24);
-        const earRings = [
-          [0.00, 0.044, 0.028],
-          [0.05, 0.040, 0.024],
-          [0.11, 0.026, 0.016],
-          [0.165, 0.007, 0.006]
-        ];
-        const ePts = earRings.map(([ly, rx, rz]) => {
-          const ring = [];
-          for (let i = 0; i < 10; i++) {
-            const a = i * tau / 10;
-            // Flatten front (-Z) into concave inner ear cup
-            const zc = Math.sin(a) < 0 ? Math.sin(a) * rz * 0.45 : Math.sin(a) * rz;
-            ring.push(earXf(Math.cos(a) * rx, ly, zc));
-          }
-          return ring;
-        });
-        for (let k = 0; k < ePts.length - 1; k++) {
-          for (let i = 0; i < 10; i++) {
-            const j = (i + 1) % 10;
-            const isFront = i >= 6 && i <= 8;
-            const col = isFront ? innerEar : (k === ePts.length - 2 ? deepShade : fur);
-            b.quad(ePts[k][i], ePts[k + 1][i], ePts[k + 1][j], ePts[k][j], col);
-          }
-        }
-        const eApex = earXf(0, 0.182, -0.004);
-        for (let i = 0; i < 10; i++) b.tri(eApex, ePts[ePts.length - 1][(i + 1) % 10], ePts[ePts.length - 1][i], deepShade);
-        // Fluffy inner-ear white fur tuft wisp
-        crystalSpire(b, s * 0.064, y0 + 0.325, -0.112, 0.016, 0.055, 5, 0, -0.45, -s * 0.35, [furPure, ivoryTrim]);
-
-        // Four dainty 3-toed sculpted paws resting over the golden crown band
-        for (const [pz, py] of [[-0.105, y0 + 0.042], [0.115, y0 + 0.045]]) {
-          oval(b, [s * 0.088, py, pz], [0.034, 0.024, 0.044], [fur, shade], 6, 12);
-          for (let toe = -1; toe <= 1; toe++) {
-            oval(b, [s * 0.088 + toe * 0.013, py - 0.006, pz - 0.038], [0.009, 0.009, 0.014], furPure, 5, 8);
-          }
-        }
-      }
-
-      // 4. Luxurious 16-segment sculpted plumed Snow Fox tail curling playfully behind the hood with bioluminescent tip!
-      const tailSpine = [], tailRadii = [];
-      for (let i = 0; i <= 16; i++) {
-        const t = i / 16;
-        const ang = t * 1.65;
-        tailSpine.push([
-          Math.sin(ang) * 0.145,
-          y0 + 0.095 + Math.sin(t * Math.PI * 0.82) * 0.195,
-          0.165 + t * 0.285 - Math.cos(ang) * 0.03
-        ]);
-        tailRadii.push(0.032 + Math.sin(Math.pow(t, 0.72) * Math.PI) * 0.066);
-      }
-      // Build custom variable-radius 14-sided loft along tailSpine
-      const tRings = tailSpine.map((p, idx) => {
-        const p0 = tailSpine[Math.max(0, idx - 1)], p1 = tailSpine[Math.min(16, idx + 1)];
-        const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2], dl = Math.hypot(dx, dy, dz) || 1;
-        const tg = [dx / dl, dy / dl, dz / dl];
-        let ux = tg[1] * 0 - tg[2] * 1, uy = tg[2] * 0 - tg[0] * 0, uz = tg[0] * 1 - tg[1] * 0;
-        const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
-        const vx = uy * tg[2] - uz * tg[1], vy = uz * tg[0] - ux * tg[2], vz = ux * tg[1] - uy * tg[0];
-        const r = tailRadii[idx];
-        return Array.from({ length: 14 }, (_, s) => {
-          const a = s * tau / 14, fl = 1 + 0.10 * Math.cos(a * 5);
-          const ca = Math.cos(a) * r * fl, sa = Math.sin(a) * r * fl;
-          return [p[0] + ux * ca + vx * sa, p[1] + uy * ca + vy * sa, p[2] + uz * ca + vz * sa];
-        });
+        return ring;
       });
-      for (let i = 0; i < 16; i++) {
-        const t = i / 16;
-        const cA = t > 0.78 ? furPure : t > 0.52 ? glow : fur;
-        const cB = t > 0.78 ? glow : t > 0.52 ? '#bffbf2' : shade;
-        for (let s = 0; s < 14; s++) {
-          const j = (s + 1) % 14;
-          b.quad(tRings[i][s], tRings[i + 1][s], tRings[i + 1][j], tRings[i][j], s % 2 ? cA : cB);
+      for (let k = 0; k < ePts.length - 1; k++) {
+        for (let i = 0; i < 10; i++) {
+          const j = (i + 1) % 10;
+          const isFront = i >= 6 && i <= 8;
+          const col = isFront ? innerEar : (k === ePts.length - 2 ? deepShade : fur);
+          b.quad(ePts[k][i], ePts[k + 1][i], ePts[k + 1][j], ePts[k][j], col);
         }
       }
-      const tipEnd = [tailSpine[16][0] + 0.02, tailSpine[16][1] - 0.02, tailSpine[16][2] + 0.045];
-      for (let s = 0; s < 14; s++) {
-        b.tri(tailSpine[0], tRings[0][(s + 1) % 14], tRings[0][s], shade);
-        b.tri(tipEnd, tRings[16][s], tRings[16][(s + 1) % 14], furPure);
+      const eApex = earXf(0, 0.182, -0.004);
+      for (let i = 0; i < 10; i++) b.tri(eApex, ePts[ePts.length - 1][(i + 1) % 10], ePts[ePts.length - 1][i], deepShade);
+      // Fluffy inner-ear white fur tuft wisp
+      crystalSpire(b, s * 0.064, y0 + 0.325, -0.112, 0.016, 0.055, 5, 0, -0.45, -s * 0.35, [furPure, ivoryTrim]);
+
+      // Four dainty 3-toed sculpted paws resting over the golden crown band
+      for (const [pz, py] of [[-0.105, y0 + 0.042], [0.115, y0 + 0.045]]) {
+        oval(b, [s * 0.088, py, pz], [0.034, 0.024, 0.044], [fur, shade], 6, 12);
+        for (let toe = -1; toe <= 1; toe++) {
+          oval(b, [s * 0.088 + toe * 0.013, py - 0.006, pz - 0.038], [0.009, 0.009, 0.014], furPure, 5, 8);
+        }
       }
     }
-  };
+
+    // 4. Luxurious 16-segment sculpted plumed Snow Fox tail curling playfully behind the hood with bioluminescent tip!
+    const tailSpine = [], tailRadii = [];
+    for (let i = 0; i <= 16; i++) {
+      const t = i / 16;
+      const ang = t * 1.65;
+      tailSpine.push([
+        Math.sin(ang) * 0.145,
+        y0 + 0.095 + Math.sin(t * Math.PI * 0.82) * 0.195,
+        0.165 + t * 0.285 - Math.cos(ang) * 0.03
+      ]);
+      tailRadii.push(0.032 + Math.sin(Math.pow(t, 0.72) * Math.PI) * 0.066);
+    }
+    // Build custom variable-radius 14-sided loft along tailSpine
+    const tRings = tailSpine.map((p, idx) => {
+      const p0 = tailSpine[Math.max(0, idx - 1)], p1 = tailSpine[Math.min(16, idx + 1)];
+      const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2], dl = Math.hypot(dx, dy, dz) || 1;
+      const tg = [dx / dl, dy / dl, dz / dl];
+      let ux = tg[1] * 0 - tg[2] * 1, uy = tg[2] * 0 - tg[0] * 0, uz = tg[0] * 1 - tg[1] * 0;
+      const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
+      const vx = uy * tg[2] - uz * tg[1], vy = uz * tg[0] - ux * tg[2], vz = ux * tg[1] - uy * tg[0];
+      const r = tailRadii[idx];
+      return Array.from({ length: 14 }, (_, s) => {
+        const a = s * tau / 14, fl = 1 + 0.10 * Math.cos(a * 5);
+        const ca = Math.cos(a) * r * fl, sa = Math.sin(a) * r * fl;
+        return [p[0] + ux * ca + vx * sa, p[1] + uy * ca + vy * sa, p[2] + uz * ca + vz * sa];
+      });
+    });
+    for (let i = 0; i < 16; i++) {
+      const t = i / 16;
+      const cA = t > 0.78 ? furPure : t > 0.52 ? glow : fur;
+      const cB = t > 0.78 ? glow : t > 0.52 ? '#bffbf2' : shade;
+      for (let s = 0; s < 14; s++) {
+        const j = (s + 1) % 14;
+        b.quad(tRings[i][s], tRings[i + 1][s], tRings[i + 1][j], tRings[i][j], s % 2 ? cA : cB);
+      }
+    }
+    const tipEnd = [tailSpine[16][0] + 0.02, tailSpine[16][1] - 0.02, tailSpine[16][2] + 0.045];
+    for (let s = 0; s < 14; s++) {
+      b.tri(tailSpine[0], tRings[0][(s + 1) % 14], tRings[0][s], shade);
+      b.tri(tipEnd, tRings[16][s], tRings[16][(s + 1) % 14], furPure);
+    }
+  }
 
   function flame(b) {
     // 6 Swirling multi-ring 3D flame tongues (y = 0..0.98 preserved for mode-8 vertex shader fire wave!)
@@ -4720,6 +4255,6 @@
     sweptRing(b, 0, 0.02, 0, 0.22, 0.014, 0.012, 16, 1.1, -Math.PI * 0.36, 0, '#9efaf0', brass, brassBright);
   }
 
-  window.TracesLandmarks = { build, buildFoliage, channelWater, relic, traveler, flame, sundialHand, bird, tumbleweed, shard, astrolabeRing, starBridge, christmasTreeLights, peaceApple, musicStoneLayout, musicStoneGlow, sluiceDoor, sluiceWheel, sluiceRune, oasisBloom, snowPrismCore, snowPrismBeam, towerAwakenBeam, eyeIceSeal, desertGateSeal, astrolabeStarBeam, windWheelRotor, windWheelVein, bluePowderPouch, miniSkyRay, sarcophagusLid, stoneMask };
+  window.TracesLandmarks = { build, buildFoliage, channelWater, relic, foxHat, flame, sundialHand, bird, tumbleweed, shard, astrolabeRing, starBridge, christmasTreeLights, peaceApple, musicStoneLayout, musicStoneGlow, sluiceDoor, sluiceWheel, sluiceRune, oasisBloom, snowPrismCore, snowPrismBeam, towerAwakenBeam, eyeIceSeal, desertGateSeal, astrolabeStarBeam, windWheelRotor, windWheelVein, bluePowderPouch, miniSkyRay, sarcophagusLid, stoneMask };
 })();
 

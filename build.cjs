@@ -14,7 +14,7 @@ const html = read('index.html')
   .replace(/<script src="([^"]+)"><\/script>/g,
     (_, name) => '<script>\n' + read(name).replace(/<\/script/gi, '<\\/script') + '\n</script>');
 
-const output = path.resolve(__dirname, '三境寻迹.html');
+const output = path.resolve(__dirname, '奇妙冒险.html');
 fs.writeFileSync(output, html);
 console.log(output);
 

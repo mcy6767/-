@@ -3,6 +3,7 @@
 const $=id=>document.getElementById(id),canvas=$('landscape'),panel=$('panel');
 const terrain=window.TracesTerrain,landmarks=window.TracesLandmarks,wildlife=window.TracesWildlife;
 const spiral=window.TracesSpiral;
+const travelerRig=window.TracesTraveler,travelerVertices=[];
 const barriers=[];
 const world={
   height:terrain.height,
@@ -12,6 +13,7 @@ const world={
   lastTrack:{x:-10,z:-502},
   pass:{x:6,z:-362},
   campfire:{x:-6,z:-18},
+  fireflySites:[{x:-17,z:-12},{x:6,z:-27},{x:-15,z:-497}],
   christmasTree:{x:12,z:6},
   musicStones:{x:36,z:-252},
   sluices:[
@@ -308,7 +310,7 @@ function reset(){
   stage=0;clock=0;simAccum=0;scanAt=windAt=boostAt=-100;rustleAt=-10;chimeAt=-10;faceTarget=null;tod=0;targetTod=0;echoDistance=Infinity;located=false;passed=false;ended=false;walking=step=finishAt=0;msgUntil=0;jumpCount=0;actionType='';actionUntil=-1;foundSteles.clear();foundShards.clear();particles.length=0;footprints.length=0;keys.clear();drag=null;$('notice').textContent='';$('prompt').hidden=true;
   fauna=wildlife?wildlife.createState(world,terrain):null;
 }
-function scene(next){phase=next;document.body.dataset.scene=next;$('menu').hidden=next!=='menu';$('caption').hidden=next!=='menu';$('play').hidden=next!=='play';}
+function scene(next){phase=next;document.body.dataset.scene=next;$('menu').hidden=next!=='menu';$('play').hidden=next!=='play';}
 function tell(message,duration=3){$('notice').textContent=message;msgUntil=clock+duration;}
 function syncMute(){if($('mute'))$('mute').innerHTML=(audio?.muted?'静音':'声音')+' <kbd>V</kbd>';}
 function toggleMute(){if(!audio)return;audio.ensure();audio.toggleMute();syncMute();}
@@ -335,18 +337,16 @@ function windStrengthAt(z){
 }
 function windGustAt(t){return .76+.24*Math.sin(t*2.2)+.14*Math.sin(t*5.3);}
 const burstPresets={
-    step:{n:5,spd:1.2,up:1.05,col:'ground',size:1.25,life:.48,alpha:.58,g:5.8},
-    plume:{n:5,spd:.8,up:.65,col:'ground',size:2.1,life:.72,alpha:.36,g:.55},
+    step:{n:1,spd:1.2,up:1.05,col:'ground',size:1.25,life:.34,alpha:.48,g:5.8},
+    plume:{n:2,spd:.8,up:.65,col:'ground',size:2.1,life:.5,alpha:.29,g:.55},
     ring:{n:18,spd:3.8,up:.35,col:'ground',size:1.9,life:.52,alpha:.62,g:1.2},
     leaf:{n:3,spd:1.6,up:1.45,col:'leaf',size:1.4,life:.82,alpha:.78,g:2.6},
     ember:{n:1,spd:.45,up:1.55,col:[1.15,.55,.22],size:1.4,life:1.15,alpha:.88,g:-.35},
     flame:{n:2,spd:.22,up:1.95,col:[1.25,.62,.18],size:2.4,life:.42,alpha:.92,g:-1.4},
     smoke:{n:1,spd:.35,up:1.15,col:[.42,.40,.42],size:3.2,life:1.6,alpha:.28,g:-.45},
-    storm:{n:4,spd:4.6,up:.95,col:'ground',size:2.8,life:.75,alpha:.76,g:.2},
-    firefly:{n:1,spd:.35,up:.25,col:[.78,1.15,.55],size:1.3,life:2.1,alpha:.75,g:-.06},
+    firefly:{n:1,spd:.24,up:.16,col:[.78,1.15,.55],size:1.3,life:2.4,alpha:.65,g:-.03},
     jump:{n:20,spd:2.5,up:1.85,col:'ground',size:1.7,life:.60,alpha:.74,g:5.0},
     land:{n:26,spd:3.3,up:1.55,col:'ground',size:1.9,life:.68,alpha:.76,g:5.2},
-    windSand:{n:3,spd:1.4,up:.55,col:[.94,.79,.54],size:1.45,life:.75,alpha:.58,g:1.4},
     scan:{n:44,spd:5.2,up:1.3,col:[.64,1.24,1.08],size:2.45,life:1.08,alpha:.94,g:-.35},
     scanStar:{n:26,spd:3.8,up:4.0,col:[.88,1.32,1.18],size:1.8,life:1.45,alpha:.92,g:2.6},
     calm:{n:34,spd:4.6,up:.65,col:[1.15,.94,.62],size:2.25,life:.88,alpha:.85,g:-.25},
@@ -425,8 +425,39 @@ function start(){if(panel.open)panel.close();if(journal?.open)journal.close();au
 function button(label,fn,primary=false){const b=document.createElement('button');b.className=primary?'primary':'secondary';b.textContent=label;b.addEventListener('click',fn);$('sheetActions').append(b);}
 const journal=$('journal');
 let journalTab=0;
+const journalSketches=[
+  // The tower's spire and the separate western and eastern viaducts.
+  ['M14 107 83 73 112 79 167 42 204 64 M253 79 296 47 331 64 365 53',
+    'M5 132Q78 115 137 121T244 111Q303 93 377 104M24 135Q94 123 150 128M265 121Q321 108 360 111',
+    'M194 122V68H226V119M190 69 210 34 230 69ZM210 34V21m-6 6h12m-16 91V81h21v36M205 98V86a5 5 0 0 1 10 0v12ZM184 122h53',
+    'M48 113V95H131V121M48 101h83M55 114v-4q12-13 24 0v5m5 0v-5q11-13 22 0v6m5 0v-6q8-11 16 0v8M274 106V91h70v11m-70-5h70m-66 8q10-14 20-1m6 0q9-12 18-2m4 0q8-10 16-1',
+    'M145 117l-7-1 7-8h-4l5-7 5 7h-4l6 8-7 1v6m105-17-8-1 7-8h-4l5-7 5 7h-3l7 8-9 1v10M171 45l-15 26m23-21-9 18m-18 4-8 14m41-32-4 9M303 51l-12 15m18-12-9 14M195 74h31m-26 32h26m-25 5h23m-20 5h17'],
+  // The star dial above the dunes.
+  ['M6 115Q84 82 135 114T271 112Q328 94 376 110M10 127Q94 97 153 124T304 122M241 132Q317 104 376 119',
+    'M173 109l17-36 24 35M161 111h65m-73 5h82M190 74V19',
+    'M227 52a37 37 0 1 1-74 0 37 37 0 0 1 74 0ZM217 52a27 27 0 1 1-54 0 27 27 0 0 1 54 0Z',
+    'M141 52h98m-78 27 59-55m-54 0 53 54M179 53l11-11 11 11-11 9Zm-80-28v12m-6-6h12m185 6v15m-8-8h16m20 29v10m-5-5h10'],
+  // The open altar and the wind wheels on the basin rim.
+  ['M7 104 46 77 82 83 125 62 164 82m60 1 57-27 38 14 51-12M4 125Q105 101 149 112m93 1q70-22 132-11',
+    'M128 119Q158 108 192 109t67 10l-14 12h-99Zm9 4h111M158 113l-31-26 32 4 20 19m26 0 20-19 32-4-31 26',
+    'M192 109c-24-8-34-22-24-36s41-16 51 0c9 14-6 24-22 21-10-2-12-12-3-16 6-2 10 2 8 5m-10 25c27-5 37-21 27-33',
+    'M62 108V75m12 0a12 12 0 1 1-24 0 12 12 0 0 1 24 0Zm-20-9 16 18M55 83l15-17m242 37V68m12 0a12 12 0 1 1-24 0 12 12 0 0 1 24 0Zm-20-9 16 18m-16 0 16-18'],
+];
+function drawJournalSketch(canvas,index){
+  const pen=canvas.getContext('2d');
+  if(!pen)return;
+  pen.scale(2,2);
+  pen.strokeStyle='#826041';
+  pen.lineCap='round';
+  pen.lineJoin='round';
+  journalSketches[index].forEach((line,i)=>{
+    pen.lineWidth=i<2?.65:1.05;
+    pen.globalAlpha=i<2?.67:.91;
+    pen.stroke(new Path2D(line));
+  });
+}
 function jCard(title,stamp,stampCls,body,sub='',cardCls=''){
-  return '<div class="j-card '+(cardCls||'')+'"><div class="j-card-top"><b>'+title+'</b><span class="j-stamp '+stampCls+'">'+stamp+'</span></div><p>'+body+'</p>'+(sub?'<div class="j-sub">'+sub+'</div>':'')+'</div>';
+  return '<article class="j-card '+cardCls+'"><div class="j-card-top"><h4>'+title+'</h4><span class="j-stamp '+stampCls+'">'+stamp+'</span></div><p>'+body+'</p>'+(sub?'<p class="j-sub">'+sub+'</p>':'')+'</article>';
 }
 function renderJournal(tab=journalTab,animate=false){
   journalTab=clamp(tab,0,3);
@@ -439,56 +470,33 @@ function renderJournal(tab=journalTab,animate=false){
   }
   const sluiceTotal=world.sluices?.length||3, shardTotal=world.shards?.length||0, steleTotal=world.steles?.length||0;
   if(journalTab===0){
-    const s0Done=stage>=1, s0Now=stage===0;
-    const s1Done=stage>=2, s1Now=stage===1;
-    const s2Done=stage>=3, s2Now=stage===2;
-    const s3Done=ended, s3Now=stage===3&&!ended;
-    left.innerHTML='<div class="j-head"><h3>三境行程 · 上</h3><small>主线脉络</small></div>'
-      +'<p class="j-intro">「三件圣人遗物散落于雪岭、沙海与戈壁之尽。循着罗盘金针与旧日痕迹，逐境南行。」</p>'
-      +'<div class="j-list">'
-      +jCard('一、雪岭观测塔 · 圣人的左眼',
-        s0Done?'已取回':s0Now?'进行中':'待启程',
-        s0Done?'done':s0Now?'now':'clue',
-        s0Done?'断桥双棱镜映雪破冰，已于高塔下取回圣人的左眼，得以洞见沙海旧迹与风沙裂隙。':
-        litPrisms.size>=2?'高塔寒冰封印已碎，回到雪地观测塔下即可拾取「圣人的左眼」。':
-        '观测塔底座与遗物被厚冰封锁。留意雪岭西、东两座高处断桥，唤醒桥端引光棱镜（'+litPrisms.size+' / 2）借光破冰。',
-        s0Done?'习得：按 Q 以左眼显出隐形足迹与星纹':'提示：断桥下有上升风柱可助高跃，夜间亦有星光浮桥',
-        s0Done?'done':s0Now?'now':'clue')
-      +jCard('二、沙海古石门 · 圣人的左臂',
-        s1Done?'已取回':s1Now?'进行中':'未抵达',
-        s1Done?'done':s1Now?'now':'clue',
-        s1Done?'夜色下循星仪古谱奏响石阵，震碎青铜音印，已于沙漠石门下取回圣人的左臂。':
-        s1Now?(desertSealBroken?'沙漠石门封印已破，前往石门下拾取「圣人的左臂」。':
-          astrolabeRead?'已记下星仪古谱，待入夜后前往东侧音乐石阵奏响《星仪古谱》即可破印。':
-          '风沙尽头石门紧闭。先往西侧巨型星仪处切至黑夜解读古谱，再赴东侧音乐石阵。'):
-        '唯持圣人左眼方能踏入沙海。传闻沙漠西有巨型星仪、东有七音共鸣石阵，昼夜更替时暗藏玄机。',
-        s1Done?'习得：按 F 以左臂旋开风沙、拨转古轮':'提示：篝火、日晷与星仪旁皆可按 T 切换昼夜',
-        s1Done?'done':s1Now?'now':'clue')
-      +'</div>';
-    right.innerHTML='<div class="j-head"><h3>三境行程 · 下</h3><small>当前：'+region()+'</small></div>'
-      +'<p class="j-intro">「越过风口之后，古老风轮与沉沙祭坛守望着最后一件遗物。」</p>'
-      +'<div class="j-list">'
-      +jCard('三、戈壁风轮与祭坛 · 圣人的心脏',
-        s2Done?'已取回':s2Now?'进行中':'未抵达',
-        s2Done?'done':s2Now?'now':'clue',
-        s2Done?'三座青铜风轮归位，上下两层星纹相继重合，已从绽放的古坛中取回圣人的心脏。':
-        s2Now?(!passed?'先至沙墙风口，按 Q 辨出裂隙后按 F 旋开沙墙步入戈壁。':
-          !allWheelsLocked()?'戈壁三处青铜风轮尚未归位（'+wheelsLockedCount()+' / 3），靠近按 F 拨转对准祭坛。':
-          sandStage===0?'三轮已定，至浅滩岸边按 Q 显出星纹，调整视角令第一层螺旋重合后按 F 展开石盖。':
-          sandStage===1?'第一层石盖已启！登上南侧高台俯瞰祭坛，重合第二层星纹并按 F 升起心脏。':
-          '古坛双层皆已绽放，前往中心拾取「圣人的心脏」。'):
-        '沙海与戈壁之间隔着狂暴风墙。传闻戈壁深处有三座古风轮与沉沙双层祭坛，需借视角令星纹归合。',
-        s2Done?'集齐三件遗物：心口微光与心跳将指引最终归处':'提示：戈壁三境开阔，可随时按 Tab 回看当前线索',
-        s2Done?'done':s2Now?'now':'clue')
-      +jCard('四、干涸泉眼 · 终章归途',
-        s3Done?'泉眼已醒':s3Now?'近在咫尺':'遥望远方',
-        s3Done?'done':s3Now?'now':'clue',
-        s3Done?'你辨认出圣人最后的足迹，三境清泉奔涌苏醒，这段寻迹之旅画下句点。':
-        s3Now?'三件圣人遗物齐聚于身。循着越发清晰的心跳与胸口辉光，前往戈壁深处的干涸泉眼辨认最后足迹。':
-        '集齐三件遗物后，循心跳指引步入戈壁尽头，唤醒沉睡的古老泉眼。',
-        '若沿途开启三境古渠水闸（'+openedSluices.size+' / '+sluiceTotal+'），终章泉畔将现更盛大的绿洲景象',
-        s3Done?'done':s3Now?'now':'clue')
-      +'</div>';
+    const notes=[
+      ['雪岭观测塔','断桥上的两束光，最后都落在观测塔脚下。左眼已取回。'],
+      ['沙海古石门','夜里的七音石阵回应了古谱。石门打开，左臂已取回。'],
+      ['戈壁沉沙祭坛','三座风轮复位，两道螺旋相合。心脏已取回。'],
+    ];
+    const fieldNotes=[
+      ['观测塔的冰封',litPrisms.size>=2?'两道光已汇向塔底。可以回观测塔察看了。':'冰封从塔底向上蔓延。断桥两端的棱镜，似乎正对着那里。',
+        litPrisms.size>=2?'棱镜已全部点亮':'桥下有向上吹的风。已点亮棱镜 '+litPrisms.size+' / 2'],
+      ['星仪与石阵',desertSealBroken?'石门已经打开。去门下看看。':
+        astrolabeRead?'把星仪记下的旋律交给夜里的石阵，或许会得到回应。':'白昼的星仪只剩沉默。也许该在入夜后回来看一眼。',
+        astrolabeRead?'古谱　中音 1 · 3 · 5 → 高音 1':''],
+      ['风轮与螺旋',!passed?'风口的沙墙并不完整。左眼或许能看见那道裂隙。':
+        !allWheelsLocked()?'三座风轮朝向各异。显出刻度，再看看它们如何指向祭坛。':
+        sandStage===0?'先到浅滩岸边。两段刻线从某个角度看去也许能接成一笔。':
+        sandStage===1?'石盖已开。换到南侧高台，往祭坛里看。':'祭坛深处的心脏已升起。',
+        passed&&!allWheelsLocked()?'已归位风轮 '+wheelsLockedCount()+' / 3':''],
+      ['最后的足迹',ended?'泉水已经从石缝里涌出。':'遗物齐聚后，心跳越来越响。顺着它去找最后一枚足迹。',''],
+    ];
+    const records=notes.slice(0,stage).map(([title,note])=>jCard(title,'已记下','done',note)).join('');
+    const [title,note,detail]=fieldNotes[stage];
+    const captions=['从雪脊远望','从雪脊远望','沙海星仪','戈壁祭坛'];
+    left.innerHTML='<div class="j-head"><h3>三境行程</h3><small>旅途记录</small></div>'
+      +'<figure class="j-sketch"><canvas width="760" height="284" aria-hidden="true"></canvas><figcaption>'+captions[stage]+'</figcaption></figure>'
+      +(records?'<div class="j-list">'+records+'</div>':'<p class="j-intro">雪脊的尽头，有一座还亮着光的塔。</p>');
+    right.innerHTML='<div class="j-head"><h3>此刻的线索</h3><small>'+region()+'</small></div>'
+      +'<div class="j-list">'+jCard(title,'当前','now',note,detail,'now')+'</div>';
+    drawJournalSketch(left.querySelector('canvas'),Math.max(0,stage-1));
   }else if(journalTab===1){
     const egg1Done=hasFoxHat, egg1Mid=treeLit||hasApple;
     const egg2Done=hasUltimateSpeed, egg2Mid=sarcOpen||maskTaken;
@@ -586,9 +594,14 @@ function renderJournal(tab=journalTab,animate=false){
       +jCard('手记与声音','系统','now','按 Tab 翻开或合上探险日志（A / D 或方向键翻折）；按 V 静音开关，按 Esc 暂停。')
       +'</div>';
   }
-  document.querySelectorAll('.j-tab').forEach(b=>{const on=Number(b.dataset.jtab)===journalTab;b.classList.toggle('active',on);if(on&&journal?.open)b.focus({preventScroll:true});});
+  document.querySelectorAll('.j-tab').forEach(b=>{
+    const on=Number(b.dataset.jtab)===journalTab;
+    b.classList.toggle('active',on);
+    if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+  });
   left.scrollTop=0;right.scrollTop=0;
-  if($('jPageNo'))$('jPageNo').textContent='第 '+(journalTab+1)+' / 4 折';
+  left.parentElement.scrollTop=0;
+  if($('jPageNo'))$('jPageNo').textContent=(journalTab+1)+' / 4';
   if($('jPrev'))$('jPrev').disabled=journalTab<=0;
   if($('jNext'))$('jNext').disabled=journalTab>=3;
 }
@@ -623,7 +636,7 @@ function showPanel(type){
   const config={help:['操作说明','探索操作'],pause:['探索暂停',region()],end:['勘探完成','泉眼苏醒'],error:['图形初始化','无法进入场景']};
   $('sheetLabel').textContent=config[type][0];$('sheetTitle').textContent=config[type][1];
   if(type==='help'){
-    $('sheetBody').innerHTML='<dl><dt>W A S D</dt><dd>按镜头朝向移动旅人，按住 Shift 奔跑</dd><dt>Space</dt><dd>跳跃；高空下落时按住 Space 展开御风滑翔，踩中上升风柱可随时触发超级风跃</dd><dt>鼠标 / 方向键</dt><dd>绕旅人转动镜头。鼠标未锁定时按住左键拖动</dd><dt>滚轮</dt><dd>向上拉近，向下拉远</dd><dt>罗盘</dt><dd>文字显示镜头朝向与时段，金色标记指向下一目标，集齐遗体后改循心跳与胸口的光</dd><dt>E / T</dt><dd>拾取遗体、辨认足迹、查看石碑、点亮圣诞树/进入音乐石阵，或于篝火、日晷、星仪切换昼夜</dd><dt>1–7 / Z X C</dt><dd>在沙漠音乐石阵自由弹奏七个音符（Do–Si），Z / X / C 切换低音、中音、高音三挡</dd><dt>Q / F</dt><dd>用左眼显出足迹与裂隙（石门需在夜间察看），再用左臂旋开风沙</dd><dt>Tab</dt><dd>随时翻开/合上探险日志，查看三境流程、奇遇线索、水闸与石碑抄录</dd><dt>V / Esc</dt><dd>静音开关 / 暂停探索</dd></dl>';
+    $('sheetBody').innerHTML='<dl><dt>W A S D</dt><dd>按镜头朝向移动旅人，按住 Shift 奔跑</dd><dt>Space</dt><dd>跳跃；高空下落时按住 Space 展开御风滑翔，踩中上升风柱可随时触发超级风跃</dd><dt>鼠标 / 方向键</dt><dd>绕旅人转动镜头。鼠标未锁定时按住左键拖动</dd><dt>滚轮</dt><dd>向上拉近，向下拉远</dd><dt>罗盘</dt><dd>文字显示镜头朝向与时段，金色标记指向下一目标，集齐遗体后改循心跳与胸口的光</dd><dt>E / T</dt><dd>拾取遗体、辨认足迹、查看石碑、点亮圣诞树/进入音乐石阵，或于篝火、日晷、星仪切换昼夜</dd><dt>1–7 / Z X C</dt><dd>在沙漠音乐石阵自由弹奏七个音符（Do–Si），Z / X / C 切换低音、中音、高音三挡</dd><dt>Q / F</dt><dd>用左眼显出足迹、裂隙与星纹，再用左臂旋开风沙或拨转古轮</dd><dt>Tab</dt><dd>随时翻开/合上探险日志，查看三境流程、奇遇线索、水闸与石碑抄录</dd><dt>V / Esc</dt><dd>静音开关 / 暂停探索</dd></dl>';
     button(phase==='menu'?'返回':'继续探索',()=>hidePanel(),true);
     const modeLabel=()=>dragToLook?'鼠标模式 · 左键拖拽':'鼠标模式 · 锁定指针';
     button(modeLabel(),e=>{dragToLook=!dragToLook;e.currentTarget.textContent=modeLabel();});
@@ -1403,9 +1416,9 @@ function ancientPrint(b,track,scale=1){
   }
 }
 function createMeshes(){
-  const stat=renderer.mesh(b=>{terrain.build(b);world.pillarMarks=spiral.layout(terrain.height);landmarks.build(b,world);surfaces=new terrain.SurfaceGrid(b.data);});
-  const foliage=renderer.swayMesh(b=>{terrain.buildFoliage(b);landmarks.buildFoliage(b,world);});
-  const traveler=Object.fromEntries(Object.entries(landmarks.traveler).map(([name,build])=>[name,renderer.mesh(build)]));
+  const stat=renderer.mesh(b=>{terrain.build(b);world.pillarMarks=spiral.layout(terrain.height);landmarks.build(b,world);surfaces=new terrain.SurfaceGrid(b.data);},true);
+  const foliage=renderer.swayMesh(b=>{terrain.buildFoliage(b);landmarks.buildFoliage(b,world);},true);
+  const traveler=renderer.dynamicMesh(),foxHat=renderer.mesh(landmarks.foxHat);
   const items=[0,1,2].map(i=>renderer.mesh(b=>landmarks.relic(b,i)));
   const groundRunes=world.pillarMarks.map(m=>renderer.mesh(b=>spiral.groundRune(b,m)));
   const floatRunes=world.pillarMarks.map(m=>renderer.mesh(b=>spiral.floatRune(b,m)));
@@ -1484,7 +1497,7 @@ function createMeshes(){
       for(let j=1;j<rings;j++)b.quad(point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1),color);
     }
   });
-  return {stat,foliage,items,groundRunes,floatRunes,outerPetals,innerPetals,windWheelRotor,windWheelVeins,flame,sundialHand,bird,tumbleweed,shard,faunaMeshes,treeLights,musicStoneGlows,sluiceDoor,sluiceWheel,sluiceRunes,oasisBlooms,prismCores,prismBeams,towerAwakenBeam,eyeIceSeal,desertGateSeal,astrolabeStarBeam,appleMesh,bluePouchMesh,miniRayMesh,sarcLidMesh,stoneMaskMesh,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler};
+  return {stat,foliage,items,groundRunes,floatRunes,outerPetals,innerPetals,windWheelRotor,windWheelVeins,flame,sundialHand,bird,tumbleweed,shard,faunaMeshes,treeLights,musicStoneGlows,sluiceDoor,sluiceWheel,sluiceRunes,oasisBlooms,prismCores,prismBeams,towerAwakenBeam,eyeIceSeal,desertGateSeal,astrolabeStarBeam,appleMesh,bluePouchMesh,miniRayMesh,sarcLidMesh,stoneMaskMesh,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler,foxHat};
 }
 function drawTrail(routes,end,age){
   for(let i=0;i<routes.length;i++){
@@ -1542,8 +1555,7 @@ function travelerPose(time){
   const sink=player.grounded?(surf==='snow'?.042:surf==='sand'?.030:0):0;
   const y=player.y-sink, sn=Math.sin(player.yaw), cs=Math.cos(player.yaw);
   const point=(x,h,z)=>[player.x+cs*x-sn*z,y+h,player.z+sn*x+cs*z];
-  const parts=[],feet=[];
-  const part=(name,x,h,z,tilt=0,bank=0,yawOff=0)=>parts.push([meshes.traveler[name],6,point(x,h,z),-player.yaw+yawOff,tilt,bank]);
+  const legs=[],arms=[],feet=[];
 
   const runB=anim.runBlend||0, sprintB=anim.sprintBlend||0, surfB=anim.surfBlend||0;
   const glideB=anim.glideBlend||0, airB=anim.airBlend||0, idleW=anim.idleWeight??1;
@@ -1551,43 +1563,44 @@ function travelerPose(time){
   const breath=Math.sin(anim.breathPhase||time*1.9);
   const windGust=(phase==='play'&&!passed&&clock-windAt>=calmDuration)?windZone(player.z)*windGustAt(time):0;
 
-  // Fluid Sky/Journey gait cycle, landing squash absorption & aerial leap/glide framing
-  const strideLen=(.31+.17*sprintB+.05*surfB)*walking;
-  const gaitBounce=(.034+.022*sprintB)*runB*(Math.abs(Math.sin(step))-.35);
+  const strideLen=(.36+.048*sprintB+.015*surfB)*walking;
+  const gaitBounce=(.028+.020*sprintB)*runB*(Math.abs(Math.sin(step))-.35);
   const hipShiftX=(.024+.012*sprintB)*runB*Math.sin(step)*(1-airB);
-  let hip=.83+gaitBounce*(1-airB)-.22*squash+.065*stretch+.011*breath*idleW;
-  const legs=[];
+  let hip=.83+gaitBounce*(1-airB)-.30*squash+.065*stretch+.009*breath*idleW;
+  const footGoals=[];
   const ascend=clamp((player.vy||0)/6.2,0,1);
 
   for(const side of [-1,1]){
     const x=side*.145;
-    const rawPhase=side*Math.cos(step);
-    const swingUp=Math.max(0,side*Math.sin(step));
+    const cycle=(step+(side===1?Math.PI:0))%(Math.PI*2);
+    const swing=Math.max(0,(cycle-Math.PI)/Math.PI);
+    const rawPhase=cycle<Math.PI?2*cycle/Math.PI-1:1-2*swing*swing*(3-2*swing);
+    const swingUp=Math.sin(Math.PI*swing);
     const groundedZ=strideLen*rawPhase;
 
     // Grounded boot-sole IK (exact -0.115 sole contact preserved on stance leg!)
-    let gTilt=0, gBank=0, gAnkle=.115, gCenter=[0,-.115,-.057];
+    let gTilt=0, gBank=0, gAnkle=.115;
     if(airB<.995){
       const sole=(across,along)=>{
         const p=point(x+across,0,groundedZ+along);
         return footing(p[0],p[2])-y;
       };
-      gBank=Math.atan2(sole(.085,0)-sole(-.085,0),.17);
-      gTilt=Math.atan2((sole(0,-.202)-sole(0,.088))*Math.cos(gBank),.29);
+      gBank=Math.atan2(sole(.097,0)-sole(-.097,0),.194);
+      gTilt=Math.atan2((sole(0,-.209)-sole(0,.095))*Math.cos(gBank),.304);
       const sb=Math.sin(gBank),cb=Math.cos(gBank),st=Math.sin(gTilt),ct=Math.cos(gTilt);
       const corner=(across,along)=>{
         const h=-.115*ct-along*st;
         return [across*cb-h*sb,across*sb+h*cb,-.115*st+along*ct];
       };
-      gCenter=corner(0,-.057);
-      let support=sole(gCenter[0],gCenter[2])-gCenter[1];
-      for(const across of [-.085,.085])for(const along of [-.202,.088]){
+      const [centerX,centerY,centerZ]=corner(0,-.057);
+      let support=sole(centerX,centerZ)-centerY;
+      for(const across of [-.097,.097])for(const along of [-.209,.095]){
         const [cx,cy,cz]=corner(across,along);
         support=Math.max(support,sole(cx,cz)-cy);
       }
       // Expressive knee-lift arc & organic toe-off / heel-strike pitch on lifted swing foot
       const liftArc=Math.pow(swingUp,.82);
-      const lift=(.14+.13*sprintB)*walking*liftArc;
+      const lift=(.12+.12*sprintB)*walking*liftArc;
       gAnkle=support+lift;
       if(lift>.018){
         const swingRatio=clamp(lift/.12,0,1);
@@ -1610,9 +1623,8 @@ function travelerPose(time){
     const ankle=gAnkle*(1-airB)+airAnkle*airB;
     const tilt=gTilt*(1-airB)+airTilt*airB;
     const bank=gBank*(1-airB)+(anim.turnBank||0)*.22*airB;
-    if(airB<.95)hip=Math.min(hip,ankle+Math.sqrt(Math.max(.02,.793**2-z*z)));
-    legs.push({side,x,z,tilt,bank,ankle});
-    feet.push(...point(x+gCenter[0]*(1-airB),ankle+gCenter[1]*(1-airB)-.115*airB,z+gCenter[2]*(1-airB)-.057*airB));
+    if(airB<.95)hip=Math.min(hip,ankle+Math.sqrt(Math.max(.02,.795**2-z*z-hipShiftX**2)));
+    footGoals.push({side,x,z,tilt,bank,ankle});
   }
 
   // Action envelope for expressive Q scan / F wind whirl / E pick gestures
@@ -1620,7 +1632,7 @@ function travelerPose(time){
   const actBow=actionType==='pick'?-.14*actEnv:actionType==='calm'?.10*actEnv:actionType==='scan'?.06*actEnv:0;
 
   // Athletic forward lean (negative tilt = lean FORWARD into local -Z!), soaring glide arch & turn banking
-  const torso=hip-.83+.009*breath;
+  const pivotHeight=.83;
   const torsoTwist=(anim.torsoTwist||0)*(1-glideB*.85);
   const glidePitch=(-.44+.038*Math.sin(time*3.2))*glideB;
   const runLean=(-.075*runB-.155*sprintB-.11*surfB)*(1-airB);
@@ -1628,43 +1640,30 @@ function travelerPose(time){
   const coatTilt=clamp(runLean+slopeLean+glidePitch+.11*stretch-.016*breath*idleW+windGust*.14+actBow,-.62,.24);
   const coatBank=clamp((anim.turnBank||0)+.028*runB*Math.sin(step)*(1-airB),-.44,.44);
 
-  // Exact hierarchical transform matching render.js sceneVert joint(tilt,bank) + rot(torsoTwist)
-  const stC=Math.sin(coatTilt), ctC=Math.cos(coatTilt);
-  const sbC=Math.sin(coatBank), cbC=Math.cos(coatBank);
-  const stw=Math.sin(torsoTwist), ctw=Math.cos(torsoTwist);
-  const coatLocal=(lx,ly,lz)=>{
-    const y1=ctC*ly-stC*lz, z1=stC*ly+ctC*lz;
-    const x2=cbC*lx-sbC*y1, y2=sbC*lx+cbC*y1;
-    return [hipShiftX+ctw*x2+stw*z1, torso+y2, -stw*x2+ctw*z1];
+  // The coat blends from the pelvis to the chest; the head shares the full chest transform.
+  const chestRotation=travelerRig.rotation(torsoTwist,coatTilt,coatBank);
+  const body=(x,h,z)=>{
+    const relative=h-pivotHeight;
+    const [tx,ty,tz]=chestRotation([x,relative,z]);
+    const t=clamp((h-pivotHeight)/.37,0,1);
+    const weight=t*t*(3-2*t);
+    return [hipShiftX+x+(tx-x)*weight,hip+relative+(ty-relative)*weight,z+(tz-z)*weight];
   };
 
-  part('coat',hipShiftX,torso,0,coatTilt,coatBank,torsoTwist);
-  if(hasFoxHat&&meshes.traveler.foxHat)part('foxHat',hipShiftX,torso,0,coatTilt,coatBank,torsoTwist);
-
-  // Flowing spring-damped scarf / twin rune sash locked to dorsal cloak anchor
-  const scarfAnchor=coatLocal(.18,.95,.092);
   const scarfFlutter=-(.08+.12*windGust+.14*glideB+.06*sprintB)*Math.sin(time*(3.8+windGust*8.5+glideB*7.5+sprintB*3.2)+step*.7)
     -.045*(.5+glideB+sprintB)*Math.cos(time*7.1+step*1.3);
   const scarfTilt=clamp((anim.scarfPitch??-.20)+scarfFlutter,-1.38,-.08);
   const scarfBank=clamp((anim.scarfRoll||0)+coatBank*.55,-.55,.55);
-  part('scarf',scarfAnchor[0],scarfAnchor[1],scarfAnchor[2],scarfTilt,scarfBank,torsoTwist);
+  for(const {side,x,z,tilt,bank,ankle} of footGoals){
+    const leg=travelerRig.fastenLeg([x+hipShiftX,hip,0],[x,ankle,z],tilt,bank);
+    legs.push(leg);
+    feet.push(...point(...leg.boot(0,-.115,-.057)));
 
-  for(const {side,x,z,tilt,bank,ankle} of legs){
-    const hipX=x+hipShiftX*.45;
-    const drop=Math.max(.08,hip-ankle), reach=clamp(Math.hypot(z,drop),.025,.796);
-    const cosK=clamp((reach*reach+.41**2-.39**2)/(2*reach*.41),-1,1);
-    const upper=Math.atan2(-z,drop)+Math.acos(cosK);
-    const kneeY=hip-.41*Math.cos(upper), kneeZ=-.41*Math.sin(upper);
-    part('thigh',hipX,hip,0,upper,bank*.25);
-    part('shin',hipX,kneeY,kneeZ,Math.atan2(kneeZ-z,kneeY-ankle),bank*.25);
-    part('boot',x,ankle,z,tilt,bank);
-
-    // Expressive arms: counter-swinging gait, athletic sprint pump, soaring Sky wing-glide spread, sweeping gestures!
     const activeAct=(side===1||(actionType==='calm'&&side===-1))&&actEnv>.001;
     const act=activeAct?actEnv:0;
     const idleArm=.055*Math.sin((anim.breathPhase||time*1.9)+side*.65)*idleW;
     // Contralateral counter-swing opposite to legs (+side*cos(step) so right arm swings forward -Z when right leg is back +Z!)
-    const walkSwing=(side*(.56+.34*sprintB)*runB*Math.cos(step))*(1-airB);
+    const walkSwing=(side*(.46+.31*sprintB)*runB*Math.cos(step))*(1-airB);
     const surfSwing=-.18*surfB*(1-airB);
     const leapSwing=(.28+.32*ascend)*(1-glideB);
     const glideSwing=-.26+.06*Math.sin(time*3.8+side*.5);
@@ -1680,29 +1679,29 @@ function travelerPose(time){
 
     const wingWave=Math.sin(time*4.0)*.085*glideB;
     const bankWing=-(anim.turnBank||0)*.45*glideB;
-    const baseSpread=side*(.12+.06*runB+.16*surfB+.24*squash+(.38+.30*stretch)*(airB*(1-glideB))+1.14*glideB+wingWave)+bankWing+side*windGust*.16;
-    const armBank=clamp(baseSpread*(1-act)+actSpread+coatBank*.35,-1.52,1.52);
-
-    const sh=coatLocal(side*.285,1.38,0);
-    part('arm',sh[0],sh[1],sh[2],armTilt,armBank,torsoTwist);
-
-    // Exact elbow attachment matching render.js joint(armTilt, armBank) * (0, -0.257, 0) + rot(torsoTwist)
-    const length=.257;
-    const saT=Math.sin(armTilt), caT=Math.cos(armTilt);
-    const saB=Math.sin(armBank), caB=Math.cos(armBank);
-    const ex0=length*caT*saB, ey0=-length*caT*caB, ez0=-length*saT;
-    const ex=ctw*ex0+stw*ez0, ez=-stw*ex0+ctw*ez0;
-
-    // Anatomical forward elbow flexion: crisp bent elbows during run/sprint, graceful soaring sweep on glide!
+    const baseSpread=side*(.20+.045*runB+.17*surfB+.24*squash+(.35+.30*stretch)*(airB*(1-glideB))+1.03*glideB+wingWave)+bankWing+side*windGust*.16;
+    const armBank=clamp(baseSpread*(1-act)+actSpread,-1.52,1.52);
     const forwardSwingBoost=Math.max(0,armTilt)*.32;
-    const elbowBend=(.18+.44*runB+.36*sprintB+forwardSwingBoost)*(1-glideB)+(.08+.12*Math.max(0,armTilt))*glideB
+    const elbowBend=(.12+.38*runB+.35*sprintB+forwardSwingBoost)*(1-glideB)+(.19+.12*Math.max(0,armTilt))*glideB
       +(actionType==='scan'?.42*act:actionType==='pick'?.34*act:.20*act);
-    const forearmTilt=armTilt+elbowBend;
-    const forearmBank=clamp(armBank*(.88+.12*glideB),-1.55,1.55);
-    part('forearm',sh[0]+ex,sh[1]+ey0,sh[2]+ez,forearmTilt,forearmBank,torsoTwist);
+    const upper=travelerRig.rotation(0,armTilt,armBank);
+    const lower=travelerRig.rotation(0,armTilt+elbowBend,armBank*(.88+.12*glideB));
+    const attach=(joint,vector)=>joint.map((n,i)=>n+vector[i]);
+    const shoulder=body(side*.242,1.327,0);
+    const elbow=attach(shoulder,chestRotation(upper([0,-.252,0])));
+    const wrist=attach(elbow,chestRotation(lower([0,-.226,0])));
+    const hand=attach(wrist,chestRotation(lower([0,-.073,0])));
+    arms.push({side,shoulder,elbow,wrist,hand,lateral:chestRotation(upper([side,0,0]))});
   }
-  const chestPos=coatLocal(-.09,1.31,-.12);
-  return {parts,feet,chest:point(chestPos[0],chestPos[1],chestPos[2]),origin:[player.x,y,player.z]};
+  const headTop=body(0,2.08,0), rotatedTop=chestRotation([0,2.01,0]);
+  const foxOffset=point(...headTop.map((n,i)=>n-rotatedTop[i]));
+  return {
+    body,legs,arms,time,feet,scarfPitch:scarfTilt,scarfRoll:scarfBank,origin:[player.x,y,player.z],
+    chest:point(...body(-.09,1.31,-.12)),
+    face:point(...body(0,1.75,-.215)),
+    angles:[-player.yaw+torsoTwist,coatTilt,coatBank],
+    foxOffset,
+  };
 }
 function orbitView({origin,feet},dt){
   // Adaptive buttery Sky/Journey vertical follow (zero stair jitter + gentle uplifting aerial framing)
@@ -2022,7 +2021,7 @@ function simulate(dt){
   walking+=(clamp(travel/Math.max(.001,dt*6),0,1)-walking)*(1-Math.exp(-dt*12));
   if(player.grounded){
     const prevStep=Math.floor(step/Math.PI);
-    const cadence=2.15-.38*anim.sprintBlend;
+    const cadence=4.05-.32*anim.sprintBlend;
     step+=travel*cadence;
     // Smoothly settle feet to balanced neutral stance (cos(step)=0) when stopping!
     if(!len&&speedNow<.32){
@@ -2033,21 +2032,23 @@ function simulate(dt){
       const footSide=(Math.floor(step/Math.PI)&1)?1:-1;
       stampFootprint(footSide,sprint?1.14:.95);
       audio?.step(surf,sprint);
-      spawnBurst('step',player.x,player.y+.04,player.z);
-      if(surf==='snow'||surf==='sand')spawnBurst('plume',player.x,player.y+.06,player.z);
+      const footOffset=footSide*.145;
+      const x=player.x+Math.cos(player.yaw)*footOffset,z=player.z+Math.sin(player.yaw)*footOffset;
+      spawnBurst('step',x,player.y+.04,z);
+      if(surf==='snow'||surf==='sand')spawnBurst('plume',x,player.y+.06,z);
     }
-    // Rich snow/sand carving powder spray when sprinting, surfing slopes, or carving sharp turns!
+    // Occasional ground spray on sharp turns and downhill slides.
     const carving=(surf==='snow'||surf==='sand')&&speedNow>5.4&&(Math.abs(anim.turnRate)>1.25||anim.surfBlend>.22);
-    if((sprint&&speedNow>6.2&&Math.random()<dt*20)||(carving&&Math.random()<dt*30)){
+    if(carving&&Math.random()<dt*4){
       const tint=surfaceTints.ground[surf];
       const sn=Math.sin(player.yaw), cs=Math.cos(player.yaw);
-      const outSide=carving?Math.sign(anim.turnRate||1):(Math.random()<.5?-1:1);
+      const outSide=Math.sign(anim.turnRate||1);
       if(particles.length<renderer.maxParticles-2){
         particles.push({
           x:player.x+cs*outSide*.24+(Math.random()-.5)*.16,y:player.y+.07,z:player.z+sn*outSide*.24+(Math.random()-.5)*.16,
           vx:-player.vx*.18+cs*outSide*(1.4+Math.random()*1.2),vy:.75+Math.random()*.95,vz:-player.vz*.18+sn*outSide*(1.4+Math.random()*1.2),
-          r:tint[0]*(carving?1.08:1),g:tint[1]*(carving?1.06:1),b:tint[2]*(carving?1.04:1),
-          size:carving?2.15:1.8,life:.62+Math.random()*.28,age:0,alpha:carving?.68:.44,grav:2.4
+          r:tint[0]*1.08,g:tint[1]*1.06,b:tint[2]*1.04,
+          size:2.0,life:.45+Math.random()*.22,age:0,alpha:.52,grav:2.4
         });
       }
     }
@@ -2059,10 +2060,6 @@ function simulate(dt){
     spawnBurst('stele',chimePoi.x,terrain.height(chimePoi.x,chimePoi.z)+1.3,chimePoi.z);
   }
   if(particles.length<400){
-    if(windPush>.15&&Math.random()<dt*22*windPush){
-      const sx=player.x+(Math.random()-.5)*11, sz=player.z-4-Math.random()*6;
-      spawnBurst('windSand',sx,terrain.height(sx,sz)+.12,sz);
-    }
     const r=visibleRelic();
     if(r){
       if(distance(player,r)<50&&Math.random()<dt*7)spawnBurst('aura',r.x,terrain.height(r.x,r.z)+.55,r.z);
@@ -2080,18 +2077,16 @@ function simulate(dt){
       if(Math.random()<dt*(nearF?16:8))spawnBurst('ember',cf.x,cy+.1,cf.z);
       if(Math.random()<dt*5)spawnBurst('smoke',cf.x,cy+.42,cf.z);
     }
-    const edgeDistNow=Math.max(Math.abs(player.x-valleyMid(player.z))-27,player.z-26,-270-player.z,0);
-    const edgeWrapNow=clamp(edgeDistNow/9.5,0,1);
-    if(edgeWrapNow>.08&&Math.random()<dt*55*edgeWrapNow){
-      const sx=player.x+(Math.random()-.5)*9, sz=player.z+(Math.random()-.5)*9;
-      spawnBurst('storm',sx,player.y+.3+Math.random()*2.2,sz);
+    if(tod>=.72){
+      for(const site of world.fireflySites){
+        if(distance(player,site)>28||Math.random()>=dt*.7)continue;
+        const x=site.x+(Math.random()-.5)*8,z=site.z+(Math.random()-.5)*8;
+        if(Math.hypot(x-player.x,z-player.z)<3)continue;
+        spawnBurst('firefly',x,terrain.height(x,z)+.45+Math.random()*.85,z);
+      }
     }
-    if(tod>.48&&Math.random()<dt*4.5){
-      const fx=player.x+(Math.random()-.5)*14, fz=player.z+(Math.random()-.5)*14;
-      spawnBurst('firefly',fx,terrain.height(fx,fz)+.35+Math.random()*1.2,fz);
-    }
-    // Sky / Journey luminous golden-cyan cape wingtip & scarf energy motes during glides & updraft leaps!
-    if((player.gliding||anim.updraftGlow>.08)&&Math.random()<dt*(player.gliding?38:28)){
+    // A sparse, short trail behind the scarf or wingtip.
+    if((player.gliding||anim.updraftGlow>.08)&&Math.random()<dt*(player.gliding?5:2)){
       const sn=Math.sin(player.yaw), cs=Math.cos(player.yaw);
       const fromScarf=Math.random()<.36;
       const side=fromScarf?0:(Math.random()<.5?-1:1);
@@ -2103,7 +2098,7 @@ function simulate(dt){
         z:player.z+sn*lx+cs*lz+(Math.random()-.5)*.10,
         vx:-player.vx*.14+(Math.random()-.5)*.35,vy:.28+Math.random()*.35,vz:-player.vz*.14+(Math.random()-.5)*.35,
         r:gold?1.24:.64,g:gold?.98:1.22,b:gold?.52:1.18,
-        size:fromScarf?1.85:1.55,life:.85+Math.random()*.35,age:0,alpha:.88,grav:-.08
+        size:fromScarf?1.65:1.4,life:.5+Math.random()*.22,age:0,alpha:.62,grav:-.08
       });
     }
     if(world.updrafts){
@@ -2267,10 +2262,10 @@ function simulate(dt){
       miniRayPos.y+=(ty-miniRayPos.y)*(1-Math.exp(-dt*5.5));
       miniRayPos.z+=(tz-miniRayPos.z)*(1-Math.exp(-dt*5.5));
       miniRayPos.yaw+=moduloAngle(player.yaw-miniRayPos.yaw)*(1-Math.exp(-dt*6.5));
-      if(Math.random()<dt*(player.gliding?18:6)&&particles.length<renderer.maxParticles){
+      if(player.gliding&&Math.random()<dt*2&&particles.length<renderer.maxParticles){
         particles.push({x:miniRayPos.x,y:miniRayPos.y-.04,z:miniRayPos.z,
           vx:(Math.random()-.5)*.3,vy:-.1,vz:(Math.random()-.5)*.3,
-          r:.42,g:.96,b:1.25,size:1.35,life:.75,age:0,alpha:.78,grav:.05});
+          r:.42,g:.96,b:1.25,size:1.25,life:.5,age:0,alpha:.55,grav:.05});
       }
     }
     // JoJo Part 2 Stone Mask awakening vortex -> dramatic shatter -> Ultimate Lifeform speed boost!
@@ -2304,7 +2299,7 @@ function simulate(dt){
       }
     }
     // Crimson-gold speed trail when sprinting with Ultimate Lifeform speed boost!
-    if(hasUltimateSpeed&&speedNow>8.5&&Math.random()<dt*22&&particles.length<renderer.maxParticles){
+    if(hasUltimateSpeed&&speedNow>8.5&&Math.random()<dt*3&&particles.length<renderer.maxParticles){
       const crim=Math.random()<.55;
       particles.push({x:player.x+(Math.random()-.5)*.45,y:player.y+.35+Math.random()*1.2,z:player.z+(Math.random()-.5)*.45,
         vx:-player.vx*.12,vy:.45,vz:-player.vz*.12,
@@ -2323,9 +2318,17 @@ function musicRegion(z, previous) {
   if (z < (previous === 'ridge' ? -150 : -136)) return 'road';
   return 'ridge';
 }
+let frozenBackdrop='';
 function frame(t){
   const dt=Math.min(.075,Math.max(0,(t-last)/1000));last=t;
-  if(phase==='menu'&&!panel.open){
+  const frozen=paused||panel.open||journal?.open||phase==='end';
+  renderer.sampleFrame(t,frozen);
+  if(frozen&&frozenBackdrop===phase&&!renderer.needsResize()){
+    requestAnimationFrame(frame);
+    return;
+  }
+  frozenBackdrop=frozen?phase:'';
+  if(phase==='menu'&&!frozen){
     menuClock+=dt;
     anim.breathPhase=menuClock*1.85;
   }
@@ -2407,10 +2410,14 @@ function frame(t){
   const c={...view,chest:pose.chest,heartPulse:stage===3?heartbeatPulse():0,riftOpen,time:now,haze,sandWind,sandPlane,tod:menu?0:tod,firePos,sundialPos,gatePos,edgeWrap,edgeCol,particles,relicPos,
     scanAge:clock-scanAt,scanOrigin:echo,traveler:pose.origin,travelerVel:[player.vx||0,player.vy||0,player.vz||0],feet:pose.feet,
     shadowY:footing(player.x,player.z,player.y+.03)};
-  if(renderer.beginShadow(c)){
+  travelerVertices.length=0;
+  travelerRig.geometry(travelerVertices,pose);
+  renderer.updateMesh(meshes.traveler,travelerVertices);
+  if(renderer.beginShadow(c,t)){
     renderer.drawShadow(meshes.stat);
     renderer.drawShadow(meshes.foliage,7);
-    for(const part of pose.parts)renderer.drawShadow(...part);
+    renderer.drawShadow(meshes.traveler,6,pose.origin,-player.yaw);
+    if(hasFoxHat)renderer.drawShadow(meshes.foxHat,6,pose.foxOffset,...pose.angles);
   }
   renderer.begin(c);
   const springAge=springAwake?clock-finishAt:0;
@@ -2588,14 +2595,14 @@ function frame(t){
     }
   }
   if(maskTaken&&!maskShattered&&meshes.stoneMaskMesh&&!menu){
-    const sn=Math.sin(player.yaw), cs=Math.cos(player.yaw);
     const shake=clock-maskAwakenAt>2.6?Math.sin(now*48)*.03:0;
-    renderer.draw(meshes.stoneMaskMesh,4,[player.x+sn*.24+shake,player.y+1.66,player.z-cs*.24],-player.yaw,0,0);
+    renderer.draw(meshes.stoneMaskMesh,4,[pose.face[0]+shake,pose.face[1],pose.face[2]],...pose.angles);
   }
   if(wildlife&&fauna&&meshes.faunaMeshes){
     wildlife.draw(fauna,meshes.faunaMeshes,renderer,now,menu?0:tod);
   }
-  for(const part of pose.parts)renderer.draw(...part);
+  renderer.draw(meshes.traveler,6,pose.origin,-player.yaw);
+  if(hasFoxHat)renderer.draw(meshes.foxHat,6,pose.foxOffset,...pose.angles);
   renderer.finish(c,meshes.blowingSand);requestAnimationFrame(frame);
 }
 $('start').onclick=start;$('help').onclick=()=>showPanel('help');if($('menuJournal'))$('menuJournal').onclick=()=>openJournal();if($('gameJournal'))$('gameJournal').onclick=()=>openJournal();$('pause').onclick=()=>showPanel('pause');$('close').onclick=()=>hidePanel();if($('mute'))$('mute').onclick=toggleMute;
