@@ -20,6 +20,69 @@
     if (typeof world.block === 'function') world.block(x, z, radius, height);
   }
 
+  // Multi-ring perimeter ground sampler: returns lowest terrain height across center + mid + outer footprint so sloped structures never float!
+  function minGround(w, x, z, rx, rz = rx) {
+    let lo = w.height(x, z);
+    for (let i = 0; i < 12; i++) {
+      const a = tau * i / 12, ca = Math.cos(a), sa = Math.sin(a);
+      const hOut = w.height(x + ca * rx * 1.18, z + sa * rz * 1.18);
+      if (hOut < lo) lo = hOut;
+      if (i % 2 === 0) {
+        const hMid = w.height(x + ca * rx * 0.62, z + sa * rz * 0.62);
+        if (hMid < lo) lo = hMid;
+      }
+    }
+    return lo;
+  }
+
+  // Smooth anatomical / botanical elliptical loft along a 3D spine: stations = [[x, y, z, rx, ry, fluteAmp?], ...]
+  function spineLoft(b, stations, sides, colorFn, capStart = true, capEnd = true, fluteFreq = 6) {
+    const n = stations.length;
+    if (n < 2) return;
+    const rings = [];
+    for (let i = 0; i < n; i++) {
+      const p0 = stations[Math.max(0, i - 1)], p1 = stations[Math.min(n - 1, i + 1)];
+      const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2];
+      const dl = Math.hypot(dx, dy, dz) || 1;
+      const tx = dx / dl, ty = dy / dl, tz = dz / dl;
+      const ref = Math.abs(ty) > 0.93 ? [0, 0, 1] : [0, 1, 0];
+      let rxVec = ty * ref[2] - tz * ref[1];
+      let ryVec = tz * ref[0] - tx * ref[2];
+      let rzVec = tx * ref[1] - ty * ref[0];
+      const rl = Math.hypot(rxVec, ryVec, rzVec) || 1;
+      rxVec /= rl; ryVec /= rl; rzVec /= rl;
+      const ux = ryVec * tz - rzVec * ty;
+      const uy = rzVec * tx - rxVec * tz;
+      const uz = rxVec * ty - ryVec * tx;
+      const [cx, cy, cz, radX, radY, flAmp = 0] = stations[i];
+      const ring = [];
+      for (let s = 0; s < sides; s++) {
+        const a = (s + 0.5) * tau / sides;
+        const fl = flAmp ? (1 + flAmp * Math.cos(a * fluteFreq)) : 1;
+        const ca = Math.cos(a) * radX * fl, sa = Math.sin(a) * radY * fl;
+        ring.push([cx + rxVec * ca + ux * sa, cy + ryVec * ca + uy * sa, cz + rzVec * ca + uz * sa]);
+      }
+      rings.push(ring);
+    }
+    for (let i = 0; i < n - 1; i++) {
+      for (let s = 0; s < sides; s++) {
+        const j = (s + 1) % sides;
+        const col = typeof colorFn === 'function' ? colorFn(i, s, n, sides) : colorFn[i % colorFn.length];
+        b.quad(rings[i][s], rings[i + 1][s], rings[i + 1][j], rings[i][j], col);
+      }
+    }
+    if (capStart) {
+      const c0 = stations[0].slice(0, 3);
+      const col0 = typeof colorFn === 'function' ? colorFn(0, 0, n, sides) : colorFn[0];
+      for (let s = 0; s < sides; s++) b.tri(c0, rings[0][s], rings[0][(s + 1) % sides], col0);
+    }
+    if (capEnd) {
+      const c1 = stations[n - 1].slice(0, 3);
+      const col1 = typeof colorFn === 'function' ? colorFn(n - 2, 0, n, sides) : colorFn[(n - 1) % colorFn.length];
+      for (let s = 0; s < sides; s++) b.tri(c1, rings[n - 1][(s + 1) % sides], rings[n - 1][s], col1);
+    }
+  }
+
   // Local-to-world 3D orientation helper (yaw Y, tilt X, bank Z) matching tiltedBox conventions.
   function makeXform(x, y, z, yaw = 0, tilt = 0, bank = 0) {
     const sy = Math.sin(yaw), cy = Math.cos(yaw);
@@ -299,20 +362,26 @@
     b.column(x, y + rimH - 0.01, z, 0.24, 0.14, 0.04, 12, '#ff7d38');
   }
 
-  // Spoked wooden wagon wheel.
+  // High-detail 12-spoke iron-rimmed wooden caravan wagon wheel with turned hub, felloe segments & iron tire rivets.
   function wagonWheel(b, cx, cy, cz, r, yaw, tilt, woodCol, rimCol) {
-    const n = 10;
-    const pt = (ang, rad, off) => {
-      const lx = Math.cos(ang) * rad, ly = Math.sin(ang) * rad, lz = off;
-      const st = Math.sin(tilt), ct = Math.cos(tilt), sy = Math.sin(yaw), cyw = Math.cos(yaw);
-      const ty = ly * ct - lz * st, tz = ly * st + lz * ct;
-      return [cx + lx * cyw + tz * sy, cy + ty, cz - lx * sy + tz * cyw];
-    };
-    b.column(cx, cy - 0.06, cz, 0.10, 0.10, 0.12, 8, rimCol, yaw);
+    const n = 12;
+    const xf = makeXform(cx, cy, cz, yaw, tilt, 0);
+    // Turned iron-banded wooden nave hub
+    const hubL = xf(0, 0, -0.085), hubM = xf(0, 0, 0), hubR = xf(0, 0, 0.085);
+    spineLoft(b, [
+      [hubL[0], hubL[1], hubL[2], 0.068, 0.068],
+      [hubM[0], hubM[1], hubM[2], 0.115, 0.115],
+      [hubR[0], hubR[1], hubR[2], 0.068, 0.068]
+    ], 10, [rimCol, woodCol, rimCol]);
+    // Outer hammered iron tire & wooden felloe ring
+    sweptRing(b, cx, cy, cz, r, 0.032, 0.038, 24, yaw, tilt, 0, rimCol, woodCol, brass);
+    sweptRing(b, cx, cy, cz, r * 0.92, 0.038, 0.030, 24, yaw, tilt, 0, woodCol, timber[2], woodCol);
+    // 12 turned radial oak spokes + rim bolt bosses
     for (let i = 0; i < n; i++) {
-      const a0 = tau * i / n, a1 = tau * (i + 1) / n;
-      b.beam(pt(a0, r, 0), pt(a1, r, 0), 0.065, rimCol);
-      if (i % 2 === 0) b.beam([cx, cy, cz], pt(a0, r * 0.92, 0), 0.042, woodCol);
+      const a = tau * i / n, ca = Math.cos(a), sa = Math.sin(a);
+      sweptTube(b, [xf(ca * 0.09, sa * 0.09, 0), xf(ca * r * 0.91, sa * r * 0.91, 0)], 0.030, 0.020, [woodCol, timber[1]], 6);
+      const bolt = xf(ca * (r + 0.032), sa * (r + 0.032), 0);
+      b.box(bolt[0], bolt[1] - 0.015, bolt[2], 0.03, 0.03, 0.03, brass, yaw);
     }
   }
 
@@ -331,7 +400,7 @@
         const v0 = j / rows, v1 = (j + 1) / rows;
         const p00 = pt(u0, v0), p10 = pt(u1, v0), p11 = pt(u1, v1), p01 = pt(u0, v1);
         const isTrim = trimCol && (j === 0 || j === rows - 1);
-        const isStripe = !isTrim && notched && i >= 2 && i <= 3;
+        const isStripe = !isTrim && notched && (i === 2 || i === 3 || i === Math.floor(cols * 0.65));
         const col = isTrim ? trimCol : isStripe ? '#efe6cf' : colors[(i + j) % colors.length];
         if (b.setSway) b.setSway([u0, u1, u1], phaseBase + u0 * 2.0);
         b.tri(p00, p10, p11, col);
@@ -347,38 +416,83 @@
 
   function flag(b, w) {
     const x = w.spawn.x - 2.4, z = w.spawn.z - 0.9, y = w.height(x, z);
-    // Dry-stone cairn socket with frost cap & timber base braces
-    b.column(x, y - 0.24, z, 0.62, 0.48, 0.26, 10, stone[3]);
-    b.column(x, y + 0.02, z, 0.46, 0.34, 0.28, 10, stone[1]);
-    b.column(x, y + 0.30, z, 0.32, 0.22, 0.14, 8, snow);
+    const base = minGround(w, x, z, 0.85) - 0.90;
+    // 1. Deeply grounded stepped dry-stone expedition cairn socket + wedged alpine boulders & snowdrift collar
+    profileLathe(b, x, base, z, [
+      [0.00, 0.92, 0.92, stone[3]],
+      [y - base - 0.08, 0.72, 0.72, stone[0]],
+      [y - base + 0.14, 0.56, 0.56, stone[1]],
+      [y - base + 0.34, 0.42, 0.42, stone[2]],
+      [y - base + 0.46, 0.28, 0.28, snow]
+    ], 14, [stone[3], stone[1], snow], 0.2, 0.06, 7);
+    for (let i = 0; i < 10; i++) {
+      const a = tau * i / 10 + 0.15, rad = 0.56 + (i % 2) * 0.10;
+      const sx = x + Math.cos(a) * rad, sz = z + Math.sin(a) * rad, sy = w.height(sx, sz);
+      chamferBox(b, sx, sy - 0.24, sz, 0.32, 0.38, 0.26, stone[i % 4], i % 3 === 0 ? snow : stone[2], a, 0.05);
+    }
+    // 4 Iron-strapped timber raking braces + taut guy-ropes to brass snow-pegs
     for (let i = 0; i < 4; i++) {
-      const a = i * Math.PI / 2 + 0.4;
-      b.beam([x + Math.cos(a) * 0.32, y + 0.34, z + Math.sin(a) * 0.32], [x, y + 0.88, z], 0.055, timber[2]);
+      const a = i * Math.PI / 2 + 0.42, ca = Math.cos(a), sa = Math.sin(a);
+      sweptTube(b, [[x + ca * 0.44, y + 0.22, z + sa * 0.44], [x + ca * 0.07, y + 0.96, z + sa * 0.07]], 0.042, 0.032, [timber[2], timber[0]], 6);
+      chamferBox(b, x + ca * 0.44, y + 0.16, z + sa * 0.44, 0.14, 0.12, 0.14, brass, slate, a, 0.02);
+      if (i % 2 === 0) {
+        const px = x + ca * 0.88, pz = z + sa * 0.88, py = w.height(px, pz);
+        b.column(px, py - 0.18, pz, 0.038, 0.024, 0.30, 6, brass);
+        b.beam([px, py + 0.08, pz], [x + ca * 0.06, y + 2.35, z + sa * 0.06], 0.015, '#bfa882');
+      }
     }
-    // Iron-banded timber survey mast + cross-spar yardarm + storm lantern + anemometer finial
-    b.column(x, y + 0.16, z, 0.082, 0.052, 3.88, 10, timber[0]);
-    for (const h of [1.15, 2.35, 3.45]) b.column(x, y + h, z, 0.088, 0.088, 0.06, 10, brass);
-    b.beam([x - 0.50, y + 3.45, z], [x + 0.46, y + 3.45, z], 0.052, timber[1]);
-    // Hanging brass storm lantern on west spar
-    b.beam([x - 0.42, y + 3.45, z], [x - 0.42, y + 3.12, z], 0.022, slate);
-    b.column(x - 0.42, y + 2.86, z, 0.09, 0.07, 0.20, 8, '#8ed8d0');
-    b.column(x - 0.42, y + 3.06, z, 0.11, 0.04, 0.09, 8, brass);
-    b.column(x - 0.42, y + 2.82, z, 0.09, 0.09, 0.04, 8, brass);
-    // 4-cup brass anemometer & valley pointer vane at top
-    b.column(x, y + 4.02, z, 0.13, 0.035, 0.26, 10, brass);
+    // 2. Turned tapered timber survey mast with 5 riveted brass ferrules & helical rope wrapping
+    profileLathe(b, x, y + 0.18, z, [
+      [0.00, 0.095], [0.95, 0.084], [2.10, 0.072], [3.25, 0.060], [3.92, 0.048]
+    ], 12, [timber[0], timber[1]]);
+    for (const h of [0.94, 1.65, 2.35, 2.86, 3.45]) {
+      profileLathe(b, x, y + h - 0.04, z, [[0.00, 0.088], [0.04, 0.096], [0.08, 0.086]], 12, [brass, brassBright]);
+    }
+    // Carved yardarm cross-spar with diagonal brace, bronze pulley & finial caps
+    sweptTube(b, [[x - 0.56, y + 3.45, z], [x + 0.52, y + 3.45, z]], 0.034, 0.030, [timber[1], brass], 8);
+    sweptTube(b, [[x, y + 3.06, z], [x - 0.38, y + 3.45, z]], 0.024, 0.022, [brass, verdigris[0]], 6);
+    for (const sx of [-0.56, 0.52]) oval(b, [x + sx, y + 3.45, z], [0.048, 0.042, 0.042], brassBright, 5, 8);
+
+    // 3. Detailed 8-sided brass & glowing glacier-crystal storm lantern hanging from west yardarm
+    const lx = x - 0.44, lz = z;
+    sweptTube(b, [[lx, y + 3.45, lz], [lx, y + 3.16, lz]], 0.014, 0.014, [slate, brass], 6);
+    sweptRing(b, lx, y + 3.15, lz, 0.042, 0.010, 0.010, 12, 0, 0, 0, brassBright, brass, brass);
+    profileLathe(b, lx, y + 2.74, lz, [
+      [0.00, 0.065, 0.065, brass],
+      [0.05, 0.105, 0.105, brassBright],
+      [0.09, 0.092, 0.092, '#9ef6ec'],
+      [0.29, 0.108, 0.108, '#c8fff8'],
+      [0.33, 0.135, 0.135, verdigris[0]],
+      [0.39, 0.055, 0.055, brass],
+      [0.43, 0.020, 0.020, brassBright]
+    ], 10, [brass, '#9ef6ec', verdigris[0]]);
+    for (let g = 0; g < 4; g++) {
+      const ga = g * Math.PI * 0.5 + 0.35;
+      b.beam([lx + Math.cos(ga) * 0.102, y + 2.82, lz + Math.sin(ga) * 0.102],
+        [lx + Math.cos(ga) * 0.112, y + 3.04, lz + Math.sin(ga) * 0.112], 0.014, brass);
+    }
+
+    // 4. 4-Cup Brass Anemometer, Celestial Astrolabe Sighting Ring & Cardinal Valley Pointer Vane
+    profileLathe(b, x, y + 4.02, z, [
+      [0.00, 0.115], [0.08, 0.075], [0.22, 0.042], [0.38, 0.016]
+    ], 12, [brass, verdigris[0], brassBright]);
+    sweptRing(b, x, y + 4.28, z, 0.16, 0.016, 0.014, 18, 0.3, 0.2, 0, brassBright, brass, verdigris[1]);
     for (let k = 0; k < 4; k++) {
-      const a = k * Math.PI / 2 + 0.3;
-      b.beam([x, y + 4.18, z], [x + Math.cos(a) * 0.24, y + 4.18, z + Math.sin(a) * 0.24], 0.018, brassBright);
-      b.column(x + Math.cos(a) * 0.24, y + 4.14, z + Math.sin(a) * 0.24, 0.035, 0.035, 0.07, 6, brass);
+      const a = k * Math.PI / 2 + 0.3, cx = x + Math.cos(a) * 0.26, cz = z + Math.sin(a) * 0.26;
+      b.beam([x, y + 4.18, z], [cx, y + 4.18, cz], 0.018, brassBright);
+      profileLathe(b, cx, y + 4.13, cz, [[0.00, 0.016], [0.03, 0.046], [0.08, 0.048]], 8, [brass, brassBright], a, 0, 6, Math.PI * 0.5, 0);
     }
-    b.beam([x, y + 3.68, z + 0.12], [x, y + 3.68, z - 0.34], 0.024, brassBright);
+    sweptTube(b, [[x, y + 3.70, z + 0.18], [x, y + 3.70, z - 0.38]], 0.022, 0.012, [brass, brassBright], 6);
+    crystalSpire(b, x, y + 3.70, z - 0.36, 0.045, 0.14, 5, 0, -Math.PI * 0.5, 0, [brassBright, '#9ef6ec']);
     block(w, x, z, 0.32, 4.1);
   }
 
   function flagCloth(b, w) {
     const x = w.spawn.x - 2.4, z = w.spawn.z - 0.9, y = w.height(x, z);
-    pennant(b, [x + 0.06, y + 2.84, z], 1, 0, 1.72, 0.78, 0.38, 12, 4,
-      ['#24736c', '#2e8c81', '#3aa193', '#205d57'], '#d6aa63', 2.4, true);
+    pennant(b, [x + 0.06, y + 2.82, z], 1, 0, 1.82, 0.82, 0.38, 18, 6,
+      ['#24736c', '#2e8c81', '#3aa193', '#205d57'], '#e2b66b', 2.4, true);
+    pennant(b, [x + 0.06, y + 3.52, z], 1, 0.08, 1.15, 0.22, 0.07, 10, 3,
+      ['#d96846', '#e8b954'], '#f0cd82', 3.9, false);
   }
 
   function tower(b, w) {
@@ -800,37 +914,94 @@
     ], 16, [sandstone[2], sandstone[3], verdigris[0]]);
   }
 
-  // 12-sided x 13-band aeolian wind-undercut hoodoo & yardang monoliths.
+  // 18-sided x 19-band deeply-grounded aeolian wind-undercut hoodoo & yardang monoliths (zero floating on steepest gorge cliffs!).
   function outcrop(b, w, x, z, rx, rz, h, seed) {
-    const palette = ['#966452', '#ad775c', '#bc8e70', '#7e554a', '#593e39', '#c89e7e'];
-    const base = w.height(x, z) - 0.72, n = 12;
-    // Saltation sand-blast scour pinches around 0.18..0.32, flaring into overhangs at 0.42..0.64.
+    const isSnow = z > -95, isTundra = z <= -95 && z > -152;
+    const palette = isSnow
+      ? ['#687882', '#7d8e98', '#90a2ac', '#55636b', '#414d54', snow]
+      : isTundra
+        ? ['#7d675c', '#937a6c', '#a88f7e', '#65534b', '#4b3d38', '#cbb8a8']
+        : ['#966452', '#ad775c', '#bc8e70', '#7e554a', '#593e39', '#c89e7e'];
+    const centerY = w.height(x, z);
+    const base = centerY - 0.55;
+    // Deep multi-sample foundation floor: every root vertex also clamps >= 3.8m below its own exact terrain.height(vx, vz)!
+    const floorY = minGround(w, x, z, rx * 1.42, rz * 1.42) - 4.6;
+    const n = 24;
+    // 4 flared subterranean/talus root rings (-4..-1) + 19 sculpted aeolian saltation-scoured strata & overhanging caprock ledges!
     const profile = [
-      [0.00, 1.04], [0.09, 0.92], [0.18, 0.72], [0.27, 0.64], [0.35, 0.74], [0.44, 0.70],
-      [0.53, 0.56], [0.64, 0.60], [0.72, 0.50], [0.80, 0.44], [0.88, 0.39], [0.95, 0.34], [1.00, 0.28]
+      [-1.00, 1.38], [-0.70, 1.30], [-0.42, 1.22], [-0.18, 1.13],
+      [0.00, 1.06], [0.06, 0.98], [0.12, 0.84], [0.18, 0.68], [0.24, 0.62], [0.30, 0.73],
+      [0.36, 0.79], [0.43, 0.71], [0.49, 0.59], [0.55, 0.54], [0.61, 0.64], [0.67, 0.58],
+      [0.73, 0.49], [0.79, 0.45], [0.84, 0.41], [0.89, 0.36], [0.94, 0.31], [0.97, 0.24], [1.00, 0.15]
     ];
-    let previous;
+    let previous = null;
     for (let k = 0; k < profile.length; k++) {
       const [elevation, r] = profile[k], ring = [];
+      const lean = Math.max(0, elevation);
       for (let i = 0; i < n; i++) {
         const a = tau * i / n + seed * 0.73;
-        const flute = 1 + 0.16 * Math.sin(i * 3.1 + seed) + 0.07 * Math.cos(i * 5.2 - seed);
-        ring.push([
-          x + Math.cos(a) * rx * r * flute + elevation * rx * 0.14,
-          base + h * (elevation + Math.sin(i * 2.3 + seed) * 0.025),
-          z + Math.sin(a) * rz * r * flute - elevation * rz * 0.17
-        ]);
+        const flute = 1 + 0.15 * Math.sin(i * 3.0 + seed) + 0.08 * Math.cos(i * 5.0 - seed * 1.3) + 0.04 * Math.sin(k * 1.7 + i * 2.0);
+        const vx = x + Math.cos(a) * rx * r * flute + lean * rx * 0.14;
+        const vz = z + Math.sin(a) * rz * r * flute - lean * rz * 0.17;
+        const localGround = w.height(vx, vz);
+        let vy;
+        if (elevation < 0) {
+          const rootBot = Math.min(floorY, localGround - 3.8);
+          const rootTop = Math.min(base, localGround - 0.35);
+          const tRoot = (elevation + 1.0) / 1.0; // 0 at bottom ring -> 1 at collar
+          vy = rootBot + (rootTop - rootBot) * Math.min(1, tRoot * 1.12);
+        } else {
+          const strataY = base + h * (elevation + Math.sin(i * 2.3 + seed) * 0.022);
+          // Smoothly embed lower windward rings into uphill cliff slopes while guaranteeing deep downhill skirt continuity
+          vy = elevation < 0.12 ? Math.max(strataY, Math.min(base, localGround - 0.25)) : strataY;
+        }
+        ring.push([vx, vy, vz]);
       }
-      if (previous) for (let i = 0; i < n; i++) {
-        const j = (i + 1) % n;
-        const color = palette[(k === 3 || k === 7 || k === 10) ? 4 : (Math.floor(i / 2) + k + seed) % 4];
-        b.tri(previous[i], ring[i], ring[j], color);
-        b.tri(previous[i], ring[j], previous[j], color);
+      if (previous) {
+        for (let i = 0; i < n; i++) {
+          const j = (i + 1) % n;
+          const isCrevice = (k === 6 || k === 10 || k === 13);
+          const isCap = (k >= 17 && (isSnow || (isTundra && i % 2 === 0)));
+          const color = isCap ? snow : palette[isCrevice ? 4 : (Math.floor(i / 2) + k + seed) % 4];
+          b.quad(previous[i], ring[i], ring[j], previous[j], color);
+        }
       }
-      if (k === profile.length - 1) for (let i = 0; i < n; i++) {
-        b.tri([x + rx * 0.14, base + h + 0.12, z - rz * 0.17], ring[(i + 1) % n], ring[i], palette[5]);
+      if (k === profile.length - 1) {
+        const apex = [x + rx * 0.14, base + h + 0.14, z - rz * 0.17];
+        const capCol = isSnow ? snow : palette[5];
+        for (let i = 0; i < n; i++) b.tri(apex, ring[(i + 1) % n], ring[i], capCol);
       }
       previous = ring;
+    }
+
+    // 5 Nested Basal Talus / Buttress Spurs anchored around the pillar perimeter (-3.5m below their local slope!)
+    for (let s = 0; s < 5; s++) {
+      const sa = seed * 1.37 + s * (tau / 5) + 0.4;
+      const sx = x + Math.cos(sa) * rx * 0.78, sz = z + Math.sin(sa) * rz * 0.78;
+      const srx = rx * (0.34 + (s % 2) * 0.08), srz = rz * (0.32 + ((s + 1) % 2) * 0.08);
+      const sTop = w.height(sx, sz) + Math.min(2.8, h * (0.18 + (s % 3) * 0.05));
+      const sBot = minGround(w, sx, sz, srx * 1.3, srz * 1.3) - 3.6;
+      const sSides = 12;
+      const rBot = [], rLo = [], rMid = [], rTop = [];
+      for (let i = 0; i < sSides; i++) {
+        const a = tau * i / sSides + sa;
+        const asym = 1 + 0.16 * Math.sin(i * 2.7 + seed + s);
+        const bx = sx + Math.cos(a) * srx * 1.28 * asym, bz = sz + Math.sin(a) * srz * 1.28 * asym;
+        const botY = Math.min(sBot, w.height(bx, bz) - 3.2);
+        rBot.push([bx, botY, bz]);
+        rLo.push([sx + Math.cos(a) * srx * 1.12 * asym, (botY + sTop) * 0.5, sz + Math.sin(a) * srz * 1.12 * asym]);
+        rMid.push([sx + Math.cos(a) * srx * 0.92 * asym, sTop - 0.75, sz + Math.sin(a) * srz * 0.92 * asym]);
+        rTop.push([sx + Math.cos(a) * srx * 0.46 * asym, sTop, sz + Math.sin(a) * srz * 0.46 * asym]);
+      }
+      const spurApex = [sx, sTop + 0.24, sz];
+      for (let i = 0; i < sSides; i++) {
+        const j = (i + 1) % sSides;
+        const c1 = palette[(s + i) % 4], c2 = isSnow && i % 2 === 0 ? snowShade : palette[(s + i + 1) % 4];
+        b.quad(rBot[i], rLo[i], rLo[j], rBot[j], palette[4]);
+        b.quad(rLo[i], rMid[i], rMid[j], rLo[j], c1);
+        b.quad(rMid[i], rTop[i], rTop[j], rMid[j], c2);
+        b.tri(spurApex, rTop[j], rTop[i], isSnow ? snow : palette[5]);
+      }
     }
     block(w, x, z, Math.min(rx, rz) * 0.80);
   }
@@ -843,17 +1014,49 @@
       [-7.8, -12.5, 3.5, 4.1, 5.6, 7], [8.4, -11.8, 3.6, 4.2, 6.0, 8]
     ]) outcrop(b, w, x + dx, z + dz, rx, rz, h, seed);
 
-    // High overhanging stone arch ribs framing the sky slot (well above player/camera clearance)
+    // Sculpted overhanging eroded stone arch buttresses framing the high sky-slot (well above player/camera clearance!)
     const yL = w.height(x - 6.5, z + 1.5), yR = w.height(x + 6.5, z - 0.8);
-    b.beam([x - 7.8, yL + 5.8, z + 1.8], [x - 3.6, yL + 7.2, z + 1.0], 1.15, gobiStone[0]);
-    b.beam([x + 7.8, yR + 5.5, z - 1.2], [x + 3.8, yR + 6.9, z - 0.5], 1.08, gobiStone[3]);
+    for (const [side, yRef, zOff, yaw] of [[-1, yL, 1.4, 0.18], [1, yR, -0.9, -0.16]]) {
+      const rootX = x + side * 8.6, rootZ = z + zOff;
+      const rootBot = minGround(w, rootX, rootZ, 2.0) - 3.2;
+      chamferBox(b, rootX, rootBot, rootZ, 2.4, yRef + 5.6 - rootBot, 2.5, gobiStone[0], gobiStone[3], yaw, 0.16);
+      // 5 Cantilevered stepped rock-arch ribs arching high over the pass
+      const archStations = [];
+      for (let k = 0; k <= 5; k++) {
+        const t = k / 5;
+        archStations.push([
+          x + side * (8.2 - t * 4.9),
+          yRef + 5.4 + Math.sin(t * Math.PI * 0.72) * 2.1,
+          rootZ - side * t * 0.7,
+          0.95 * (1 - t * 0.52),
+          0.68 * (1 - t * 0.45),
+          0.14
+        ]);
+      }
+      spineLoft(b, archStations, 10, [gobiStone[0], gobiStone[2], gobiStone[3], sandstone[2]]);
+    }
 
-    // Wind-shattered timber frontier windbreak palisades wedged outside the x in [0, 8] pass corridor
+    // Wind-shattered timber frontier windbreak palisades & lashed cheval-de-frise wedged outside x in [0, 8] pass corridor
     for (const [wx, wz, yaw] of [[-5.6, 0.8, 0.32], [5.8, -1.6, -0.28]]) {
       const px = x + wx, pz = z + wz, py = w.height(px, pz);
-      b.beam([px, py - 0.2, pz], [px - Math.sign(wx) * 0.4, py + 2.4, pz + 0.3], 0.16, timber[2]);
-      b.beam([px + 0.5, py - 0.2, pz - 0.8], [px + 0.3, py + 1.9, pz - 0.5], 0.14, timber[0]);
-      b.beam([px, py + 1.4, pz], [px + 0.4, py + 1.3, pz - 0.65], 0.11, timber[1]);
+      const base = minGround(w, px, pz, 1.1) - 1.2;
+      // Basal dry-stone ballast cairn anchoring the windbreak stakes
+      for (let c = 0; c < 5; c++) {
+        const ca = yaw + c * 1.25, cr = 0.36 + (c % 2) * 0.18;
+        const sx = px + Math.cos(ca) * cr, sz = pz + Math.sin(ca) * cr;
+        chamferBox(b, sx, Math.min(base + 0.5, w.height(sx, sz) - 0.6), sz, 0.44, 0.78, 0.38, gobiStone[c % 4], stone[3], ca, 0.06);
+      }
+      // 5 Sharpened notched frontier stakes + cross-poles + bronze lashing rings
+      for (let s = -2; s <= 2; s++) {
+        const sx = px + Math.cos(yaw + 1.57) * s * 0.34, sz = pz + Math.sin(yaw + 1.57) * s * 0.34;
+        const sh = 2.05 + ((s + 2) % 3) * 0.32, lean = -Math.sign(wx) * (0.28 + s * 0.05);
+        const sy = w.height(sx, sz);
+        sweptTube(b, [[sx, sy - 0.55, sz], [sx + lean, sy + sh * 0.78, sz + s * 0.08], [sx + lean * 1.25, sy + sh, sz + s * 0.10]],
+          0.085, 0.022, [timber[2], timber[0], timber[1]], 7);
+      }
+      sweptTube(b, [[px - 0.45, py + 1.18, pz - 0.65], [px + 0.52, py + 1.38, pz + 0.68]], 0.062, 0.054, [timber[1], brass], 7);
+      sweptTube(b, [[px - 0.38, py + 0.62, pz - 0.58], [px + 0.46, py + 0.74, pz + 0.62]], 0.058, 0.052, [timber[0], timber[2]], 7);
+      sweptRing(b, px, py + 1.26, pz, 0.11, 0.022, 0.020, 12, yaw, 0.4, 0, brass, timber[2], brassBright);
     }
   }
 
@@ -876,210 +1079,472 @@
     const { x, z } = w.spring;
     for(const mark of w.pillarMarks)window.TracesSpiral.pillar(b,w,mark);
 
-    // Ruined ancient stone aqueduct with arched spandrel piers, channel trough & discharge spout
+    // 1. Deeply grounded ruined ancient stone aqueduct approach piers with carved voussoir arches & moss-lined bronze trough!
+    const aqYaw = -0.52;
+    const aqPiers = [];
     for (let i = 1; i < 4; i++) {
       const ax = x + 4.4 + i * 2.2, az = z - 3.6 - i * 1.3, ay = w.height(ax, az);
-      tiltedBox(b, ax, ay - 0.30, az, 1.48, 0.92 + i * 0.18, 2.15, gobiStone[i % 4], -0.52);
+      const base = minGround(w, ax, az, 1.45) - 2.2;
       const topY = ay + 0.62 + i * 0.18;
-      tiltedBox(b, ax - 0.44, topY, az + 0.24, 0.24, 0.40, 2.05, stone[1], -0.52);
-      tiltedBox(b, ax + 0.44, topY, az - 0.24, 0.24, 0.40, 2.05, stone[1], -0.52);
-      tiltedBox(b, ax, topY - 0.04, az, 0.66, 0.08, 2.02, '#5a6b5a', -0.52);
-      if (i > 0) {
-        const px = x + 4.4 + (i - 0.5) * 2.2, pz = z - 3.6 - (i - 0.5) * 1.3;
-        b.beam([ax, ay + 0.15, az], [px, ay + 0.55 + i * 0.09, pz], 0.24, gobiStone[3]);
+      aqPiers.push([ax, topY, az, ay]);
+      chamferBox(b, ax, base, az, 1.66, (ay - 0.12) - base, 2.34, gobiStone[3], gobiStone[0], aqYaw, 0.08);
+      chamferBox(b, ax, ay - 0.14, az, 1.50, topY - (ay - 0.14), 2.16, gobiStone[i % 4], sandstone[2], aqYaw, 0.06);
+      chamferBox(b, ax, topY - 0.10, az, 1.64, 0.14, 2.28, verdigris[0], brass, aqYaw, 0.03);
+      const xf = makeXform(ax, topY, az, aqYaw, 0, 0);
+      for (const side of [-0.46, 0.46]) {
+        const [wx, wy, wz] = xf(side, 0.02, 0);
+        chamferBox(b, wx, wy, wz, 0.24, 0.42, 2.08, stone[1], stone[2], aqYaw, 0.03);
       }
+      chamferBox(b, ax, topY - 0.02, az, 0.68, 0.09, 2.04, '#5a6b5a', verdigris[2], aqYaw, 0.02);
     }
-    // Regrade the broken inlet and first bay into a continuous downhill outlet.
-    for(let i=0;i<8;i++){
-      const t=i/8,next=(i+1)/8;
-      const slab=(a,bottom,c,top,color)=>{
-        const corners=(u,side)=>channelPoint(w,u,side,bottom);
-        const A=corners(t,a),B=corners(t,c),C=corners(next,c),D=corners(next,a);
-        const U=channelPoint(w,t,a,top),V=channelPoint(w,t,c,top);
-        const W=channelPoint(w,next,c,top),X=channelPoint(w,next,a,top);
-        b.quad(U,V,W,X,color);
-        b.quad(A,U,X,D,color);b.quad(B,C,W,V,color);
-        b.quad(A,B,V,U,color);b.quad(C,D,X,W,color);
-      };
-      slab(-.38,-.28,.38,0,gobiStone[i%4]);
-      if(i>0)for(const s of [-1,1])slab(.38*s,-.14,.54*s,.13+(i%2)*.02,stone[i%3]);
+    for (let i = 0; i < aqPiers.length - 1; i++) {
+      const [x0, t0, z0] = aqPiers[i], [x1, t1, z1] = aqPiers[i + 1];
+      const mx = (x0 + x1) * 0.5, mz = (z0 + z1) * 0.5, span = Math.hypot(x1 - x0, z1 - z0);
+      const sYaw = -Math.atan2(z1 - z0, x1 - x0);
+      const springY = Math.min(t0, t1) - 0.72;
+      archVoussoirs(b, mx, springY, mz, Math.max(0.9, span - 1.15), 0.52, 0.24, 1.48, 9, sYaw,
+        [gobiStone[1], sandstone[2], stone[1]], brass, 0.05);
     }
 
-    // 32-segment carved circular basin (inner radius 2.74 matches water mesh & shader!)
-    const n = 32;
-    function point(a, r, h) {
+    // 2. Regraded downhill outlet canal (exact inner [-0.38..+0.38] channelPoint water bed preserved!) + dressed ashlar curbs & bronze clamps
+    for (let i = 0; i < 12; i++) {
+      const t = i / 12, next = (i + 1) / 12;
+      const slab = (a, bottom, c, top, color) => {
+        const A = channelPoint(w, t, a, bottom), B = channelPoint(w, t, c, bottom);
+        const C = channelPoint(w, next, c, bottom), D = channelPoint(w, next, a, bottom);
+        const U = channelPoint(w, t, a, top), V = channelPoint(w, t, c, top);
+        const W = channelPoint(w, next, c, top), X = channelPoint(w, next, a, top);
+        b.quad(U, V, W, X, color);
+        b.quad(A, U, X, D, color); b.quad(B, C, W, V, color);
+        b.quad(A, B, V, U, color); b.quad(C, D, X, W, color);
+      };
+      slab(-0.38, -0.46, 0.38, 0, gobiStone[i % 4]);
+      if (i > 0) {
+        for (const s of [-1, 1]) {
+          slab(0.38 * s, -0.38, 0.58 * s, 0.14 + (i % 2) * 0.025, stone[i % 3]);
+          if (i % 3 === 1) {
+            const pClamp = channelPoint(w, t + 0.04, 0.48 * s, 0.155);
+            b.box(pClamp[0], pClamp[1] - 0.02, pClamp[2], 0.10, 0.04, 0.10, brass, -0.64);
+          }
+        }
+      }
+    }
+
+    // 3. 48-Segment Carved Lotus-Stone & Bronze Spring Sanctuary Basin (exact r = 2.74 water floor & SW/NE openings preserved!)
+    const n = 48;
+    const point = (a, r, h) => {
       const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
       return [px, w.height(px, pz) + h, pz];
-    }
+    };
+    // Central submerged carved bronze lotus-compass rosette on the spring bed (flush <= +0.085, below water surface +0.14!)
+    sweptRing(b, x, w.height(x, z) + 0.072, z, 0.92, 0.055, 0.015, 24, 0, Math.PI * 0.5, 0, verdigris[0], brass, brassBright);
     for (let i = 0; i < n; i++) {
-      const a = i * tau / n, d = (i + 1) * tau / n;
+      const a = i * tau / n, d = (i + 1) * tau / n, midA = (a + d) * 0.5;
       const center = [x, w.height(x, z) + 0.085, z], inner = point(a, 1.24, 0.055), next = point(d, 1.24, 0.055);
       const outer = point(a, 2.74, 0.09), end = point(d, 2.74, 0.09);
       const floor = ['#96785f', '#8e7159', '#9d8068', '#866b55'][i % 4];
       b.tri(center, next, inner, floor);
       b.tri(inner, end, outer, floor);
       b.tri(inner, next, end, floor);
-      if ((i >= 6 && i <= 10) || i===28 || i===29) continue;
-      const aa = a + 0.015, dd = d - 0.015;
-      const low = [point(aa, 2.80, -0.14), point(dd, 2.80, -0.14), point(dd, 3.44, -0.14), point(aa, 3.44, -0.14)];
-      const h = 0.34 + 0.11 * Math.sin(i * 1.4);
-      const mid = [point(aa, 2.82, h * 0.62), point(dd, 2.82, h * 0.62), point(dd, 3.40, h * 0.62), point(aa, 3.40, h * 0.62)];
+
+      // Preserve exact angular openings: SW pilgrim approach (67.5..123.75 deg) & NE outlet trough (315..337.5 deg)
+      const deg = (midA * 180 / Math.PI) % 360;
+      if ((deg >= 67.0 && deg <= 124.5) || (deg >= 314.0 && deg <= 338.5)) continue;
+
+      const aa = a + 0.010, dd = d - 0.010;
+      const h = 0.36 + 0.10 * Math.sin(i * 1.35);
+      // Deeply grounded outer foundation skirt (-0.95m) so rim never floats on basin edge
+      const low = [point(aa, 2.79, -0.95), point(dd, 2.79, -0.95), point(dd, 3.52, -0.95), point(aa, 3.52, -0.95)];
+      const soc = [point(aa, 2.80, 0.04), point(dd, 2.80, 0.04), point(dd, 3.46, 0.04), point(aa, 3.46, 0.04)];
+      const mid = [point(aa, 2.82, h * 0.64), point(dd, 2.82, h * 0.64), point(dd, 3.40, h * 0.64), point(aa, 3.40, h * 0.64)];
       const top = [point(aa, 2.86, h), point(dd, 2.86, h), point(dd, 3.34, h), point(aa, 3.34, h)];
       const rimCol = i % 3 === 0 ? gobiStone[2] : stone[0];
       for (let k = 0; k < 4; k++) {
         const j = (k + 1) % 4;
-        b.quad(low[k], mid[k], mid[j], low[j], rimCol);
-        b.quad(mid[k], top[k], top[j], mid[j], stone[2]);
+        b.quad(low[k], soc[k], soc[j], low[j], gobiStone[3]);
+        b.quad(soc[k], mid[k], mid[j], soc[j], rimCol);
+        b.quad(mid[k], top[k], top[j], mid[j], i % 6 === 0 ? verdigris[0] : stone[2]);
       }
       b.quad(top[0], top[1], top[2], top[3], i % 4 === 0 ? '#5c6f5e' : stone[1]);
-
-      // Carved bronze-and-stone spillway gargoyle spouts on intact rim segments
-      if (i === 15 || i === 22 || i === 29) {
-        const ma = (a + d) * 0.5, sp = point(ma, 3.05, h + 0.04);
-        const inSp = point(ma, 2.66, h - 0.02);
-        b.beam(sp, inSp, 0.18, verdigris[0]);
-        b.column(sp[0], sp[1] - 0.04, sp[2], 0.16, 0.12, 0.14, 8, brass);
+      // 3 Sculpted Bronze Makara / Lion Water-Spout Gargoyles with Scrolled Crests & Halo Rings around the sanctuary rim!
+      if (i === 22 || i === 33 || i === 40) {
+        const spOut = point(midA, 3.16, h + 0.04), spMid = point(midA, 2.86, h + 0.08), spIn = point(midA, 2.56, h - 0.03);
+        profileLathe(b, spOut[0], spOut[1] - 0.08, spOut[2], [
+          [0.00, 0.25], [0.08, 0.22], [0.18, 0.17], [0.26, 0.20], [0.34, 0.08]
+        ], 14, [stone[2], brass, verdigris[0], brassBright], midA, 0.06, 7);
+        spineLoft(b, [
+          [spOut[0], spOut[1] + 0.08, spOut[2], 0.145, 0.135, 0.10],
+          [spMid[0], spMid[1] + 0.06, spMid[2], 0.115, 0.115, 0.08],
+          [spIn[0], spIn[1] + 0.02, spIn[2], 0.075, 0.065, 0.00]
+        ], 14, [brass, verdigris[0], brassBright]);
+        sweptRing(b, spOut[0], spOut[1] + 0.24, spOut[2], 0.15, 0.022, 0.018, 16, -midA, 0.3, 0, brassBright, brass, verdigris[1]);
+        sweptRing(b, spIn[0], spIn[1] + 0.02, spIn[2], 0.085, 0.020, 0.018, 16, -midA + Math.PI * 0.5, 0, 0, brassBright, brass, verdigris[1]);
+      }
+      // Sculpted lotus-petal finial boss every 2nd coping block
+      if (i % 2 === 1) {
+        const lp = point(midA, 3.12, h + 0.01);
+        profileLathe(b, lp[0], lp[1], lp[2], [[0.00, 0.14], [0.05, 0.11], [0.10, 0.03]], 8, [stone[2], brass, verdigris[1]], midA);
       }
     }
   }
 
   function stele(b, w, x, z, yaw, snowed) {
-    const pal = snowed ? stone : z < -185 ? gobiStone : sandstone;
-    const y = w.height(x, z) - 0.18;
-    b.box(x, y, z, 1.34, 0.24, 1.00, pal[3], yaw);
-    b.box(x, y + 0.24, z, 1.02, 0.18, 0.76, pal[0], yaw);
-    b.box(x, y + 0.42, z, 0.78, 1.36, 0.34, pal[1], yaw);
-    b.box(x, y + 1.78, z, 0.86, 0.20, 0.40, pal[2], yaw);
-    b.box(x, y + 1.98, z, 0.50, 0.16, 0.24, pal[0], yaw);
-    const sn = Math.sin(yaw), cs = Math.cos(yaw), faceZ = 0.175;
+    const pal = snowed ? stone : z < -320 ? gobiStone : sandstone;
+    const y = w.height(x, z);
+    const base = minGround(w, x, z, 0.92) - 0.95;
+    const xf = makeXform(x, y, z, yaw, 0, 0);
+
+    // 1. Deeply grounded stepped chamfered plinth + carved 14-petal lotus socle
+    chamferBox(b, x, base, z, 1.54, (y + 0.08) - base, 1.14, pal[3], pal[0], yaw, 0.08);
+    chamferBox(b, x, y + 0.06, z, 1.24, 0.18, 0.90, pal[0], brass, yaw, 0.05);
+    profileLathe(b, x, y + 0.22, z, [
+      [0.00, 0.56, 0.40, pal[2]],
+      [0.08, 0.50, 0.36, verdigris[0]],
+      [0.16, 0.54, 0.38, brass],
+      [0.22, 0.46, 0.32, pal[1]]
+    ], 14, [pal[2], verdigris[0], brass], yaw, 0.06, 7);
+
+    // 2. Chamfered monolith tablet + flanking carved scroll pilasters with bronze collar rings
+    chamferBox(b, x, y + 0.42, z, 0.84, 1.40, 0.36, pal[1], pal[2], yaw, 0.045);
     for (const side of [-1, 1]) {
-      b.box(x + side * 0.40 * cs, y + 0.42, z - side * 0.40 * sn, 0.10, 1.34, 0.38, pal[3], yaw);
+      const [px, py, pz] = xf(side * 0.44, 0.42, 0);
+      chamferBox(b, px, py, pz, 0.15, 1.38, 0.42, pal[3], pal[0], yaw, 0.03);
+      for (const rh of [0.56, 1.12, 1.66]) {
+        const [rx, ry, rz] = xf(side * 0.44, rh, 0);
+        chamferBox(b, rx, ry, rz, 0.19, 0.07, 0.46, brass, brassBright, yaw, 0.015);
+      }
     }
-    b.box(x + faceZ * sn, y + 1.08, z + faceZ * cs, 0.50, 0.76, 0.036, slate, yaw);
-    b.box(x + (faceZ + 0.016) * sn, y + 1.12, z + (faceZ + 0.016) * cs, 0.26, 0.26, 0.026, brass, yaw);
-    b.box(x + (faceZ + 0.025) * sn, y + 1.12, z + (faceZ + 0.025) * cs, 0.11, 0.11, 0.025, brassBright, yaw);
-    b.box(x + (faceZ + 0.020) * sn, y + 0.80, z + (faceZ + 0.020) * cs, 0.36, 0.04, 0.025, verdigris[1], yaw);
-    if (snowed) b.box(x, y + 2.13, z, 0.54, 0.09, 0.26, snow, yaw);
+
+    // 3. Ornate arched lotus-pediment crown + bronze celestial finial (& snowdrift cap in Snowfield)
+    chamferBox(b, x, y + 1.80, z, 1.06, 0.16, 0.48, pal[2], brass, yaw, 0.04);
+    const [ax, ay, az] = xf(0, 1.94, 0);
+    archVoussoirs(b, ax, ay, az, 0.56, 0.24, 0.14, 0.42, 7, yaw, [pal[0], pal[2], verdigris[0]], brassBright, 0.18);
+    sweptRing(b, x, y + 2.30, z, 0.11, 0.022, 0.018, 14, yaw, 0, 0, brassBright, brass, verdigris[1]);
+    if (snowed) {
+      chamferBox(b, x, y + 1.94, z, 1.00, 0.09, 0.46, snow, snowShade, yaw, 0.03);
+      oval(b, [x, y + 2.22, z], [0.24, 0.07, 0.18], [snow, snowShade], 5, 10);
+    }
+
+    // 4. Recessed dark slate inscription slab + embossed bronze astrolabe sun-seal & 6 rows of 3D golden rune bars!
+    for (const fz of [1, -1]) {
+      const [sx, sy, sz] = xf(0, 0.58, fz * 0.175);
+      chamferBox(b, sx, sy, sz, 0.58, 1.06, 0.045, slate, '#273034', yaw, 0.015);
+      const [mx, my, mz] = xf(0, 1.32, fz * 0.205);
+      sweptRing(b, mx, my, mz, 0.14, 0.020, 0.016, 16, yaw, 0, 0, brassBright, brass, verdigris[1]);
+      oval(b, [mx, my, mz], [0.055, 0.055, 0.022], brassBright, 5, 8);
+      if (fz === 1) {
+        for (let r = 0; r < 5; r++) {
+          const ry = 0.68 + r * 0.095;
+          const segs = (r % 2 === 0) ? [[-0.18, -0.03], [0.04, 0.19]] : [[-0.19, 0.02], [0.08, 0.18]];
+          for (const [u0, u1] of segs) {
+            b.beam(xf(u0, ry, 0.205), xf(u1, ry, 0.205), 0.024, r === 4 ? verdigris[1] : brassBright);
+          }
+        }
+      }
+    }
     block(w, x, z, 0.66, 2.2);
   }
 
   function cairn(b, w, x, z, seed) {
-    const y = w.height(x, z) - 0.08;
-    b.column(x, y, z, 0.50, 0.38, 0.22, 8, stone[seed % 4], seed * 0.7);
-    b.column(x + 0.03, y + 0.20, z - 0.02, 0.37, 0.28, 0.20, 8, stone[(seed + 1) % 4], seed * 1.1);
-    b.column(x - 0.02, y + 0.38, z + 0.02, 0.27, 0.18, 0.18, 8, stone[(seed + 2) % 4], seed * 0.5);
-    b.column(x, y + 0.54, z, 0.22, 0.09, 0.15, 7, snow, seed * 0.4);
-    b.beam([x + 0.18, y + 0.10, z - 0.08], [x + 0.30, y + 0.92, z - 0.12], 0.045, timber[0]);
-    b.box(x + 0.30, y + 0.82, z - 0.12, 0.14, 0.08, 0.04, '#d96846', seed);
+    const y = w.height(x, z);
+    const base = minGround(w, x, z, 0.58) - 0.58;
+    // Deeply grounded basal boulder skirt + 6 balanced sculpted glacial/river cobbles
+    profileLathe(b, x, base, z, [
+      [0.00, 0.64, 0.60, stone[3]],
+      [y - base + 0.02, 0.52, 0.48, stone[seed % 4]],
+      [y - base + 0.16, 0.40, 0.36, stone[(seed + 1) % 4]]
+    ], 10, [stone[3], stone[0]], seed * 0.5, 0.08, 5);
+    const stack = [
+      [0.02, -0.02, 0.14, 0.38, 0.33, 0.17, 0.06, -0.04],
+      [-0.02, 0.02, 0.28, 0.30, 0.26, 0.15, -0.07, 0.05],
+      [0.01, -0.01, 0.41, 0.23, 0.20, 0.13, 0.05, 0.06],
+      [0.00, 0.01, 0.52, 0.17, 0.15, 0.11, -0.04, -0.05],
+      [0.00, 0.00, 0.61, 0.11, 0.10, 0.09, 0.03, 0.02]
+    ];
+    for (let i = 0; i < stack.length; i++) {
+      const [dx, dz, hy, rx, rz, ch, tilt, bank] = stack[i];
+      const isTop = i >= 3 && z > -115;
+      profileLathe(b, x + dx, y + hy, z + dz, [
+        [0.00, rx * 0.78, rz * 0.78],
+        [ch * 0.48, rx, rz],
+        [ch * 0.85, rx * 0.72, rz * 0.72],
+        [ch, rx * 0.32, rz * 0.32]
+      ], 10, isTop ? [stone[(seed + i) % 4], snow, snowShade] : [stone[(seed + i) % 4], stone[(seed + i + 2) % 4]],
+        seed * 0.9 + i * 0.7, 0.07, 5, tilt, bank);
+    }
+    // Wedged expedition survey staff with brass ferrule, hanging bronze trail-bell & crimson directional tag
+    const p0 = [x + 0.22, y - 0.18, z - 0.10], p1 = [x + 0.34, y + 1.04, z - 0.15];
+    sweptTube(b, [p0, p1], 0.028, 0.020, [timber[2], timber[0], brass], 7);
+    sweptRing(b, p1[0], p1[1] - 0.08, p1[2], 0.038, 0.009, 0.009, 10, seed, 0.2, 0, brassBright, brass, brass);
+    chamferBox(b, p1[0] + 0.06, p1[1] - 0.22, p1[2], 0.18, 0.10, 0.035, '#d96846', brassBright, seed * 0.6, 0.01);
+    profileLathe(b, p1[0] - 0.04, p1[1] - 0.26, p1[2], [[0.00, 0.036], [0.05, 0.026], [0.08, 0.010]], 8, [brass, brassBright]);
     block(w, x, z, 0.42, 0.68);
   }
 
   function campfire(b, w, x, z) {
-    const y = w.height(x, z) - 0.05;
-    for (let i = 0; i < 10; i++) {
-      const a = tau * i / 10;
-      b.column(x + Math.cos(a) * 0.58, y, z + Math.sin(a) * 0.58, 0.17, 0.13, 0.17, 7, stone[i % 4], a);
+    const y = w.height(x, z);
+    const base = minGround(w, x, z, 1.15) - 0.48;
+    // 1. Grounded soot-darkened stone hearth ring (14 sculpted chamfered river cobbles) & glowing faceted ember bed
+    profileLathe(b, x, base, z, [
+      [0.00, 0.82, 0.82, stone[3]],
+      [y - base + 0.02, 0.68, 0.68, '#2b2320']
+    ], 14, [stone[3], '#2b2320']);
+    for (let i = 0; i < 14; i++) {
+      const a = tau * i / 14, rad = 0.59 + (i % 2) * 0.04;
+      const sx = x + Math.cos(a) * rad, sz = z + Math.sin(a) * rad, sy = w.height(sx, sz);
+      chamferBox(b, sx, sy - 0.18, sz, 0.26, 0.32 + (i % 3) * 0.03, 0.22,
+        i % 3 === 0 ? '#4d4644' : stone[i % 4], i % 4 === 0 && z > -80 ? snowShade : stone[2], a + 0.3, 0.045);
     }
-    // Ash & glowing coal core at exact flame center
-    b.column(x, y + 0.01, z, 0.36, 0.24, 0.05, 10, '#2a221f');
-    b.column(x, y + 0.04, z, 0.24, 0.12, 0.09, 8, '#ff7d38');
-    for (let i = 0; i < 5; i++) {
-      const a = i * tau / 5 + 0.2;
-      b.beam([x - Math.cos(a) * 0.44, y + 0.10, z - Math.sin(a) * 0.44],
-        [x + Math.cos(a) * 0.44, y + 0.21, z + Math.sin(a) * 0.44], 0.068, '#4c3424');
+    // Charred ash mound & 6 glowing faceted coal embers right under the mode-8 flame origin
+    profileLathe(b, x, y - 0.02, z, [[0.00, 0.48], [0.06, 0.34], [0.11, 0.16]], 12, ['#241d1a', '#3b261d', '#ff6d28']);
+    for (let c = 0; c < 6; c++) {
+      const ca = tau * c / 6 + 0.2, cr = 0.11 + (c % 2) * 0.09;
+      oval(b, [x + Math.cos(ca) * cr, y + 0.06, z + Math.sin(ca) * cr], [0.075, 0.045, 0.065],
+        c % 2 ? ['#ff7d38', '#ffb347'] : ['#ff541e', '#ffd27a'], 4, 7);
     }
-    // Canted iron kettle arm & hanging copper pot offset from center flame
-    b.beam([x - 0.58, y + 0.04, z - 0.24], [x - 0.20, y + 0.92, z - 0.10], 0.048, slate);
-    b.beam([x - 0.20, y + 0.92, z - 0.10], [x - 0.20, y + 0.68, z - 0.10], 0.022, brass);
-    b.column(x - 0.20, y + 0.52, z - 0.10, 0.13, 0.10, 0.16, 10, '#7d4b32');
-    // Log bench & expedition storm lantern beside hearth
-    tiltedBox(b, x + 0.92, y + 0.04, z + 0.48, 0.96, 0.22, 0.28, timber[1], -0.45);
-    b.column(x + 0.62, y + 0.06, z - 0.48, 0.08, 0.07, 0.18, 8, '#f0c56c');
-    b.column(x + 0.62, y + 0.24, z - 0.48, 0.10, 0.03, 0.08, 8, brass);
+    // 7 Split-log firewood billets arranged in a natural camp teepee with pale cut heartwood ends
+    for (let i = 0; i < 7; i++) {
+      const a = i * tau / 7 + 0.18;
+      const pOut = [x + Math.cos(a) * 0.46, y + 0.04, z + Math.sin(a) * 0.46];
+      const pIn = [x - Math.cos(a) * 0.12, y + 0.26 + (i % 2) * 0.05, z - Math.sin(a) * 0.12];
+      sweptTube(b, [pOut, pIn], 0.046, 0.036, ['#4c3424', '#63442f', '#2b1e18'], 7);
+    }
+
+    // 2. Forged 3-legged iron tripod straddling the side of the hearth + hanging chain & lidded hammered-copper kettle
+    const kx = x - 0.22, kz = z - 0.10, apex = [kx, y + 1.06, kz];
+    for (const [lx, lz] of [[-0.68, -0.34], [-0.24, -0.66], [0.14, -0.48]]) {
+      const gx = x + lx, gz = z + lz, gy = w.height(gx, gz);
+      sweptTube(b, [[gx, gy - 0.16, gz], apex], 0.024, 0.018, [slate, '#272f33'], 6);
+    }
+    sweptRing(b, apex[0], apex[1] - 0.03, apex[2], 0.045, 0.010, 0.010, 10, 0, Math.PI * 0.5, 0, brass, slate, brassBright);
+    sweptTube(b, [apex, [kx, y + 0.68, kz]], 0.012, 0.012, [brass, slate], 6);
+    // Hammered copper kettle + domed lid + curved spout + wire bail handle
+    profileLathe(b, kx, y + 0.46, kz, [
+      [0.00, 0.09, 0.09, '#3d251b'],
+      [0.04, 0.155, 0.155, '#9c5a3c'],
+      [0.12, 0.165, 0.165, '#c2744c'],
+      [0.18, 0.125, 0.125, brass],
+      [0.21, 0.135, 0.135, brassBright],
+      [0.24, 0.035, 0.035, brass]
+    ], 14, ['#9c5a3c', '#c2744c', brass]);
+    sweptTube(b, [[kx + 0.13, y + 0.56, kz], [kx + 0.22, y + 0.65, kz + 0.04]], 0.024, 0.014, ['#c2744c', brassBright], 6);
+    sweptRing(b, kx, y + 0.64, kz, 0.13, 0.010, 0.010, 14, 0.3, 0, 0, slate, brass, brassBright, y + 0.63);
+
+    // 3. Carved split-log traveler bench on notched chocks + folded woven blanket & brass storm lantern
+    const bx = x + 0.96, bz = z + 0.48, by = w.height(bx, bz), bYaw = -0.45;
+    const bxf = makeXform(bx, by, bz, bYaw, 0, 0);
+    for (const lx of [-0.36, 0.36]) {
+      const [cx, , cz] = bxf(lx, 0, 0), cy = w.height(cx, cz);
+      chamferBox(b, cx, cy - 0.18, cz, 0.18, 0.28, 0.34, timber[2], timber[0], bYaw, 0.03);
+    }
+    chamferBox(b, bx, by + 0.08, bz, 1.12, 0.16, 0.34, timber[1], '#9c7853', bYaw, 0.04);
+    const [plx, ply, plz] = bxf(-0.22, 0.23, 0);
+    chamferBox(b, plx, ply, plz, 0.38, 0.055, 0.36, '#b84a39', '#e8b954', bYaw + 0.05, 0.02);
+
+    const lx = x + 0.66, lz = z - 0.50, ly = w.height(lx, lz);
+    profileLathe(b, lx, ly - 0.08, lz, [
+      [0.00, 0.11, 0.11, brass],
+      [0.10, 0.095, 0.095, brassBright],
+      [0.14, 0.082, 0.082, '#ffd984'],
+      [0.30, 0.092, 0.092, '#fff0be'],
+      [0.34, 0.118, 0.118, verdigris[0]],
+      [0.40, 0.036, 0.036, brass]
+    ], 10, [brass, '#ffd984', verdigris[0]]);
     block(w, x, z, 0.68, 0.35);
   }
 
   function sundial(b, w, x, z) {
-    // Dial top plate kept at exact w.height(x, z) + 0.98 for sundialHand alignment!
-    const y = w.height(x, z) - 0.12;
-    b.column(x, y, z, 1.12, 0.96, 0.18, 8, sandstone[2]);
-    b.column(x, y + 0.18, z, 0.90, 0.80, 0.14, 8, sandstone[0]);
-    b.column(x, y + 0.32, z, 0.60, 0.54, 0.62, 12, sandstone[1]);
-    b.column(x, y + 0.58, z, 0.60, 0.60, 0.07, 12, verdigris[0]);
-    b.column(x, y + 0.94, z, 0.84, 0.84, 0.12, 16, sandstone[3]);
-    b.column(x, y + 1.06, z, 0.66, 0.66, 0.04, 16, brass);
-    for (let i = 0; i < 12; i++) {
-      const a = tau * i / 12;
-      b.beam([x + Math.cos(a) * 0.60, y + 1.08, z + Math.sin(a) * 0.60],
-        [x + Math.cos(a) * 0.78, y + 1.08, z + Math.sin(a) * 0.78], 0.028, i % 3 === 0 ? verdigris[0] : '#7a5738');
+    // CRITICAL: Top bronze dial surface MUST remain at exact yCenter + 0.98 for sundialHand alignment!
+    const yCenter = w.height(x, z);
+    const base = minGround(w, x, z, 1.25) - 0.85;
+    // 1. Deeply grounded 24-sided stepped sandstone & verdigris temple plinth
+    profileLathe(b, x, base, z, [
+      [0.00, 1.32, 1.32, sandstone[2]],
+      [yCenter - base + 0.04, 1.16, 1.16, sandstone[2]],
+      [yCenter - base + 0.16, 1.02, 1.02, sandstone[0]],
+      [yCenter - base + 0.24, 0.88, 0.88, verdigris[2]],
+      [yCenter - base + 0.32, 0.72, 0.72, brass]
+    ], 24, [sandstone[2], sandstone[0], verdigris[2], brass]);
+
+    // 2. 20-fluted carved baluster pedestal + twin equatorial bronze astrolabe collar rings
+    profileLathe(b, x, yCenter + 0.32, z, [
+      [0.00, 0.58], [0.10, 0.44], [0.24, 0.50], [0.38, 0.42], [0.50, 0.56], [0.56, 0.86]
+    ], 20, [sandstone[1], sandstone[3], verdigris[0]], 0, 0.06, 10);
+    sweptRing(b, x, yCenter + 0.56, z, 0.53, 0.038, 0.032, 24, 0, Math.PI * 0.5, 0, brass, verdigris[0], brassBright);
+    sweptRing(b, x, yCenter + 0.74, z, 0.48, 0.028, 0.024, 24, 0, Math.PI * 0.5, 0, verdigris[0], verdigris[2], brassBright);
+
+    // 3. 28-sided carved stone dial table + engraved bronze chapter ring (exact top = yCenter + 0.98!)
+    profileLathe(b, x, yCenter + 0.86, z, [
+      [0.00, 0.86, 0.86, sandstone[0]],
+      [0.05, 0.92, 0.92, sandstone[3]],
+      [0.09, 0.90, 0.90, verdigris[0]],
+      [0.12, 0.76, 0.76, brass]
+    ], 28, [sandstone[3], verdigris[0], brass]);
+    sweptRing(b, x, yCenter + 0.965, z, 0.82, 0.048, 0.018, 24, 0, Math.PI * 0.5, 0, brassBright, brass, verdigris[1]);
+    sweptRing(b, x, yCenter + 0.968, z, 0.44, 0.024, 0.014, 24, 0, Math.PI * 0.5, 0, verdigris[0], verdigris[2], brass);
+
+    // 24 Radial inlaid hour/half-hour markers & 4 cardinal star points flush on dial face (yCenter + 0.975)
+    for (let i = 0; i < 24; i++) {
+      const a = tau * i / 24, isCard = i % 6 === 0, isHour = i % 2 === 0;
+      const r0 = isCard ? 0.22 : isHour ? 0.48 : 0.64;
+      const r1 = 0.78;
+      b.beam([x + Math.cos(a) * r0, yCenter + 0.976, z + Math.sin(a) * r0],
+        [x + Math.cos(a) * r1, yCenter + 0.976, z + Math.sin(a) * r1],
+        isCard ? 0.034 : isHour ? 0.022 : 0.014,
+        isCard ? brassBright : isHour ? verdigris[0] : '#7a5738');
     }
     block(w, x, z, 0.88, 1.10);
   }
 
   function sundialHand(b) {
-    b.column(0, 0, 0, 0.11, 0.08, 0.08, 12, '#f0c674');
-    b.beam([0, 0.02, 0.16], [0, 0.52, -0.30], 0.036, '#f5d282');
-    b.beam([0, 0.02, 0.16], [0, 0.04, -0.54], 0.020, '#ffe7ad');
-    b.beam([0, 0.24, -0.05], [0, 0.04, -0.24], 0.022, brass);
-    b.column(0, 0.04, -0.54, 0.04, 0.01, 0.05, 6, verdigris[1]);
+    // Openwork astrolabe-pierced cast-bronze gnomon fin (anchored at dial center (0, 0, 0))
+    profileLathe(b, 0, 0, 0, [
+      [0.00, 0.13, 0.13, brass],
+      [0.04, 0.10, 0.10, brassBright],
+      [0.09, 0.06, 0.06, verdigris[0]]
+    ], 16, [brass, brassBright, verdigris[0]]);
+    // Swept inclined gnomon style blade, baseline runner, scrolled dorsal brace & solar sighting oculus ring!
+    sweptTube(b, [[0, 0.03, 0.20], [0, 0.30, -0.06], [0, 0.58, -0.34]], 0.028, 0.016, [brass, brassBright, '#fff0b8'], 8);
+    sweptTube(b, [[0, 0.02, 0.20], [0, 0.03, -0.58]], 0.020, 0.014, [brassBright, verdigris[1]], 6);
+    sweptTube(b, [[0, 0.03, -0.56], [0, 0.28, -0.38], [0, 0.56, -0.34]], 0.018, 0.014, [verdigris[0], brassBright], 6);
+    // Openwork solar sighting ring pierced inside the gnomon triangle + filigree struts
+    sweptRing(b, 0, 0.23, -0.22, 0.11, 0.016, 0.014, 18, Math.PI * 0.5, 0, 0, brassBright, brass, verdigris[1], -Infinity, 3, 0.028, '#ffe7ad');
+    b.beam([0, 0.03, -0.22], [0, 0.12, -0.22], 0.018, brass);
+    b.beam([0, 0.34, -0.22], [0, 0.42, -0.20], 0.018, brass);
+    crystalSpire(b, 0, 0.56, -0.34, 0.032, 0.11, 6, 0, -0.68, 0, ['#fff2be', brassBright, verdigris[1]]);
+    crystalSpire(b, 0, 0.03, -0.57, 0.028, 0.09, 6, 0, -Math.PI * 0.5, 0, [verdigris[1], brassBright]);
   }
 
   function midgroundRuins(b, w) {
-    // Snow/Tundra east-ridge weathered buttressed arch & timber brace
-    const ay = w.height(28, -34);
-    b.box(26.1, ay - 0.4, -34, 1.0, 3.4, 1.0, stone[2], 0.22);
-    b.box(29.9, ay - 0.4, -35, 1.0, 2.7, 1.0, stone[3], 0.22);
-    b.box(27.6, ay + 2.8, -34.4, 4.1, 0.58, 1.05, stone[1], 0.22);
-    b.box(27.6, ay + 3.38, -34.4, 3.8, 0.14, 0.98, snow, 0.22);
+    // 1. Snow/Tundra east-ridge weathered buttressed Gothic arch, timber shoring brace & fallen snow-buried voussoirs (28, -34)
+    const ay = w.height(28, -34), aYaw = 0.22;
+    const ayL = minGround(w, 26.1, -34.0, 1.3) - 2.6, ayR = minGround(w, 29.9, -35.0, 1.3) - 2.6;
+    chamferBox(b, 26.1, ayL, -34.0, 1.42, (ay + 0.4) - ayL, 1.42, stone[3], stone[0], aYaw, 0.09);
+    chamferBox(b, 26.1, ay + 0.35, -34.0, 1.18, 2.55, 1.20, stone[2], stone[1], aYaw, 0.06);
+    chamferBox(b, 25.3, ayL, -33.8, 0.72, (ay + 1.85) - ayL, 1.05, stone[3], snowShade, aYaw, 0.05);
+    chamferBox(b, 29.9, ayR, -35.0, 1.42, (ay + 0.3) - ayR, 1.42, stone[3], stone[0], aYaw, 0.09);
+    chamferBox(b, 29.9, ay + 0.25, -35.0, 1.18, 2.05, 1.20, stone[1], stone[3], aYaw, 0.06);
+    archVoussoirs(b, 28.0, ay + 2.15, -34.5, 3.05, 1.28, 0.44, 1.08, 11, aYaw, [stone[1], stone[2], stone[0]], brass, 0.16);
+    chamferBox(b, 27.5, ay + 3.42, -34.38, 3.10, 0.22, 1.16, stone[0], snow, aYaw, 0.04);
+    chamferBox(b, 27.5, ay + 3.62, -34.38, 2.92, 0.14, 1.08, snow, snowShade, aYaw, 0.03);
+    // Heavy timber shoring brace & fallen stone blocks embedded in ridge snow
+    sweptTube(b, [[28.9, w.height(28.9, -33.3) - 0.6, -33.3], [28.4, ay + 2.55, -34.3]], 0.11, 0.09, [timber[2], timber[0]], 7);
+    chamferBox(b, 30.8, w.height(30.8, -35.4) - 0.45, -35.4, 0.78, 0.62, 0.68, stone[2], snow, 0.65, 0.06, 0.18, -0.22);
 
-    // Desert midground: tilted tapered caravan obelisks with brass pyramidions
+    // 2. Desert midground: tilted tapered caravan obelisks with deeply buried plinths, rune collars & gilded pyramidions
     for (const [ox, oz, h, tilt] of [[-34, -112, 5.6, 0.16], [38, -136, 5.0, -0.20], [-42, -168, 6.4, 0.13]]) {
-      const oy = w.height(ox, oz) - 0.6;
-      b.box(ox, oy, oz, 1.55, 0.85, 1.55, sandstone[2], tilt * 2);
-      tiltedBox(b, ox, oy + 0.5, oz, 1.12, h, 1.12, sandstone[1], 0.2, tilt * 0.5, tilt);
-      tiltedBox(b, ox + tilt * h * 0.9, oy + h + 0.4, oz, 0.72, 0.72, 0.72, brass, 0.2, tilt * 0.5, tilt);
+      const oy = w.height(ox, oz), base = minGround(w, ox, oz, 1.8) - 2.8;
+      chamferBox(b, ox, base, oz, 2.15, (oy + 0.15) - base, 2.15, sandstone[2], sandstone[0], tilt * 1.8, 0.12);
+      chamferBox(b, ox, oy + 0.10, oz, 1.68, 0.55, 1.68, sandstone[0], verdigris[2], tilt * 2.0, 0.08);
+      const obXf = makeXform(ox, oy + 0.55, oz, 0.2, tilt * 0.5, tilt);
+      for (let t = 0; t < 3; t++) {
+        const y0 = (h / 3) * t, segH = h / 3 + 0.04, wSeg = 1.18 - t * 0.18;
+        const [sx, sy, sz] = obXf(0, y0, 0);
+        chamferBox(b, sx, sy, sz, wSeg, segH, wSeg, sandstone[t % 3], sandstone[3], 0.2, 0.055, tilt * 0.5, tilt);
+        const [bx, by, bz] = obXf(0, y0 + segH - 0.10, 0);
+        chamferBox(b, bx, by, bz, wSeg + 0.08, 0.14, wSeg + 0.08, t === 1 ? brass : verdigris[0], brassBright, 0.2, 0.025, tilt * 0.5, tilt);
+      }
+      const [px, py, pz] = obXf(0, h, 0);
+      profileLathe(b, px, py, pz, [[0.00, 0.56], [0.42, 0.34], [0.92, 0.03]], 4, [brass, brassBright], 0.2 + Math.PI * 0.25, 0, 4, tilt * 0.5, tilt);
     }
 
-    // Broken desert caravan arch with battered piers & missing parapet corner
-    const by = w.height(46, -98);
-    b.box(43.8, by - 0.5, -98, 1.45, 4.5, 1.45, sandstone[0], -0.35);
-    b.box(48.6, by - 0.5, -100, 1.45, 3.7, 1.45, sandstone[2], -0.35);
-    b.box(45.5, by + 3.9, -98.7, 4.6, 0.78, 1.45, sandstone[3], -0.35);
-    b.box(45.5, by + 4.15, -98.7, 3.8, 0.22, 1.50, verdigris[0], -0.35);
+    // 3. Broken desert caravan triumphal arch with deep battered pylons, fluted columns, voussoirs & fallen column drums (46, -98)
+    const by = w.height(46, -98), bYaw = -0.35;
+    const bBaseL = minGround(w, 43.8, -98.0, 1.6) - 2.8, bBaseR = minGround(w, 48.6, -100.0, 1.6) - 2.8;
+    chamferBox(b, 43.8, bBaseL, -98.0, 1.88, (by + 0.35) - bBaseL, 1.88, sandstone[2], sandstone[0], bYaw, 0.10);
+    chamferBox(b, 43.8, by + 0.30, -98.0, 1.56, 3.85, 1.56, sandstone[0], sandstone[3], bYaw, 0.07);
+    profileLathe(b, 43.1, by + 0.30, -97.2, [[0.00, 0.38], [3.65, 0.30], [3.85, 0.42]], 12, [sandstone[1], sandstone[3], brass], bYaw, 0.07, 6);
+    chamferBox(b, 48.6, bBaseR, -100.0, 1.88, (by + 0.25) - bBaseR, 1.88, sandstone[2], sandstone[0], bYaw, 0.10);
+    chamferBox(b, 48.6, by + 0.20, -100.0, 1.56, 3.10, 1.56, sandstone[2], sandstone[1], bYaw, 0.07);
+    archVoussoirs(b, 46.1, by + 2.85, -98.95, 3.85, 1.35, 0.50, 1.44, 11, bYaw, [sandstone[0], sandstone[2], sandstone[3]], brass, 0.06);
+    chamferBox(b, 45.4, by + 4.18, -98.66, 4.45, 0.44, 1.56, sandstone[1], verdigris[0], bYaw, 0.05);
+    chamferBox(b, 45.4, by + 4.60, -98.66, 3.90, 0.22, 1.62, verdigris[0], brass, bYaw, 0.03);
+    // Fallen fluted sandstone column drum half-buried in sand
+    profileLathe(b, 49.8, w.height(49.8, -98.4) - 0.22, -98.4, [[0.00, 0.42], [1.15, 0.40]], 12, [sandstone[1], sandstone[2]], 0.5, 0.07, 6, 1.35, 0.2);
 
-    // Gobi & Desert midground: arched aqueduct spans with angled spandrel struts
+    // 4. Gobi & Desert midground: deep-rooted arched aqueduct spans with true 11-voussoir arches & collapsed bays!
     for (const [sx, sz, dx, dz, count] of [[28, -148, 6.8, -3.2, 5], [-34, -228, -6.5, -3.8, 5], [34, -238, 7.5, -3.2, 5]]) {
       const yaw = -Math.atan2(dz, dx);
+      const pal = sz < -200 ? sandstone : stone;
+      const pierTops = [];
       for (let i = 0; i < count; i++) {
-        const qx = sx + i * dx, qz = sz + i * dz, qy = w.height(qx, qz) - 0.6;
-        const h = 4.8 - i * 0.22;
-        b.box(qx, qy, qz, 1.52, h, 1.52, stone[i % 4], yaw);
-        if (i % 2 === 0 && i < count - 1) {
-          const spanLen = Math.hypot(dx, dz) * 0.94;
-          const mx = qx + dx * 0.5, mz = qz + dz * 0.5;
-          b.box(mx, qy + h - 0.35, mz, spanLen, 0.72, 1.30, stone[2], yaw);
-          b.beam([qx + dx * 0.12, qy + h - 1.35, qz + dz * 0.12], [mx, qy + h - 0.30, mz], 0.42, stone[3]);
-          b.beam([qx + dx * 0.88, qy + h - 1.35, qz + dz * 0.88], [mx, qy + h - 0.30, mz], 0.42, stone[3]);
+        const qx = sx + i * dx, qz = sz + i * dz, qy = w.height(qx, qz);
+        const qBase = minGround(w, qx, qz, 1.7) - 3.0;
+        const topY = qy + 4.2 - i * 0.22;
+        pierTops.push([qx, topY, qz, qy]);
+        chamferBox(b, qx, qBase, qz, 1.92, (qy + 0.35) - qBase, 1.92, pal[3], pal[0], yaw, 0.11);
+        chamferBox(b, qx, qy + 0.30, qz, 1.62, (topY - 0.38) - (qy + 0.30), 1.62, pal[i % 4], pal[2], yaw, 0.07);
+        chamferBox(b, qx, topY - 0.40, qz, 1.84, 0.24, 1.82, verdigris[0], brass, yaw, 0.04);
+        chamferBox(b, qx, topY - 0.16, qz, 1.72, 0.20, 1.72, pal[1], pal[2], yaw, 0.04);
+      }
+      for (let i = 0; i < count - 1; i++) {
+        const [x0, t0, z0] = pierTops[i], [x1, t1, z1] = pierTops[i + 1];
+        const mx = (x0 + x1) * 0.5, mz = (z0 + z1) * 0.5;
+        const span = Math.hypot(dx, dz), clearSpan = span - 1.55, riseH = Math.min(2.35, clearSpan * 0.38);
+        const deckTop = Math.min(t0, t1);
+        if (i % 2 === 0) {
+          archVoussoirs(b, mx, deckTop - 0.35 - riseH, mz, clearSpan, riseH, 0.48, 1.38, 11, yaw,
+            [pal[0], pal[1], pal[2]], brass, 0.05);
+          chamferBox(b, mx, deckTop - 0.14, mz, span + 0.2, 0.44, 1.54, pal[2], pal[0], yaw, 0.05);
+          for (const side of [-0.58, 0.58]) {
+            const ox = -Math.sin(yaw) * side, oz = Math.cos(yaw) * side;
+            chamferBox(b, mx + ox, deckTop + 0.28, mz + oz, span + 0.1, 0.38, 0.26, pal[1], verdigris[0], yaw, 0.03);
+          }
+        } else {
+          // Dramatic collapsed bay: cantilevered broken arch haunch stubs & fallen voussoir blocks on ground below!
+          for (const [px, pz, dir] of [[x0, z0, 1], [x1, z1, -1]]) {
+            for (let v = 0; v < 2; v++) {
+              const f = (0.14 + v * 0.09) * dir;
+              chamferBox(b, px + dx * f, deckTop - 1.35 + v * 0.48, pz + dz * f, 0.62, 0.52, 1.34, pal[v % 3], brass, yaw, 0.04, 0, -dir * 0.32);
+            }
+          }
+          const gy = minGround(w, mx, mz, 0.9);
+          chamferBox(b, mx, gy - 0.45, mz, 1.25, 0.85, 1.15, pal[2], pal[3], yaw + 0.4, 0.06, 0.22, -0.18);
         }
       }
     }
 
-    // Distant frontier watchtowers with corbelled brazier crowns & spire silhouettes
+    // 5. Distant frontier watchtowers: deeply grounded 12-sided battered stone towers, corbelled galleries, arched belfries & pagoda roofs!
     for (const [bx, bz, bh] of [[-46, -66, 7.4], [54, -118, 7.0], [-56, -196, 7.8]]) {
-      const by2 = w.height(bx, bz) - 0.6;
-      b.column(bx, by2, bz, 2.3, 1.85, bh, 8, stone[3], 0.12);
-      b.box(bx, by2 + bh, bz, 4.1, 0.55, 4.1, stone[1], 0.12);
-      b.box(bx, by2 + bh + 0.55, bz, 2.5, 1.25, 2.5, stone[0], 0.12);
-      observatoryRoof(b, bx, by2 + bh + 1.8, bz, 2.1, 1.3, 8, [verdigris[2], slate, brass], bz > -80);
+      const by2 = w.height(bx, bz), base = minGround(w, bx, bz, 3.1) - 3.2;
+      const isSnowTower = bz > -80;
+      const pal = bz < -150 ? sandstone : stone;
+      profileLathe(b, bx, base, bz, [
+        [0.00, 3.05], [(by2 - base) + 0.3, 2.52], [(by2 - base) + bh * 0.5, 2.15], [(by2 - base) + bh, 1.88]
+      ], 12, [pal[3], pal[0], pal[1]], 0.12, 0.04, 6);
+      // 4 Chamfered corner buttresses + mid-tower bronze stringcourse ring
+      for (let k = 0; k < 4; k++) {
+        const ka = 0.12 + k * Math.PI * 0.5, kx = bx + Math.cos(ka) * 2.05, kz = bz + Math.sin(ka) * 2.05;
+        chamferBox(b, kx, base, kz, 0.86, (by2 - base) + bh * 0.72, 0.86, pal[2], pal[3], ka, 0.06);
+      }
+      sweptRing(b, bx, by2 + bh * 0.54, bz, 2.18, 0.10, 0.09, 18, 0, Math.PI * 0.5, 0, verdigris[0], pal[3], brass);
+      // Corbelled machicolation gallery + 4-pillar open beacon belfry + hanging bronze brazier + observatoryRoof
+      const galY = by2 + bh;
+      chamferBox(b, bx, galY - 0.22, bz, 3.85, 0.26, 3.85, pal[2], brass, 0.12, 0.06);
+      chamferBox(b, bx, galY, bz, 4.24, 0.52, 4.24, pal[1], isSnowTower ? snow : pal[0], 0.12, 0.07);
+      for (let k = 0; k < 4; k++) {
+        const ka = 0.12 + k * Math.PI * 0.5 + Math.PI * 0.25;
+        const cx = bx + Math.cos(ka) * 1.35, cz = bz + Math.sin(ka) * 1.35;
+        chamferBox(b, cx, galY + 0.50, cz, 0.48, 1.32, 0.48, pal[0], brass, 0.12, 0.04);
+      }
+      brazier(b, bx, galY + 0.52, bz, 0.52);
+      observatoryRoof(b, bx, galY + 1.82, bz, 2.25, 1.45, 8, [verdigris[2], slate, brass], isSnowTower);
     }
 
-    // Giant tilted half-buried caravan steles in the desert dunes
+    // 6. Giant tilted half-buried caravan megalith steles sunk deep into desert dune slopes (-3.6m!)
     for (const [sx, sz, tilt, yaw] of [[-29, -96, 0.24, 0.3], [34, -132, -0.22, -0.4], [-36, -152, 0.19, 0.15]]) {
-      const sy = w.height(sx, sz) - 1.4;
-      tiltedBox(b, sx, sy, sz, 2.1, 5.2, 0.88, sandstone[1], yaw, 0, tilt);
-      tiltedBox(b, sx + tilt * 1.1, sy + 2.7, sz, 1.2, 1.8, 0.94, slate, yaw, 0, tilt);
-      tiltedBox(b, sx + tilt * 1.1, sy + 2.9, sz, 0.62, 0.62, 0.98, brass, yaw, 0, tilt);
+      const sy = w.height(sx, sz), sBase = minGround(w, sx, sz, 2.2) - 3.6;
+      const totH = (sy + 3.9) - sBase;
+      const xf = makeXform(sx, sBase, sz, yaw, 0, tilt);
+      chamferBox(b, sx, sBase, sz, 2.24, totH, 0.94, sandstone[1], sandstone[2], yaw, 0.09, 0, tilt);
+      const [cx, cy, cz] = xf(0, totH - 0.15, 0);
+      chamferBox(b, cx, cy, cz, 2.52, 0.38, 1.12, sandstone[0], verdigris[0], yaw, 0.06, 0, tilt);
+      const [tx, ty, tz] = xf(0, totH - 2.35, 0);
+      chamferBox(b, tx, ty, tz, 1.34, 1.95, 1.02, slate, brass, yaw, 0.04, 0, tilt);
+      const [rx, ry, rz] = xf(0, totH - 1.35, 0);
+      sweptRing(b, rx, ry, rz, 0.52, 0.065, 0.54, 18, yaw, 0, tilt, brassBright, brass, verdigris[1]);
     }
+
     outcrop(b, w, -38, -246, 3.4, 3.6, 11.2, 9);
     outcrop(b, w, 64, -176, 3.2, 3.4, 12.5, 11);
     outcrop(b, w, -62, -274, 3.8, 4.0, 13.8, 13);
@@ -1102,104 +1567,237 @@
       }
       return 0;
     };
-    const skip = [w.campfire, w.sundial, ...w.relics, ...(w.steles || []), ...(w.pois || [])].filter(Boolean);
-    for (let z = 17; z >= -259; z -= 3.8) {
+    const skip = [w.campfire, w.sundial, w.sarcophagus, ...w.relics, ...(w.steles || []), ...(w.pois || [])].filter(Boolean);
+    for (let z = 17; z >= -259; z -= 3.6) {
       if (z > -206 && z < -186) continue;
       const x = roadX(z) + Math.sin(z * 0.23) * 0.75;
       if (skip.some(p => Math.hypot(x - p.x, z - p.z) < 2.8)) continue;
-      const y = w.height(x, z);
-      const isSnow = z > -64, isGobi = z < -185;
-      if (isSnow) {
-        b.box(x, y - 0.05, z, 1.50, 0.12, 0.98, stone[3], Math.sin(z) * 0.20);
-        if (Math.abs(Math.sin(z * 1.7)) > 0.72 && !skip.some(p => Math.hypot(x + 2.1 - p.x, z - p.z) < 3.0)) {
-          const sy = w.height(x + 2.1, z);
-          b.box(x + 2.1, sy - 0.05, z, 0.14, 0.98, 0.14, timber[2], 0.08);
-          b.box(x + 2.1, sy + 0.80, z, 0.18, 0.08, 0.18, brass, 0.08);
-          b.box(x + 2.1, sy + 0.93, z, 0.16, 0.06, 0.16, snow, 0.08);
+      const y = w.height(x, z), floor = minGround(w, x, z, 0.95) - 0.28;
+      const yaw = Math.sin(z * 0.63) * 0.22;
+      const isSnow = z > -64, isTundra = z <= -64 && z > -136;
+      if (isSnow || isTundra) {
+        // Grounded chamfered alpine slate road pavers + flanking frost-heaved curb stone
+        chamferBox(b, x, floor, z, 1.56, (y + 0.065) - floor, 1.02, stone[3], isSnow ? snowShade : stone[1], yaw, 0.04);
+        const cx = x - 0.88, cz = z + 0.16, cy = w.height(cx, cz), cFloor = minGround(w, cx, cz, 0.3) - 0.24;
+        chamferBox(b, cx, cFloor, cz, 0.32, (cy + 0.09) - cFloor, 0.56, stone[1], isSnow ? snow : stone[2], yaw + 0.1, 0.03);
+        if (isSnow && Math.abs(Math.sin(z * 1.7)) > 0.70 && !skip.some(p => Math.hypot(x + 2.1 - p.x, z - p.z) < 3.0)) {
+          const lx = x + 2.1, sy = w.height(lx, z), pFloor = minGround(w, lx, z, 0.25) - 0.42;
+          chamferBox(b, lx, pFloor, z, 0.34, (sy + 0.12) - pFloor, 0.34, stone[2], snow, 0.08, 0.03);
+          profileLathe(b, lx, sy + 0.10, z, [[0.00, 0.09], [0.76, 0.068], [0.84, 0.11]], 8, [timber[2], timber[0], brass], 0.08);
+          profileLathe(b, lx, sy + 0.94, z, [
+            [0.00, 0.09, 0.09, brass],
+            [0.14, 0.10, 0.10, '#9ef6ec'],
+            [0.18, 0.14, 0.14, verdigris[0]],
+            [0.25, 0.03, 0.03, snow]
+          ], 8, [brass, '#9ef6ec', snow], 0.08);
         }
-      } else if (!isGobi) {
-        b.box(x, y - 0.06, z, 1.42, 0.10, 0.52, '#6b5038', Math.cos(z * 0.7) * 0.25);
-        b.box(x + 0.45, y - 0.05, z + 0.25, 0.34, 0.09, 0.26, sandstone[2], Math.sin(z) * 0.4);
       } else {
-        b.box(x, y - 0.04, z, 1.65, 0.10, 1.12, gobiStone[1], Math.sin(z * 0.5) * 0.2);
+        // Half-buried desert caravan sandstone flagstones, weathered timber sand-sleepers & brass road studs
+        chamferBox(b, x, floor, z, 1.48, (y + 0.055) - floor, 0.62, '#6b5038', timber[1], Math.cos(z * 0.7) * 0.24, 0.03);
+        const sx = x + 0.48, sz = z + 0.34, sy = w.height(sx, sz), sFloor = minGround(w, sx, sz, 0.4) - 0.24;
+        chamferBox(b, sx, sFloor, sz, 0.58, (sy + 0.06) - sFloor, 0.44, sandstone[2], sandstone[0], yaw * 1.4, 0.03);
+        b.box(x - 0.48, y + 0.04, z, 0.07, 0.03, 0.07, brass, yaw);
       }
     }
   }
 
   function microPOIs(b, w) {
-    // 1. Snow abandoned expedition camp (-14, 6)
+    // 1. Snow Abandoned Expedition Camp (-14, 6): grounded snow-banked timber platform, bowed A-frame tent, guy-ropes, chest & ice-axe!
     const cx = -14, cz = 6;
-    let y = w.height(cx, cz);
-    b.box(cx, y + 0.02, cz, 2.30, 0.08, 1.90, timber[2], 0.18);
-    b.beam([cx, y, cz - 0.95], [cx, y + 1.48, cz - 0.82], 0.08, timber[0]);
-    b.beam([cx, y, cz + 0.95], [cx, y + 1.48, cz + 0.82], 0.08, timber[0]);
-    b.beam([cx, y + 1.48, cz - 0.88], [cx, y + 1.48, cz + 0.88], 0.08, timber[1]);
-    tiltedBox(b, cx - 0.52, y + 0.72, cz, 1.32, 0.06, 1.82, canvas, 0.02, 0, 0.92);
-    tiltedBox(b, cx + 0.52, y + 0.72, cz, 1.32, 0.06, 1.82, canvasShade, 0.02, 0, -0.92);
-    b.box(cx - 1.05, y + 0.04, cz, 0.35, 0.14, 1.84, snow, 0.02);
-    b.box(cx + 1.5, y + 0.05, cz + 0.4, 0.64, 0.44, 0.64, '#6e5239', 0.4);
-    b.box(cx + 1.5, y + 0.24, cz + 0.4, 0.66, 0.06, 0.66, brass, 0.4);
-    b.beam([cx + 1.25, y + 0.04, cz + 0.10], [cx + 1.62, y + 1.25, cz + 0.35], 0.05, timber[1]);
+    let y = w.height(cx, cz), base = minGround(w, cx, cz, 1.45) - 0.65;
+    const cYaw = 0.06, cxf = makeXform(cx, y, cz, cYaw, 0, 0);
+    chamferBox(b, cx, base, cz, 2.42, (y + 0.08) - base, 2.04, timber[2], timber[0], cYaw, 0.05);
+    // A-frame ridge & end Uprights + turned brass ridge finials
+    for (const ez of [-0.94, 0.94]) {
+      sweptTube(b, [cxf(0, 0.04, ez), cxf(0, 1.54, ez * 0.90)], 0.052, 0.042, [timber[2], timber[0]], 7);
+      for (const sx of [-1.06, 1.06]) {
+        sweptTube(b, [cxf(sx, 0.06, ez * 0.94), cxf(0, 1.50, ez * 0.90)], 0.036, 0.030, [timber[1], timber[0]], 6);
+      }
+    }
+    sweptTube(b, [cxf(0, 1.52, -0.96), cxf(0, 1.52, 0.96)], 0.048, 0.048, [timber[1], brass], 8);
+    // Sculpted multi-panel catenary-bowed canvas tent slopes + snowdrifts banked along base + warm inner bedroll
+    for (const side of [-1, 1]) {
+      const panels = 5;
+      for (let p = 0; p < panels; p++) {
+        const u0 = p / panels, u1 = (p + 1) / panels;
+        const prof = u => {
+          const sag = Math.sin(u * Math.PI) * 0.07;
+          return [side * (0.03 + u * 1.08), 1.50 - u * 1.40 - sag];
+        };
+        const [x0, y0] = prof(u0), [x1, y1] = prof(u1);
+        const col = (p + (side > 0 ? 1 : 0)) % 2 === 0 ? canvas : canvasShade;
+        const fCol = u0 > 0.55 && side < 0 ? snow : col;
+        b.quad(cxf(x0, y0, -0.92), cxf(x1, y1, -0.92), cxf(x1, y1, 0.92), cxf(x0, y0, 0.92), fCol);
+        b.quad(cxf(x1, y1, -0.92), cxf(x0, y0, -0.92), cxf(x0, y0, 0.92), cxf(x1, y1, 0.92), canvasShade);
+      }
+      // Windward & leeward snowdrift banks sealing the tent skirt
+      const [sx, sy, sz] = cxf(side * 1.08, -0.18, 0);
+      chamferBox(b, sx, sy, sz, 0.42, 0.36, 1.96, side < 0 ? snow : snowShade, snow, cYaw, 0.08);
+      // Taut corner guy-ropes & brass snow stakes
+      for (const ez of [-0.88, 0.88]) {
+        const stakeX = cx + side * 1.48, stakeZ = cz + ez * 1.15, stakeY = w.height(stakeX, stakeZ);
+        b.column(stakeX, stakeY - 0.16, stakeZ, 0.032, 0.020, 0.24, 6, brass);
+        b.beam(cxf(side * 0.62, 0.78, ez * 0.90), [stakeX, stakeY + 0.05, stakeZ], 0.014, '#bfa882');
+      }
+    }
+    // Rolled-back front canvas flap & warm crimson-gold bedroll tucked inside
+    const [brx, bry, brz] = cxf(0.18, 0.08, 0.10);
+    chamferBox(b, brx, bry, brz, 0.62, 0.18, 1.32, '#9e3f33', '#e0a943', cYaw + 0.08, 0.05);
+    // Iron-bound brass-latched expedition supply chest + leaning mountaineer ice-axe & brass thermos
+    const chX = cx + 1.50, chZ = cz + 0.40, chY = w.height(chX, chZ), chBase = minGround(w, chX, chZ, 0.45) - 0.35;
+    chamferBox(b, chX, chBase, chZ, 0.70, (chY + 0.38) - chBase, 0.54, '#6e5239', timber[2], 0.4, 0.035);
+    chamferBox(b, chX, chY + 0.36, chZ, 0.74, 0.14, 0.58, '#7d5e42', brass, 0.4, 0.04);
+    b.box(chX - 0.10, chY + 0.32, chZ + 0.26, 0.12, 0.10, 0.06, brassBright, 0.4);
+    sweptTube(b, [[cx + 1.18, w.height(cx + 1.18, cz + 0.08) - 0.08, cz + 0.08], [cx + 1.54, chY + 1.12, cz + 0.32]], 0.026, 0.022, [timber[1], timber[0]], 6);
+    sweptTube(b, [[cx + 1.40, chY + 1.10, cz + 0.24], [cx + 1.68, chY + 1.06, cz + 0.40]], 0.032, 0.012, [slate, '#cfd8dc'], 6);
     block(w, cx, cz, 1.05, 1.45);
     block(w, cx + 1.5, cz + 0.4, 0.44, 0.48);
 
-    // 2. Tundra prayer-flag wooden posts framing Neck 1 Gorge (4, -136)
+    // 2. Tundra Prayer-Flag Wooden Masts framing Neck 1 Gorge (4, -136): grounded cairn sockets, turned masts, sagging ropes & bronze bells!
     const postPts = [];
     for (let i = 0; i < 4; i++) {
       const px = 6.2 + i * 1.15, pz = -134.0 - i * 1.35, py = w.height(px, pz);
-      const h = 2.0 + (i % 2) * 0.38;
-      b.column(px, py - 0.08, pz, 0.28, 0.18, 0.24, 7, stone[i % 4]);
-      b.box(px, py, pz, 0.15, h, 0.15, timber[2], i * 0.2);
-      b.box(px, py + h - 0.14, pz, 0.18, 0.07, 0.18, brass, i * 0.2);
+      const pBase = minGround(w, px, pz, 0.42) - 0.85;
+      const h = 2.05 + (i % 2) * 0.38;
+      profileLathe(b, px, pBase, pz, [
+        [0.00, 0.46, 0.46, stone[3]],
+        [py - pBase + 0.04, 0.36, 0.36, stone[i % 4]],
+        [py - pBase + 0.22, 0.22, 0.22, snowShade]
+      ], 10, [stone[3], stone[1], snowShade]);
+      profileLathe(b, px, py + 0.05, pz, [
+        [0.00, 0.088], [h * 0.65, 0.068], [h - 0.16, 0.058], [h - 0.08, 0.095], [h + 0.06, 0.022]
+      ], 10, [timber[2], timber[0], brass, brassBright], i * 0.2);
+      sweptRing(b, px, py + h - 0.14, pz, 0.085, 0.018, 0.016, 12, i * 0.2, Math.PI * 0.5, 0, brassBright, brass, verdigris[0]);
       postPts.push([px, py + h - 0.16, pz]);
       block(w, px, pz, 0.24, 2.1);
     }
     for (let i = 0; i < postPts.length - 1; i++) {
       const a = postPts[i], c = postPts[i + 1];
-      const mid = [(a[0] + c[0]) * 0.5, (a[1] + c[1]) * 0.5 - 0.16, (a[2] + c[2]) * 0.5];
-      b.beam(a, mid, 0.026, '#bfa882');
-      b.beam(mid, c, 0.026, '#bfa882');
+      const ropePts = [];
+      for (let s = 0; s <= 6; s++) {
+        const t = s / 6;
+        ropePts.push([
+          a[0] + (c[0] - a[0]) * t,
+          a[1] + (c[1] - a[1]) * t - Math.sin(t * Math.PI) * 0.19,
+          a[2] + (c[2] - a[2]) * t
+        ]);
+      }
+      sweptTube(b, ropePts, 0.016, 0.016, ['#bfa882', '#d6c29f'], 6);
+      const mid = ropePts[3];
+      profileLathe(b, mid[0], mid[1] - 0.11, mid[2], [[0.00, 0.048], [0.07, 0.034], [0.10, 0.012]], 8, [brass, brassBright]);
     }
 
-    // 3. Desert half-buried caravan cart wreck (22, -218)
+    // 3. Desert Half-Buried Caravan Cart Wreck (22, -218): planked ribs, 12-spoke wheels, broken axle, cargo crate & sculpted terracotta amphorae!
     const wx = 22, wz = -218;
     y = w.height(wx, wz);
-    tiltedBox(b, wx, y - 0.06, wz, 1.95, 0.22, 1.28, timber[0], -0.25, 0.10, -0.22);
-    tiltedBox(b, wx, y + 0.14, wz - 0.55, 1.85, 0.34, 0.08, timber[2], -0.25, 0.10, -0.22);
-    b.beam([wx - 0.8, y + 0.18, wz - 0.2], [wx - 1.7, y - 0.05, wz - 0.6], 0.085, timber[1]);
-    wagonWheel(b, wx + 0.85, y + 0.26, wz - 0.42, 0.56, -0.25, 0.15, timber[0], slate);
-    wagonWheel(b, wx - 0.55, y + 0.10, wz + 0.82, 0.50, 0.40, 1.25, timber[1], slate);
-    b.box(wx - 0.75, y + 0.06, wz + 0.45, 0.52, 0.46, 0.52, '#7d5c3e', 0.5);
-    b.column(wx + 0.35, y + 0.02, wz + 0.65, 0.15, 0.22, 0.34, 10, '#b56d4c');
-    b.column(wx + 0.35, y + 0.36, wz + 0.65, 0.22, 0.09, 0.18, 10, '#a15d3e');
+    const wYaw = -0.25, wTilt = 0.10, wBank = -0.22;
+    const wxf = makeXform(wx, y - 0.08, wz, wYaw, wTilt, wBank);
+    // Planked cart bed, undercarriage axle beam & slatted sideboards with vertical stakes
+    chamferBox(b, wx, y - 0.12, wz, 2.08, 0.16, 1.34, timber[0], timber[2], wYaw, 0.03, wTilt, wBank);
+    for (const sz of [-0.62, 0.62]) {
+      const [rx1, ry1, rz1] = wxf(0, 0.16, sz), [rx2, ry2, rz2] = wxf(0, 0.42, sz);
+      chamferBox(b, rx1, ry1, rz1, 1.98, 0.12, 0.07, timber[2], timber[1], wYaw, 0.015, wTilt, wBank);
+      if (sz < 0) chamferBox(b, rx2, ry2, rz2, 1.92, 0.11, 0.07, timber[1], brass, wYaw, 0.015, wTilt, wBank);
+      for (let st = -2; st <= 2; st++) {
+        const p0 = wxf(st * 0.42, 0.05, sz), p1 = wxf(st * 0.42, sz < 0 ? 0.56 : 0.36, sz);
+        sweptTube(b, [p0, p1], 0.032, 0.026, [timber[2], brass], 6);
+      }
+    }
+    // Splintered draft shafts & iron-strapped yoke half-sunk in dune sand
+    for (const sz of [-0.32, 0.32]) {
+      const p0 = wxf(-0.95, 0.10, sz), gx = wx - 1.85 + sz * 0.2, gz = wz - 0.52 + sz * 0.85;
+      sweptTube(b, [p0, [gx, w.height(gx, gz) - 0.16, gz]], 0.046, 0.032, [timber[1], timber[2]], 7);
+    }
+    wagonWheel(b, wx + 0.85, y + 0.28, wz - 0.46, 0.58, -0.25, 0.15, timber[0], slate);
+    wagonWheel(b, wx - 0.55, y + 0.08, wz + 0.86, 0.54, 0.40, 1.25, timber[1], slate);
+    // Iron-banded merchant crate & 3 sculpted terracotta caravan amphorae with loop handles
+    const crBase = minGround(w, wx - 0.78, wz + 0.46, 0.35) - 0.25;
+    chamferBox(b, wx - 0.78, crBase, wz + 0.46, 0.56, (w.height(wx - 0.78, wz + 0.46) + 0.44) - crBase, 0.56, '#7d5c3e', brass, 0.5, 0.035);
+    for (const [ax, az, sc, tiltA] of [[0.38, 0.68, 1.0, 0.12], [0.76, 0.52, 0.82, 0.88], [0.15, 0.96, 0.76, -0.35]]) {
+      const px = wx + ax, pz = wz + az, py = w.height(px, pz) - 0.12;
+      profileLathe(b, px, py, pz, [
+        [0.00, 0.06 * sc], [0.12 * sc, 0.19 * sc], [0.28 * sc, 0.23 * sc],
+        [0.42 * sc, 0.10 * sc], [0.52 * sc, 0.08 * sc], [0.57 * sc, 0.12 * sc]
+      ], 12, ['#b56d4c', '#c97f5b', '#8f4f34', brass], ax * 3, 0, 6, tiltA, 0);
+    }
     block(w, wx, wz, 1.05, 0.65);
 
-    // 4. Desert ancient dry well (-16, -278)
+    // 4. Desert Ancient Dry Well (-16, -278): grounded 16-sided coursed wellhead, carved canopy roof, windlass crank, rope coils & bucket!
     const dx = -16, dz = -278;
     y = w.height(dx, dz);
-    b.column(dx, y - 0.12, dz, 1.08, 1.00, 0.42, 12, sandstone[2]);
-    b.column(dx, y + 0.30, dz, 1.00, 0.98, 0.35, 12, sandstone[0]);
-    b.column(dx, y + 0.65, dz, 0.74, 0.74, 0.06, 12, '#221d1a');
-    for (const side of [-1, 1]) {
-      b.box(dx + side * 0.82, y + 0.60, dz, 0.15, 1.15, 0.15, timber[2]);
-      b.beam([dx + side * 0.82, y + 1.02, dz], [dx + side * 0.62, y + 1.56, dz], 0.08, timber[0]);
+    const wellBase = minGround(w, dx, dz, 1.25) - 0.95;
+    profileLathe(b, dx, wellBase, dz, [
+      [0.00, 1.22, 1.22, sandstone[2]],
+      [y - wellBase + 0.06, 1.12, 1.12, sandstone[2]],
+      [y - wellBase + 0.36, 1.02, 1.02, sandstone[0]],
+      [y - wellBase + 0.66, 1.06, 1.06, sandstone[3]],
+      [y - wellBase + 0.72, 0.82, 0.82, sandstone[1]]
+    ], 16, [sandstone[2], sandstone[0], sandstone[3]], 0, 0.03, 8);
+    // 16 Dressed coping stones around the well lip + dark dry shaft interior
+    for (let k = 0; k < 16; k++) {
+      const ka = tau * k / 16;
+      chamferBox(b, dx + Math.cos(ka) * 0.94, y + 0.58, dz + Math.sin(ka) * 0.94, 0.38, 0.16, 0.30,
+        sandstone[k % 4], k % 4 === 0 ? verdigris[0] : sandstone[3], -ka, 0.025);
     }
-    b.beam([dx - 0.85, y + 1.66, dz], [dx + 0.85, y + 1.66, dz], 0.075, timber[1]);
-    b.column(dx, y + 1.52, dz, 0.13, 0.13, 0.28, 10, '#bda478', Math.PI / 2);
-    b.beam([dx, y + 1.64, dz], [dx, y + 0.92, dz], 0.025, '#bfa882');
-    b.column(dx, y + 0.72, dz, 0.16, 0.19, 0.22, 8, timber[0]);
-    b.box(dx - 1.35, y - 0.04, dz + 0.4, 0.56, 0.34, 1.12, sandstone[1], 0.15);
+    b.column(dx, y + 0.56, dz, 0.78, 0.78, 0.06, 16, '#1a1513');
+
+    // Twin carved timber uprights, knee braces, pitched shingle canopy roof & iron-crank oak windlass drum
+    for (const side of [-1, 1]) {
+      chamferBox(b, dx + side * 0.86, y + 0.64, dz, 0.17, 1.24, 0.17, timber[2], brass, 0, 0.02);
+      for (const sz of [-1, 1]) {
+        sweptTube(b, [[dx + side * 0.86, y + 1.34, dz], [dx + side * 0.86, y + 1.78, dz + sz * 0.52]], 0.034, 0.028, [timber[0], timber[1]], 6);
+      }
+      sweptTube(b, [[dx + side * 0.86, y + 1.28, dz], [dx + side * 0.52, y + 1.82, dz]], 0.036, 0.030, [timber[1], brass], 6);
+    }
+    // Pitched weathered timber-and-bronze well canopy roof
+    for (const side of [-1, 1]) {
+      tiltedBox(b, dx, y + 1.98, dz + side * 0.34, 2.16, 0.07, 0.78, side > 0 ? timber[0] : timber[1], 0, side * 0.46, 0);
+    }
+    sweptTube(b, [[dx - 1.12, y + 2.15, dz], [dx + 1.12, y + 2.15, dz]], 0.048, 0.048, [brass, verdigris[0]], 8);
+    // Horizontal turned windlass drum + helical rope coils + forged iron S-crank + hanging iron-banded bucket
+    sweptTube(b, [[dx - 0.82, y + 1.44, dz], [dx + 0.82, y + 1.44, dz]], 0.095, 0.095, [timber[1], timber[0]], 10);
+    for (let r = -3; r <= 3; r++) {
+      sweptRing(b, dx + r * 0.07, y + 1.44, dz, 0.115, 0.018, 0.018, 12, Math.PI * 0.5, 0, 0, '#c8b086', '#9e8760', '#dfd0b0');
+    }
+    sweptTube(b, [[dx + 0.84, y + 1.44, dz], [dx + 0.98, y + 1.44, dz], [dx + 0.98, y + 1.22, dz + 0.14], [dx + 1.12, y + 1.22, dz + 0.14]],
+      0.022, 0.020, [slate, brass], 6);
+    sweptTube(b, [[dx, y + 1.44, dz + 0.08], [dx, y + 0.90, dz + 0.08]], 0.018, 0.018, ['#c8b086', '#a8916a'], 6);
+    profileLathe(b, dx, y + 0.66, dz + 0.08, [
+      [0.00, 0.14, 0.14, timber[2]],
+      [0.05, 0.15, 0.15, slate],
+      [0.18, 0.18, 0.18, timber[0]],
+      [0.23, 0.19, 0.19, brass]
+    ], 10, [timber[0], slate, brass]);
+    // Carved sandstone caravan watering trough beside well
+    const trX = dx - 1.38, trZ = dz + 0.42, trY = w.height(trX, trZ), trBase = minGround(w, trX, trZ, 0.65) - 0.45;
+    chamferBox(b, trX, trBase, trZ, 0.64, (trY + 0.34) - trBase, 1.18, sandstone[2], sandstone[0], 0.15, 0.04);
+    chamferBox(b, trX, trY + 0.28, trZ, 0.44, 0.08, 0.96, '#3d3028', sandstone[2], 0.15, 0.02);
     block(w, dx, dz, 1.05, 0.72);
 
-    // 5. Gobi wind-chime stones (16, -452)
+    // 5. Gobi Wind-Chime Stones (16, -452): deeply grounded perforated Gobi red-stone monoliths & hanging cast-bronze bell clusters!
     for (let i = 0; i < 3; i++) {
       const gx = 15.2 + i * 1.2, gz = -452 - (i % 2) * 1.0, gy = w.height(gx, gz);
-      const h = 1.85 + i * 0.28;
-      b.column(gx, gy - 0.10, gz, 0.32, 0.24, h, 7, gobiStone[i % 4], i * 0.4);
-      b.beam([gx - 0.22, gy + h - 0.18, gz], [gx + 0.44, gy + h - 0.12, gz], 0.08, timber[2]);
-      for (let t = 0; t < 2; t++) {
-        const tx = gx + 0.18 + t * 0.14;
-        b.beam([tx, gy + h - 0.14, gz], [tx, gy + h - 0.46 - t * 0.12, gz], 0.036, t ? brassBright : brass);
+      const gBase = minGround(w, gx, gz, 0.55) - 0.95;
+      const h = 1.95 + i * 0.30, gYaw = i * 0.42;
+      profileLathe(b, gx, gBase, gz, [
+        [0.00, 0.52, 0.46, gobiStone[3]],
+        [gy - gBase + 0.08, 0.40, 0.34, gobiStone[i % 4]],
+        [gy - gBase + h * 0.55, 0.30, 0.26, gobiStone[(i + 1) % 4]],
+        [gy - gBase + h, 0.22, 0.18, sandstone[2]],
+        [gy - gBase + h + 0.16, 0.08, 0.07, verdigris[0]]
+      ], 10, [gobiStone[i % 4], gobiStone[2], verdigris[0]], gYaw, 0.08, 5);
+      // Bronze acoustic wind-ring inset near summit + projecting carved timber-bronze bell arm
+      sweptRing(b, gx, gy + h * 0.68, gz, 0.28, 0.032, 0.028, 14, gYaw, 0, 0, verdigris[0], gobiStone[3], brass);
+      sweptTube(b, [[gx - 0.26, gy + h - 0.16, gz], [gx + 0.54, gy + h - 0.10, gz]], 0.044, 0.032, [timber[2], brass], 7);
+      // 3 Tiered cast-bronze temple wind-bells with clappers & acoustic wind-catchers
+      for (let t = 0; t < 3; t++) {
+        const tx = gx + 0.16 + t * 0.16, bellTop = gy + h - 0.12;
+        const drop = 0.22 + t * 0.10;
+        b.beam([tx, bellTop, gz], [tx, bellTop - drop, gz], 0.012, slate);
+        profileLathe(b, tx, bellTop - drop - 0.16, gz, [
+          [0.00, 0.064], [0.04, 0.052], [0.12, 0.044], [0.16, 0.018]
+        ], 10, t % 2 ? [brassBright, brass] : [verdigris[1], brass]);
+        oval(b, [tx, bellTop - drop - 0.17, gz], [0.018, 0.022, 0.018], brassBright, 4, 6);
       }
       block(w, gx, gz, 0.38, 1.9);
     }
@@ -1514,8 +2112,9 @@
     }
   }
 
-  // Jumpable stepped overlooks and outer Gobi basin aqueduct piers for the 560m micro-hubs.
+  // Jumpable stepped overlooks (exact step top heights preserved for shard platforming!) & deeply grounded outer Gobi aqueduct ruins.
   function beadOverlooks(b, w) {
+    // 1. Snowfield West Viaduct Stepped Overlook (-36, -46) — exact top heights sy + 0.72, 1.45, 2.15 preserved!
     const sx = -36, sz = -46, sy = w.height(sx, sz);
     const snowSteps = [
       [sx + 2.5, sz + 1.4, 1.9, 0.72, 1.9],
@@ -1523,125 +2122,227 @@
       [sx, sz, 2.6, 2.15, 2.6]
     ];
     for (let i = 0; i < snowSteps.length; i++) {
-      const [px, pz, pw, ph, pd] = snowSteps[i], base = Math.min(sy, w.height(px, pz)) - 0.6;
-      b.box(px, base, pz, pw, sy + ph - base, pd, stone[i % stone.length]);
-      b.box(px, sy + ph - 0.06, pz, pw + 0.08, 0.07, pd + 0.08, i === 2 ? snow : snowShade);
+      const [px, pz, pw, ph, pd] = snowSteps[i];
+      const base = Math.min(sy, minGround(w, px, pz, pw * 0.72, pd * 0.72)) - 2.2;
+      const topY = sy + ph;
+      chamferBox(b, px, base, pz, pw + 0.14, (topY - 0.22) - base, pd + 0.14, stone[3], stone[0], 0, 0.08);
+      chamferBox(b, px, topY - 0.24, pz, pw + 0.06, 0.18, pd + 0.06, i === 2 ? verdigris[0] : stone[1], brass, 0, 0.04);
+      b.box(px, topY - 0.07, pz, pw, 0.07, pd, i === 2 ? snow : snowShade);
     }
-    b.column(sx - 0.9, sy + 2.15, sz - 0.9, 0.18, 0.11, 1.45, 8, brass);
+    sweptRing(b, sx, sy + 2.14, sz, 0.68, 0.04, 0.015, 18, 0, Math.PI * 0.5, 0, brass, verdigris[0], brassBright);
+    profileLathe(b, sx - 0.95, sy + 2.15, sz - 0.95, [
+      [0.00, 0.24], [0.22, 0.18], [1.10, 0.12], [1.30, 0.20], [1.56, 0.04]
+    ], 10, [stone[1], verdigris[0], brass, brassBright]);
+    sweptRing(b, sx - 0.95, sy + 3.48, sz - 0.95, 0.20, 0.020, 0.016, 16, 0.4, 0.2, 0, brassBright, brass, '#9ef6ec');
 
+    // 2. Twin Desert High Sand-Ridge Wind-Gauge Overlooks (-42, -206) & (32, -210) — exact top heights oy + 0.70, 1.40 preserved!
     for (const [ox, oz, dir] of [[-42, -206, 1], [32, -210, -1]]) {
       const oy = w.height(ox, oz);
       for (const [dx, dz, pw, ph] of [[dir * 1.8, 0.9, 1.8, 0.70], [0, 0, 2.5, 1.40]]) {
-        const px = ox + dx, pz = oz + dz, base = Math.min(oy, w.height(px, pz)) - 0.6;
-        b.box(px, base, pz, pw, oy + ph - base, pw, sandstone[ph > 1 ? 0 : 2]);
-        b.box(px, oy + ph - 0.05, pz, pw * 0.84, 0.06, pw * 0.84, verdigris[0]);
+        const px = ox + dx, pz = oz + dz;
+        const base = Math.min(oy, minGround(w, px, pz, pw * 0.72)) - 2.2;
+        const topY = oy + ph;
+        chamferBox(b, px, base, pz, pw + 0.12, (topY - 0.18) - base, pw + 0.12, sandstone[2], sandstone[0], 0, 0.08);
+        chamferBox(b, px, topY - 0.20, pz, pw + 0.04, 0.15, pw + 0.04, sandstone[3], brass, 0, 0.035);
+        b.box(px, topY - 0.05, pz, pw * 0.92, 0.05, pw * 0.92, ph > 1 ? verdigris[0] : sandstone[1]);
       }
-      b.column(ox - dir * 0.8, oy + 1.40, oz - 0.8, 0.14, 0.09, 1.25, 8, sandstone[1]);
-      b.column(ox - dir * 0.8, oy + 2.65, oz - 0.8, 0.18, 0.04, 0.24, 8, brass);
+      sweptRing(b, ox, oy + 1.395, oz, 0.66, 0.04, 0.015, 18, 0, Math.PI * 0.5, 0, brassBright, brass, verdigris[1]);
+      const fx = ox - dir * 0.88, fz = oz - 0.88;
+      profileLathe(b, fx, oy + 1.40, fz, [
+        [0.00, 0.20], [0.20, 0.15], [1.08, 0.10], [1.26, 0.18], [1.54, 0.03]
+      ], 10, [sandstone[1], verdigris[0], brass, brassBright]);
+      sweptRing(b, fx, oy + 2.72, fz, 0.22, 0.022, 0.018, 16, dir * 0.4, 0, 0, brassBright, brass, verdigris[1]);
     }
 
+    // 3. Four Outer Gobi Basin Ruined Aqueduct Piers with Deep Foundations & Cantilevered Broken Arch Haunches!
     const piers = [[-42, -454, 0.25], [-36, -492, -0.35], [38, -462, -0.22], [28, -498, 0.40]];
     for (let i = 0; i < piers.length; i++) {
-      const [px, pz, yaw] = piers[i], py = w.height(px, pz), h = 3.2 + (i % 2) * 1.0;
-      b.box(px, py - 0.5, pz, 1.8, h + 0.5, 1.5, gobiStone[i % 4], yaw);
-      b.box(px, py + h - 0.14, pz, 2.0, 0.20, 1.7, verdigris[0], yaw);
-      b.box(px, py + h + 0.06, pz, 1.4, 0.32, 1.25, sandstone[1], yaw);
+      const [px, pz, yaw] = piers[i], py = w.height(px, pz), h = 3.3 + (i % 2) * 1.0;
+      const base = minGround(w, px, pz, 1.35) - 2.5;
+      const xf = makeXform(px, py, pz, yaw, 0, 0);
+      chamferBox(b, px, base, pz, 2.14, (py + 0.25) - base, 1.82, gobiStone[3], gobiStone[0], yaw, 0.10);
+      chamferBox(b, px, py + 0.20, pz, 1.84, h - 0.40, 1.54, gobiStone[i % 4], sandstone[2], yaw, 0.07);
+      chamferBox(b, px, py + h - 0.22, pz, 2.08, 0.22, 1.78, verdigris[0], brass, yaw, 0.04);
+      chamferBox(b, px, py + h, pz, 1.62, 0.34, 1.42, sandstone[1], gobiStone[2], yaw, 0.04);
+      for (const s of [-1, 1]) {
+        const [vx, vy, vz] = xf(s * 1.02, h - 0.55, 0);
+        chamferBox(b, vx, vy, vz, 0.56, 0.48, 1.36, gobiStone[(i + 1) % 4], brass, yaw, 0.04, 0, -s * 0.34);
+      }
       block(w, px, pz, 1.1, h + 0.3);
     }
   }
 
   // Exquisite Snowfield Christmas Tree (base & lush snow-dusted evergreen tiers + wrapped gifts)
+  // Exquisite Snowfield Christmas Tree: carved festive planter, 8 volumetric snow-pillowed evergreen bough tiers & bow-topped wrapped gifts!
   function christmasTreeBase(b, w) {
     if (!w.christmasTree) return;
     const { x, z } = w.christmasTree, y = w.height(x, z);
-    // Octagonal timber & stone festive planter base
-    b.column(x, y - 0.25, z, 1.35, 1.15, 0.42, 8, stone[2]);
-    b.column(x, y + 0.17, z, 1.12, 1.05, 0.24, 8, '#7a3b32');
-    b.column(x, y + 0.35, z, 0.34, 0.22, 1.45, 10, timber[0]);
-    // 7 lush tiered evergreen boughs with delicate snow frosting on tips
+    const base = minGround(w, x, z, 1.55) - 0.85;
+
+    // 1. Deeply grounded 16-sided carved granite, crimson-lacquer & gilded-bronze festive planter + fluted spruce trunk
+    profileLathe(b, x, base, z, [
+      [0.00, 1.48, 1.48, stone[3]],
+      [y - base + 0.06, 1.34, 1.34, stone[1]],
+      [y - base + 0.18, 1.24, 1.24, brass],
+      [y - base + 0.24, 1.14, 1.14, '#7d2e28'],
+      [y - base + 0.44, 1.18, 1.18, '#963830'],
+      [y - base + 0.50, 1.26, 1.26, brassBright],
+      [y - base + 0.56, 1.06, 1.06, snow]
+    ], 16, [stone[2], '#8a322b', brass, snow]);
+    profileLathe(b, x, y + 0.46, z, [
+      [0.00, 0.42], [0.35, 0.30], [1.20, 0.24], [3.20, 0.14], [5.10, 0.06]
+    ], 12, [timber[2], timber[0]], 0, 0.08, 6);
+
+    // 2. 8 Lush Volumetric 3D Drooping Evergreen Bough Tiers with Deep Spruce Needle Undersides & Plump Sculpted Snowcaps!
     const tiers = [
-      [1.05, 2.35, 1.35], [1.75, 2.05, 1.25], [2.42, 1.72, 1.18],
-      [3.05, 1.42, 1.10], [3.65, 1.12, 1.02], [4.22, 0.82, 0.92], [4.75, 0.52, 0.86]
+      [1.04, 2.42, 1.18, 12],
+      [1.64, 2.14, 1.12, 12],
+      [2.22, 1.86, 1.04, 11],
+      [2.78, 1.58, 0.96, 10],
+      [3.32, 1.30, 0.90, 10],
+      [3.84, 1.02, 0.84, 9],
+      [4.34, 0.76, 0.78, 8],
+      [4.80, 0.50, 0.74, 8]
     ];
+    const pineCols = ['#1b4d3e', '#235e4b', '#2c6e57', '#357d63'];
     for (let t = 0; t < tiers.length; t++) {
-      const [bot, rad, h] = tiers[t], n = 14, apex = [x, y + bot + h, z];
-      const tips = [], mids = [];
-      for (let i = 0; i < n; i++) {
-        const a = tau * i / n + t * 0.23;
-        const r = rad * (0.86 + 0.20 * ((i + t) % 2));
-        tips.push([x + Math.cos(a) * r, y + bot - 0.12, z + Math.sin(a) * r]);
-        mids.push([x + Math.cos(a) * r * 0.58, y + bot + h * 0.42, z + Math.sin(a) * r * 0.58]);
-      }
-      for (let i = 0; i < n; i++) {
-        const j = (i + 1) % n;
-        const pineDark = i % 2 ? '#1f5443' : '#25614d';
-        const pineMid = i % 2 ? '#2c7058' : '#327b61';
-        b.tri(apex, mids[j], mids[i], t >= 4 ? '#c9e0de' : pineMid);
-        b.tri(mids[i], mids[j], tips[j], i % 3 === 0 ? '#d8ecec' : pineMid);
-        b.tri(mids[i], tips[j], tips[i], pineDark);
-        b.tri(mids[i], tips[i], tips[j], pineDark);
+      const [bot, rad, h, lobes] = tiers[t];
+      // Inner conical evergreen core so zero gaps appear between drooping boughs
+      profileLathe(b, x, y + bot + 0.04, z, [
+        [0.00, rad * 0.72], [h * 0.48, rad * 0.44], [h * 0.92, 0.08]
+      ], 12, [pineCols[0], pineCols[2], snowShade], t * 0.3, 0.10, 6);
+
+      // Distinct 3D radial drooping pine boughs with snow pillows along their crests
+      for (let i = 0; i < lobes; i++) {
+        const a = tau * i / lobes + t * 0.29, ca = Math.cos(a), sa = Math.sin(a);
+        const reach = rad * (0.94 + 0.12 * ((i + t) % 2));
+        const wBough = (tau * reach / lobes) * 0.58;
+        const yHub = y + bot + h * 0.78;
+        const yMid = y + bot + h * 0.36;
+        const yTip = y + bot - 0.10 - (i % 2) * 0.05;
+        spineLoft(b, [
+          [x + ca * 0.14, yHub, z + sa * 0.14, wBough * 0.36, 0.14],
+          [x + ca * reach * 0.54, yMid, z + sa * reach * 0.54, wBough * 0.82, 0.15],
+          [x + ca * reach * 0.86, yTip + 0.08, z + sa * reach * 0.86, wBough * 0.62, 0.11],
+          [x + ca * reach * 1.04, yTip, z + sa * reach * 1.04, 0.04, 0.03]
+        ], 7, (st, s, n, sides) => {
+          const sinS = Math.sin((s + 0.5) * tau / sides);
+          if (sinS > 0.32 && (st >= 1 || t >= 5)) return (i + st) % 2 ? snow : snowShade;
+          return pineCols[(i + st + s) % pineCols.length];
+        });
       }
     }
-    // Wrapped festive gift boxes tucked beneath the boughs
+
+    // 3. 6 Satin-Ribbon-Wrapped Festive Gift Boxes with Overhanging Lids & 4-Loop 3D Sculpted Bows!
     const gifts = [
-      [1.25, 0.95, 0.58, 0.48, 0.58, '#c9413b', '#f5d27a', 0.3],
-      [-1.18, 1.05, 0.52, 0.56, 0.48, '#2d7a78', '#f7ebd0', -0.4],
-      [0.35, -1.35, 0.64, 0.42, 0.52, '#d99a3e', '#b8322c', 0.15],
-      [-0.95, -1.08, 0.46, 0.44, 0.46, '#4876a8', '#f5d27a', 0.6]
+      [ 1.26,  0.96, 0.58, 0.46, 0.58, '#c93b35', '#f5d27a',  0.30],
+      [-1.20,  1.06, 0.52, 0.54, 0.48, '#267874', '#f7ebd0', -0.42],
+      [ 0.36, -1.36, 0.64, 0.42, 0.52, '#d99636', '#b82e28',  0.16],
+      [-0.96, -1.10, 0.48, 0.44, 0.48, '#3f6fa3', '#f5d27a',  0.62],
+      [ 1.44, -0.42, 0.44, 0.38, 0.44, '#7d488c', '#ffe699', -0.24],
+      [-0.18,  1.46, 0.50, 0.36, 0.42, '#b83248', '#8ef2e4',  0.48]
     ];
     for (const [dx, dz, gw, gh, gd, col, rib, yaw] of gifts) {
-      const gx = x + dx, gz = z + dz, gy = w.height(gx, gz);
-      b.box(gx, gy - 0.05, gz, gw, gh + 0.05, gd, col, yaw);
-      b.box(gx, gy + gh * 0.5, gz, gw + 0.04, 0.07, gd + 0.04, rib, yaw);
-      b.box(gx, gy - 0.02, gz, 0.08, gh + 0.06, gd + 0.04, rib, yaw);
+      const gx = x + dx, gz = z + dz, gy = w.height(gx, gz), gBase = minGround(w, gx, gz, 0.4) - 0.18;
+      chamferBox(b, gx, gBase, gz, gw, (gy + gh * 0.84) - gBase, gd, col, col, yaw, 0.025);
+      chamferBox(b, gx, gy + gh * 0.82, gz, gw + 0.045, gh * 0.20, gd + 0.045, col, rib, yaw, 0.02);
+      // Crossed satin ribbons + 4-loop 3D bow knot on top
+      b.box(gx, gy + 0.02, gz, gw + 0.06, gh + 0.01, 0.085, rib, yaw);
+      b.box(gx, gy + 0.02, gz, 0.085, gh + 0.01, gd + 0.06, rib, yaw);
+      for (let lp = 0; lp < 4; lp++) {
+        const la = yaw + lp * Math.PI * 0.5 + 0.35;
+        sweptRing(b, gx + Math.cos(la) * 0.075, gy + gh + 0.055, gz + Math.sin(la) * 0.075,
+          0.055, 0.016, 0.014, 10, -la, 0.35, 0, rib, brass, '#ffffff');
+      }
     }
     block(w, x, z, 1.35, 5.8);
   }
 
-  // Separate glowing ornament & fairy-light layer for the Christmas Tree (switches to emissive mode 4 when lit!)
+  // Separate glowing ornament, fairy-light garland & Bethlehem star layer for the Christmas Tree (emissive mode 4 when lit!)
   function christmasTreeLights(b, w) {
     if (!w.christmasTree) return;
     const { x, z } = w.christmasTree, y = w.height(x, z);
-    // Spiral golden fairy-light garland (3.5 turns)
-    const steps = 54;
-    let prev = null;
+
+    // 1. Smooth 72-segment spiraling golden fairy-light garland (4.2 turns) + 36 glowing warm fairy bulbs!
+    const steps = 72, garlandPts = [];
     for (let i = 0; i <= steps; i++) {
-      const t = i / steps, ang = t * tau * 3.6;
-      const rad = (2.25 * (1 - t) + 0.24) * 0.98;
-      const pt = [x + Math.cos(ang) * rad, y + 1.15 + t * 4.35, z + Math.sin(ang) * rad];
-      if (prev) b.beam(prev, pt, 0.045, i % 3 === 0 ? '#fff2b0' : '#f5c25b');
-      prev = pt;
+      const t = i / steps, ang = t * tau * 4.2;
+      const rad = (2.34 * (1 - t * 0.90) + 0.12) * (0.98 + 0.04 * Math.sin(t * 28));
+      garlandPts.push([x + Math.cos(ang) * rad, y + 1.08 + t * 4.38 - Math.abs(Math.sin(i * 0.7)) * 0.05, z + Math.sin(ang) * rad]);
     }
-    // 28 colorful glass ornaments hanging around the boughs
-    const orbCols = ['#ff4d4d', '#ffd257', '#6be8dc', '#ff94b8', '#fff4cc'];
-    for (let i = 0; i < 28; i++) {
-      const t = (i + 0.5) / 28, ang = i * 2.39996;
-      const rad = 2.20 * (1 - t * 0.86) + 0.16;
-      const ox = x + Math.cos(ang) * rad, oy = y + 1.25 + t * 4.05, oz = z + Math.sin(ang) * rad;
-      b.box(ox, oy, oz, 0.18, 0.18, 0.18, orbCols[i % orbCols.length], ang);
+    sweptTube(b, garlandPts, 0.024, 0.018, ['#f5c25b', '#ffe89c', '#ffd466'], 6);
+    for (let i = 1; i < steps; i += 2) {
+      const p = garlandPts[i];
+      oval(b, [p[0], p[1] - 0.03, p[2]], [0.042, 0.055, 0.042], i % 4 === 0 ? '#9efaf0' : '#fff3b8', 4, 6);
     }
-    // 3D 5-pointed golden star finial atop the tree
-    const sy = y + 5.92;
-    const centerF = [x, sy, z + 0.08], centerB = [x, sy, z - 0.08];
-    const starPts = [];
-    for (let i = 0; i < 10; i++) {
-      const a = i * Math.PI / 5 + Math.PI / 2, r = i % 2 === 0 ? 0.56 : 0.24;
-      starPts.push([x + Math.cos(a) * r, sy + Math.sin(a) * r, z]);
+
+    // 2. 32 Faceted Spherical & Teardrop Glass Ornaments with Turned Brass Caps & Hooks
+    const orbCols = ['#ff3b47', '#ffd257', '#62ebd9', '#ff82ad', '#fff4cc', '#70b8ff'];
+    for (let i = 0; i < 32; i++) {
+      const t = (i + 0.5) / 32, ang = i * 2.39996;
+      const rad = 2.26 * (1 - t * 0.85) + 0.16;
+      const ox = x + Math.cos(ang) * rad, oy = y + 1.18 + t * 4.12, oz = z + Math.sin(ang) * rad;
+      const cMain = orbCols[i % orbCols.length];
+      if (i % 3 === 0) {
+        // Teardrop finial ornament
+        profileLathe(b, ox, oy - 0.14, oz, [
+          [0.00, 0.012], [0.07, 0.075], [0.14, 0.095], [0.21, 0.055], [0.24, 0.025]
+        ], 10, [cMain, '#fff6d6', brassBright]);
+      } else {
+        oval(b, [ox, oy, oz], [0.095, 0.098, 0.095], [cMain, cMain, '#fff6d8'], 6, 10);
+        b.column(ox, oy + 0.09, oz, 0.030, 0.024, 0.035, 8, brassBright);
+      }
     }
-    for (let i = 0; i < 10; i++) {
-      const p0 = starPts[i], p1 = starPts[(i + 1) % 10];
-      b.tri(centerF, p0, p1, '#ffe47a');
-      b.tri(centerB, p1, p0, '#ffd052');
+
+    // 3. Multi-Layered 3D Bethlehem Star Finial + Concentric Starlight Halo atop the Summit (y + 5.95)!
+    const sy = y + 5.95;
+    profileLathe(b, x, y + 5.38, z, [[0.00, 0.09], [0.22, 0.055], [0.42, 0.075]], 10, [brass, brassBright]);
+    sweptRing(b, x, sy, z, 0.42, 0.020, 0.016, 24, 0, 0, 0, '#fff2b2', brassBright, '#9efaf0');
+    oval(b, [x, sy, z], [0.14, 0.14, 0.10], ['#ffffff', '#ffe885'], 6, 10);
+    for (let i = 0; i < 8; i++) {
+      const a = i * tau / 8, isMajor = i % 2 === 0;
+      const len = isMajor ? 0.56 : 0.34, rBase = isMajor ? 0.11 : 0.07;
+      crystalSpire(b, x + Math.cos(a) * 0.06, sy + Math.sin(a) * 0.06, z, rBase, len, 4,
+        0, 0, -a + Math.PI * 0.5, isMajor ? ['#fff6c4', '#ffd85e', '#ffe999'] : ['#9efaf0', '#fff2b2']);
+    }
+    for (const sz of [-1, 1]) {
+      crystalSpire(b, x, sy, z + sz * 0.05, 0.08, 0.28, 4, 0, sz * Math.PI * 0.5, 0, ['#ffffff', '#ffe47a']);
     }
   }
 
-  // Glossy red Peace Apple (平安果) carried by the traveler
+  // Sculpted Dimpled Crimson Peace Apple (平安果) with Curved Woody Stem, Twin Veined Leaves & Golden Festive Ribbon Bow!
   function peaceApple(b) {
-    oval(b, [0, 0.16, 0], [0.15, 0.14, 0.15], '#e63939');
-    oval(b, [0.05, 0.20, -0.05], [0.06, 0.05, 0.06], '#ff8888');
-    b.beam([0, 0.28, 0], [0.02, 0.37, 0.01], 0.022, '#6b4226');
-    b.tri([0.02, 0.34, 0], [0.13, 0.38, -0.03], [0.08, 0.30, 0.04], '#4dc46a');
-    b.tri([0.02, 0.34, 0], [0.08, 0.30, 0.04], [0.13, 0.38, -0.03], '#3aa655');
+    // High-resolution 32-sided x 17-ring anatomical apple lathe with authentic top stem-basin dimple & bottom calyx indentation
+    profileLathe(b, 0, 0.02, 0, [
+      [0.036, 0.012], [0.018, 0.038], [0.008, 0.068], [0.018, 0.098], [0.042, 0.128],
+      [0.075, 0.150], [0.112, 0.163], [0.148, 0.169], [0.184, 0.167], [0.218, 0.159],
+      [0.248, 0.143], [0.270, 0.120], [0.286, 0.092], [0.292, 0.064], [0.282, 0.040],
+      [0.268, 0.022], [0.258, 0.010]
+    ], 32, ['#c92424', '#de3131', '#eb3f3f', '#f45151', '#d62828'], 0, 0.032, 5);
+    // Glossy sunlit blush highlight, golden festive collar ring & 4-loop 3D golden silk ribbon bow!
+    oval(b, [0.062, 0.20, -0.062], [0.056, 0.050, 0.054], ['#ff8f8f', '#ffbaba'], 10, 16);
+    sweptRing(b, 0, 0.286, 0, 0.048, 0.010, 0.008, 20, 0, Math.PI * 0.5, 0, brassBright, brass, '#fff0b8');
+    for (let lp = 0; lp < 4; lp++) {
+      const la = lp * Math.PI * 0.5 + 0.4;
+      sweptRing(b, Math.cos(la) * 0.055, 0.30, Math.sin(la) * 0.055, 0.032, 0.008, 0.006, 14, -la, 0.35, 0, brassBright, brass, '#fff4c2');
+    }
+    // Curved woody stem + twin sculpted 3D veined emerald leaves
+    sweptTube(b, [[0, 0.258, 0], [0.008, 0.31, 0.003], [0.018, 0.355, 0.009], [0.036, 0.395, 0.018]], 0.016, 0.010, ['#5c3820', '#784b2c'], 10);
+    for (const [dir, lift, len] of [[1, 0.042, 0.145], [-0.78, 0.024, 0.105]]) {
+      const leafStations = [];
+      for (let k = 0; k <= 8; k++) {
+        const t = k / 8, env = Math.sin(Math.pow(t, 0.7) * Math.PI);
+        leafStations.push([
+          0.015 + dir * len * t,
+          0.335 + lift * Math.sin(t * Math.PI * 0.85) - 0.02 * t * t,
+          -0.028 * dir * t,
+          0.040 * env + 0.003,
+          0.007 * env + 0.002,
+          0.12
+        ]);
+      }
+      spineLoft(b, leafStations, 12, ['#35964f', '#4ec46c', '#6be088']);
+    }
   }
 
   // Desert Musical Stone Circle layout: 7 resonance monoliths in a 150-degree arc facing south-center.
@@ -1963,42 +2664,82 @@
     sweptRing(b, tx, ty, tz, 0.36, 0.020, 0.016, 20, yaw, Math.PI * 0.45, 0, '#ffe394', '#8cf7ea', '#ffffff');
   }
 
-  // Finale Oasis Bloom tiers (tier 0..2 unlocked by opening 1, 2, or 3 sluice gates!)
+  // Finale Oasis Bloom tiers (tier 0..2 unlocked by opening 1, 2, or 3 sluice gates!): lush lotus clusters, ferns & dwarf oasis date-palms!
   function oasisBloom(b, w, tier) {
     const sp = w.spring;
-    const count = 14 + tier * 6;
-    const rMin = 3.25 + tier * 0.85, rMax = 4.25 + tier * 1.15;
-    const leafCols = ['#3c8f68', '#52ab78', '#6ac48a'];
-    const flowerCols = tier === 0 ? ['#ffd972', '#fff1b8'] : tier === 1 ? ['#7df5e6', '#ffd27d', '#ff9eb5'] : ['#fff4b8', '#7df5e6', '#ff96b4', '#b4e8ff'];
+    const count = 16 + tier * 6;
+    const rMin = 3.30 + tier * 0.85, rMax = 4.35 + tier * 1.20;
+    const leafCols = ['#2f7d5b', '#459c70', '#60ba84', '#7ed19a'];
+    const flowerCols = tier === 0
+      ? ['#ffd972', '#fff1b8', '#ffba52']
+      : tier === 1
+        ? ['#7df5e6', '#ffd27d', '#ff9eb5', '#fff4c4']
+        : ['#fff4b8', '#7df5e6', '#ff96b4', '#b4e8ff', '#ffe27a'];
     for (let i = 0; i < count; i++) {
       const a = (i / count) * tau + tier * 0.37;
-      // Leave the south-west approach clear so the traveler & final track stay unobstructed
+      // Keep the south-west approach cleanly open so the traveler & final track remain unobstructed!
       const angNorm = ((a % tau) + tau) % tau;
-      if (angNorm > 1.05 && angNorm < 1.85) continue;
+      if (angNorm > 1.02 && angNorm < 1.88) continue;
       const rad = rMin + ((i * 7 + tier * 3) % 10) / 10 * (rMax - rMin);
       const fx = sp.x + Math.cos(a) * rad, fz = sp.z + Math.sin(a) * rad;
-      const fy = w.height(fx, fz) - 0.04;
-      // Lush emerald grass fan
-      for (let k = 0; k < 4; k++) {
-        const ka = a + (k - 1.5) * 0.55;
-        const h = 0.42 + (k % 2) * 0.22 + tier * 0.08;
-        const p0 = [fx - Math.sin(ka) * 0.06, fy, fz + Math.cos(ka) * 0.06];
-        const p1 = [fx + Math.sin(ka) * 0.06, fy, fz - Math.cos(ka) * 0.06];
-        const tip = [fx + Math.cos(ka) * 0.32, fy + h, fz + Math.sin(ka) * 0.32];
-        b.tri(p0, p1, tip, leafCols[(i + k) % leafCols.length]);
-        b.tri(p1, p0, tip, leafCols[(i + k) % leafCols.length]);
+      const fy = w.height(fx, fz) - 0.06;
+
+      // 1. Broad emerald oasis succulent / fern rosette base (7 arched 3D blades)
+      for (let k = 0; k < 7; k++) {
+        const ka = a + (k / 7) * tau + i * 0.2;
+        const h = 0.38 + (k % 3) * 0.16 + tier * 0.08, reach = 0.34 + (k % 2) * 0.14;
+        const p0 = [fx - Math.sin(ka) * 0.055, fy, fz + Math.cos(ka) * 0.055];
+        const p1 = [fx + Math.sin(ka) * 0.055, fy, fz - Math.cos(ka) * 0.055];
+        const mid = [fx + Math.cos(ka) * reach * 0.55, fy + h * 0.72, fz + Math.sin(ka) * reach * 0.55];
+        const tip = [fx + Math.cos(ka) * reach, fy + h * 0.86, fz + Math.sin(ka) * reach];
+        const col = leafCols[(i + k) % leafCols.length];
+        b.quad(p0, p1, mid, [mid[0] - Math.sin(ka) * 0.035, mid[1], mid[2] + Math.cos(ka) * 0.035], col);
+        b.tri([mid[0] - Math.sin(ka) * 0.035, mid[1], mid[2] + Math.cos(ka) * 0.035], mid, tip, leafCols[(i + k + 1) % leafCols.length]);
       }
-      // Blooming desert lotus flower crown
-      const fh = 0.50 + (i % 3) * 0.14;
-      const fCol = flowerCols[i % flowerCols.length];
-      b.beam([fx, fy, fz], [fx, fy + fh, fz], 0.032, '#4a9e6e');
-      for (let p = 0; p < 5; p++) {
-        const pa = p * tau / 5 + i;
-        const tip = [fx + Math.cos(pa) * 0.18, fy + fh + 0.08, fz + Math.sin(pa) * 0.18];
-        const side1 = [fx + Math.cos(pa - 0.35) * 0.08, fy + fh, fz + Math.sin(pa - 0.35) * 0.08];
-        const side2 = [fx + Math.cos(pa + 0.35) * 0.08, fy + fh, fz + Math.sin(pa + 0.35) * 0.08];
-        b.tri([fx, fy + fh, fz], side1, tip, fCol);
-        b.tri([fx, fy + fh, fz], tip, side2, fCol);
+
+      // 2. Double-crown 8-petal blooming desert lotus with curved stem & glowing golden stamen core!
+      const fh = 0.54 + (i % 3) * 0.15 + tier * 0.06;
+      const fCol = flowerCols[i % flowerCols.length], fColHi = flowerCols[(i + 1) % flowerCols.length];
+      const leanX = Math.cos(a) * 0.08, leanZ = Math.sin(a) * 0.08;
+      const head = [fx + leanX, fy + fh, fz + leanZ];
+      sweptTube(b, [[fx, fy - 0.04, fz], [fx + leanX * 0.5, fy + fh * 0.55, fz + leanZ * 0.5], head], 0.024, 0.016, ['#357d58', '#4fa876'], 5);
+      for (let layer = 0; layer < 2; layer++) {
+        const petals = 8, pRad = layer === 0 ? 0.21 : 0.14, pLift = layer === 0 ? 0.07 : 0.13;
+        for (let p = 0; p < petals; p++) {
+          const pa = p * tau / petals + i + layer * 0.39;
+          const s1 = [head[0] + Math.cos(pa - 0.28) * pRad * 0.48, head[1] + pLift * 0.35, head[2] + Math.sin(pa - 0.28) * pRad * 0.48];
+          const s2 = [head[0] + Math.cos(pa + 0.28) * pRad * 0.48, head[1] + pLift * 0.35, head[2] + Math.sin(pa + 0.28) * pRad * 0.48];
+          const tip = [head[0] + Math.cos(pa) * pRad, head[1] + pLift, head[2] + Math.sin(pa) * pRad];
+          const c = layer === 0 ? fCol : fColHi;
+          b.tri(head, s1, tip, c);
+          b.tri(head, tip, s2, c);
+        }
+      }
+      oval(b, [head[0], head[1] + 0.08, head[2]], [0.055, 0.045, 0.055], ['#ffe47a', '#ffffff'], 4, 6);
+
+      // 3. Sculpted Dwarf Desert Oasis Date-Palms on outer bloom rings (tier >= 1, every 4th cluster, well clear of SW path!)
+      if (tier >= 1 && i % 4 === 0 && rad > 4.2) {
+        const pH = 1.85 + tier * 0.55 + (i % 3) * 0.25;
+        const bx = Math.cos(a) * 0.38, bz = Math.sin(a) * 0.38;
+        const crown = [fx + bx, fy + pH, fz + bz];
+        spineLoft(b, [
+          [fx, fy - 0.28, fz, 0.16, 0.16, 0.08],
+          [fx + bx * 0.35, fy + pH * 0.38, fz + bz * 0.35, 0.115, 0.115, 0.09],
+          [fx + bx * 0.75, fy + pH * 0.74, fz + bz * 0.75, 0.092, 0.092, 0.09],
+          [crown[0], crown[1], crown[2], 0.11, 0.11, 0.06]
+        ], 8, ['#7a563c', '#946b4b', '#63442e']);
+        // 7 Gracefully arching feathered palm fronds + golden date clusters!
+        for (let f = 0; f < 7; f++) {
+          const fa = a + f * tau / 7 + tier * 0.3, fca = Math.cos(fa), fsa = Math.sin(fa);
+          const fLen = 0.92 + (f % 2) * 0.22 + tier * 0.14;
+          spineLoft(b, [
+            [crown[0], crown[1], crown[2], 0.055, 0.022],
+            [crown[0] + fca * fLen * 0.45, crown[1] + 0.26, crown[2] + fsa * fLen * 0.45, 0.14, 0.018],
+            [crown[0] + fca * fLen * 0.80, crown[1] + 0.08, crown[2] + fsa * fLen * 0.80, 0.10, 0.014],
+            [crown[0] + fca * fLen, crown[1] - 0.20, crown[2] + fsa * fLen, 0.012, 0.008]
+          ], 5, [leafCols[0], leafCols[2], leafCols[3]]);
+          if (f < 3) oval(b, [crown[0] + fca * 0.15, crown[1] - 0.10, crown[2] + fsa * 0.15], [0.065, 0.085, 0.065], '#e8a93e', 4, 6);
+        }
       }
     }
   }
@@ -2423,159 +3164,456 @@
     }
   }
 
-  // Iconic 1986 Fleetwood Bounder RV parked at the Gobi badlands edge (Breaking Bad Easter Egg!)
+  // Iconic 1986 Fleetwood Bounder RV parked at the Gobi badlands edge (Breaking Bad Easter Egg — >=9x sculpted detail!)
   function breakingBadRV(b, w) {
     if (!w.rv) return;
     const { x, z, yaw = -0.58 } = w.rv, y = w.height(x, z);
     const sn = Math.sin(yaw), cs = Math.cos(yaw);
     const pt = (lx, ly, lz) => [x + lx * cs + lz * sn, y + ly, z - lx * sn + lz * cs];
-    const cream = '#e8dfc8', creamShade = '#d2c7ad', stripeDark = '#6b3f23', stripeMid = '#b8722c', stripeGold = '#e0a943';
-    const glass = '#2a3d46', tire = '#222428', chrome = '#cfd8dc', rust = '#8f5a38';
-    // Chassis & 4 dusty rubber wheels
-    const [cx, cy, cz] = pt(0, 0.42, 0);
-    b.box(cx, cy, cz, 2.30, 0.28, 7.10, '#36383b', yaw);
-    for (const sx of [-1.18, 1.18]) for (const sz of [-2.15, 1.95]) {
-      const [wx, wy, wz] = pt(sx, 0.02, sz);
-      b.box(wx, wy, wz, 0.34, 0.82, 0.82, tire, yaw);
-      const [hx, hy, hz] = pt(sx + Math.sign(sx) * 0.14, 0.22, sz);
-      b.box(hx, hy, hz, 0.10, 0.40, 0.40, chrome, yaw);
-    }
-    // Main cream motorhome body
-    const [bx, by, bz] = pt(0, 0.68, 0);
-    b.box(bx, by, bz, 2.52, 2.48, 7.35, cream, yaw);
-    // Iconic 3-band brown / ochre / gold horizontal stripes wrapping the sides
-    for (const [hOff, hBand, col] of [[1.05, 0.28, stripeDark], [1.33, 0.22, stripeMid], [1.55, 0.16, stripeGold]]) {
-      const [sx, sy, sz] = pt(0, hOff, 0);
-      b.box(sx, sy, sz, 2.58, hBand, 7.38, col, yaw);
-    }
-    // Roof cap, AC unit, exhaust chimney vent & rolled side awning
-    const [rx, ry, rz] = pt(0, 3.16, 0);
-    b.box(rx, ry, rz, 2.46, 0.14, 7.25, creamShade, yaw);
-    const [acx, acy, acz] = pt(0, 3.30, -0.65);
-    b.box(acx, acy, acz, 1.25, 0.34, 1.45, '#dcd6c4', yaw);
-    const [vx, vy, vz] = pt(0.45, 3.30, 1.45);
-    b.column(vx, vy, vz, 0.16, 0.14, 0.56, 8, '#7a7e82', yaw);
-    b.column(vx, vy + 0.54, vz, 0.22, 0.08, 0.12, 8, rust, yaw);
-    const [awx, awy, awz] = pt(-1.32, 2.86, 0.35);
-    b.box(awx, awy, awz, 0.16, 0.16, 4.4, '#c7b897', yaw);
-    // Front windshield, chrome bumper & twin round headlights (local -Z is front)
-    const [fx, fy, fz] = pt(0, 1.98, -3.69);
-    b.box(fx, fy, fz, 2.12, 0.88, 0.08, glass, yaw);
-    const [bmx, bmy, bmz] = pt(0, 0.68, -3.76);
-    b.box(bmx, bmy, bmz, 2.58, 0.24, 0.20, chrome, yaw);
-    for (const sx of [-0.88, 0.88]) {
-      const [hlx, hly, hlz] = pt(sx, 1.12, -3.70);
-      b.box(hlx, hly, hlz, 0.28, 0.20, 0.08, '#fff1b8', yaw);
-    }
-    // Side windows & basin-facing entry door on -X side (with metal entry step & tape patches!)
-    for (const side of [-1, 1]) {
-      for (const wz of [-2.4, 0.9, 2.5]) {
-        const [wx, wy, wzz] = pt(side * 1.28, 1.96, wz);
-        b.box(wx, wy, wzz, 0.06, 0.68, 1.15, glass, yaw);
+    const cream = '#e8dfc8', creamShade = '#d4c8ae', creamRoof = '#dfd6be';
+    const stripeDark = '#6b3f23', stripeMid = '#b8722c', stripeGold = '#e0a943';
+    const glass = '#22333b', glassFrame = '#9ca6ab', tire = '#202226', tireWall = '#2d3035', chrome = '#cfd8dc', rust = '#8f5a38';
+
+    // 1. Heavy Steel Ladder Chassis, Undercarriage Axles, Wheel-Wells & 4 Grounded 16-Sided Cylindrical Tires!
+    const [cx, cy, cz] = pt(0, 0.44, 0);
+    chamferBox(b, cx, cy, cz, 2.26, 0.26, 7.18, '#303336', '#1e2022', yaw, 0.04);
+    for (const sz of [-2.15, 1.95]) {
+      sweptTube(b, [pt(-1.12, 0.42, sz), pt(1.12, 0.42, sz)], 0.075, 0.075, ['#26292c', rust], 8);
+      for (const sx of [-1.16, 1.16]) {
+        const [wx, , wz] = pt(sx, 0, sz);
+        // Sink tire contact patch slightly into local slope so zero RV wheel ever floats on badlands terrain!
+        const wheelCenterY = Math.min(y + 0.41, w.height(wx, wz) + 0.36);
+        const wOff = wheelCenterY - y;
+        // Dark recessed wheel-arch housing + cream fender flare
+        const [fx, fy, fz] = pt(sx * 0.94, 0.48, sz);
+        chamferBox(b, fx, fy, fz, 0.42, 0.56, 1.04, '#1b1d20', creamShade, yaw, 0.05);
+        const [flx, fly, flz] = pt(sx * 1.08, 0.86, sz);
+        chamferBox(b, flx, fly, flz, 0.14, 0.14, 1.08, creamShade, stripeDark, yaw, 0.03);
+        // True 16-sided cylindrical rubber tire + deep-dish chrome steel wheel & 6-lug hubcap!
+        const [tx, , tz] = pt(sx, 0, sz);
+        const isRear = sz > 0;
+        sweptRing(b, tx, y + wOff, tz, 0.33, 0.11, isRear ? 0.18 : 0.14, 16, yaw + Math.PI * 0.5, 0, 0, tire, tireWall, '#181a1d');
+        const [hx, , hz] = pt(sx + Math.sign(sx) * 0.06, 0, sz);
+        profileLathe(b, hx, y + wOff, hz, [
+          [-0.08, 0.22], [0.02, 0.23], [0.06, 0.16], [0.10, 0.09], [0.13, 0.04]
+        ], 14, [chrome, '#9aa4a8', brass], yaw, 0, 6, 0, -Math.sign(sx) * Math.PI * 0.5);
       }
     }
-    const [dx, dy, dz] = pt(-1.29, 0.86, -0.75);
-    b.box(dx, dy, dz, 0.08, 1.92, 0.86, '#dfd5bc', yaw);
-    const [dwx, dwy, dwz] = pt(-1.32, 1.98, -0.75);
-    b.box(dwx, dwy, dwz, 0.06, 0.56, 0.56, glass, yaw);
-    const [stx, sty, stz] = pt(-1.52, 0.42, -0.75);
-    b.box(stx, sty, stz, 0.44, 0.10, 0.92, '#7d8387', yaw);
-    // Collision blocks along front & rear of chassis (door side remains cleanly approachable)
+
+    // 2. Classic 1986 Fleetwood Bounder Chamfered Lower Coach + Slanted Aerodynamic Front Cab & Upper Brow!
+    const [bx, by, bz] = pt(0, 0.66, 0.14);
+    chamferBox(b, bx, by, bz, 2.54, 1.12, 7.16, cream, creamShade, yaw, 0.06);
+    const [ubx, uby, ubz] = pt(0, 1.74, 0.32);
+    chamferBox(b, ubx, uby, ubz, 2.52, 1.44, 6.80, cream, creamRoof, yaw, 0.07);
+    // Slanted front cab nose & overhanging Fleetwood brow above the split windshield (-Z front)
+    const [nbx, nby, nbz] = pt(0, 0.68, -3.52);
+    chamferBox(b, nbx, nby, nbz, 2.50, 1.08, 0.48, cream, creamShade, yaw, 0.06, -0.10, 0);
+    const [cbx, cby, cbz] = pt(0, 1.72, -3.32);
+    chamferBox(b, cbx, cby, cbz, 2.48, 1.24, 0.64, cream, creamShade, yaw, 0.06, 0.24, 0);
+    const [brx, bry, brz] = pt(0, 2.86, -3.38);
+    chamferBox(b, brx, bry, brz, 2.46, 0.34, 0.62, creamRoof, creamShade, yaw, 0.06, -0.14, 0);
+
+    // 3. Signature 3-Tone Espresso / Ochre / Gold Fleetwood Stripes Wrapping Sides, Front Nose & Rear!
+    for (const [hOff, hBand, col] of [[1.02, 0.27, stripeDark], [1.29, 0.21, stripeMid], [1.50, 0.15, stripeGold]]) {
+      const [sx, sy, sz] = pt(0, hOff, 0.10);
+      chamferBox(b, sx, sy, sz, 2.58, hBand, 7.22, col, col, yaw, 0.02);
+      const [fsx, fsy, fsz] = pt(0, hOff + 0.03, -3.56);
+      chamferBox(b, fsx, fsy, fsz, 2.53, hBand * 0.92, 0.42, col, col, yaw, 0.02, -0.10, 0);
+    }
+    // Upper gold/ochre Fleetwood accent pinstripe below roof line
+    const [upx, upy, upz] = pt(0, 2.88, 0.32);
+    b.box(upx, upy, upz, 2.55, 0.09, 6.76, stripeGold, yaw);
+
+    // 4. Split Two-Pane Dark Glass Windshield, Wipers, Ribbed Grille, Chrome Bumpers, Quad Headlights & Clearance Lights!
+    for (const sx of [-0.55, 0.55]) {
+      const [wx, wy, wz] = pt(sx, 1.84, -3.48);
+      chamferBox(b, wx, wy, wz, 0.98, 0.88, 0.10, glass, glassFrame, yaw, 0.02, 0.24, 0);
+      // Angled windshield wiper blades
+      b.beam(pt(sx - 0.18, 1.86, -3.60), pt(sx + 0.22, 2.26, -3.49), 0.022, '#16181a');
+    }
+    // 5 Amber cab-brow clearance lights
+    for (const lx of [-0.92, -0.46, 0, 0.46, 0.92]) {
+      const [clx, cly, clz] = pt(lx, 3.04, -3.68);
+      oval(b, [clx, cly, clz], [0.055, 0.032, 0.035], '#ffb732', 4, 6);
+    }
+    // Ribbed dark radiator grille, front & rear chrome bumpers, license plate & quad rectangular headlights
+    const [grx, gry, grz] = pt(0, 0.92, -3.76);
+    chamferBox(b, grx, gry, grz, 1.38, 0.36, 0.08, '#232629', chrome, yaw, 0.02);
+    for (const [bzOff, bw] of [[-3.82, 2.60], [3.74, 2.58]]) {
+      const [bmx, bmy, bmz] = pt(0, 0.62, bzOff);
+      chamferBox(b, bmx, bmy, bmz, bw, 0.24, 0.22, chrome, '#9aa5ab', yaw, 0.035);
+    }
+    const [lpx, lpy, lpz] = pt(0, 0.65, -3.93);
+    b.box(lpx, lpy, lpz, 0.34, 0.16, 0.03, '#f2df74', yaw); // New Mexico yellow plate!
+    for (const sx of [-1, 1]) {
+      for (const dx of [0.76, 0.98]) {
+        const [hlx, hly, hlz] = pt(sx * dx, 0.98, -3.77);
+        chamferBox(b, hlx, hly, hlz, 0.18, 0.14, 0.07, '#fff3bf', chrome, yaw, 0.015);
+      }
+      const [tsx, tsy, tsz] = pt(sx * 1.12, 0.84, -3.76);
+      b.box(tsx, tsy, tsz, 0.14, 0.08, 0.06, '#ff9d2e', yaw);
+      // Twin chrome west-coast side-view mirror brackets flanking cab
+      sweptTube(b, [pt(sx * 1.25, 2.48, -3.10), pt(sx * 1.48, 2.46, -3.16), pt(sx * 1.48, 1.92, -3.16), pt(sx * 1.26, 1.90, -3.10)],
+        0.018, 0.018, [chrome, '#8f999e'], 6);
+      const [mrx, mry, mrz] = pt(sx * 1.48, 2.04, -3.16);
+      chamferBox(b, mrx, mry, mrz, 0.05, 0.36, 0.18, chrome, glass, yaw, 0.01);
+    }
+
+    // 5. Rear Wall Window, Taillight Clusters, Spare Tire Cover & Chrome Roof-Access Ladder (+Z rear)
+    const [rwx, rwy, rwz] = pt(0, 2.04, 3.72);
+    chamferBox(b, rwx, rwy, rwz, 1.42, 0.64, 0.07, glass, glassFrame, yaw, 0.02);
+    for (const sx of [-0.94, 0.94]) {
+      const [tlx, tly, tlz] = pt(sx, 1.06, 3.73);
+      b.box(tlx, tly, tlz, 0.26, 0.14, 0.06, '#d92b2b', yaw);
+      const [alx, aly, alz] = pt(sx, 0.92, 3.73);
+      b.box(alx, aly, alz, 0.26, 0.10, 0.06, '#ff9d2e', yaw);
+    }
+    // Chrome rear roof ladder on right rear (+X, +Z) & continental spare wheel cover on left rear
+    for (const lx of [0.58, 0.90]) sweptTube(b, [pt(lx, 0.88, 3.76), pt(lx, 3.16, 3.74)], 0.018, 0.018, [chrome, '#9aa5ab'], 6);
+    for (let r = 0; r < 7; r++) b.beam(pt(0.58, 1.12 + r * 0.31, 3.76), pt(0.90, 1.12 + r * 0.31, 3.76), 0.020, chrome);
+    const [spx, spy, spz] = pt(-0.38, 1.38, 3.78);
+    sweptRing(b, spx, spy, spz, 0.36, 0.08, 0.11, 16, yaw, 0, 0, creamShade, stripeDark, chrome);
+
+    // 6. Framed Tinted Side Windows, Lower Service Hatches & Iconic -X Entry Door (with 5 Silver Duct-Tape Bullet-Hole Patches!)
+    for (const side of [-1, 1]) {
+      const winLayout = side === -1 ? [[-2.42, 0.98], [0.92, 1.28], [2.56, 1.06]] : [[-2.35, 1.10], [-0.65, 1.45], [1.25, 1.15], [2.65, 0.96]];
+      for (const [wz, wLen] of winLayout) {
+        const [wx, wy, wzz] = pt(side * 1.27, 1.94, wz);
+        chamferBox(b, wx, wy, wzz, 0.07, 0.72, wLen + 0.08, glassFrame, '#626c70', yaw, 0.015);
+        const [gx, gy, gzz] = pt(side * 1.285, 1.97, wz);
+        b.box(gx, gy, gzz, 0.05, 0.66, wLen, glass, yaw);
+      }
+      // Lower utility / generator / propane compartment hatches
+      for (const hz of [-1.35, 0.45, 2.85]) {
+        if (side === -1 && Math.abs(hz + 0.75) < 0.75) continue;
+        const [hx, hy, hzz] = pt(side * 1.27, 0.74, hz);
+        chamferBox(b, hx, hy, hzz, 0.04, 0.36, 0.68, creamShade, '#8a8270', yaw, 0.01);
+      }
+    }
+    // Basin-facing -X Entry Door centered at exact lz = -0.75 (aligns with game.js rvDoorPos() at lx = -2.35, lz = -0.75!)
+    const [dfx, dfy, dfz] = pt(-1.27, 0.78, -0.75);
+    chamferBox(b, dfx, dfy, dfz, 0.07, 2.02, 0.92, glassFrame, '#6d7578', yaw, 0.015);
+    const [dx, dy, dz] = pt(-1.285, 0.82, -0.75);
+    chamferBox(b, dx, dy, dz, 0.06, 1.94, 0.84, '#e2d8bf', creamShade, yaw, 0.015);
+    const [dwx, dwy, dwz] = pt(-1.305, 1.98, -0.75);
+    chamferBox(b, dwx, dwy, dwz, 0.05, 0.56, 0.54, glass, glassFrame, yaw, 0.01);
+    // Chrome paddle latch, grab bar & twin-tread steel entry steps
+    const [lhx, lhy, lhz] = pt(-1.32, 1.62, -0.44);
+    b.box(lhx, lhy, lhz, 0.05, 0.12, 0.09, chrome, yaw);
+    sweptTube(b, [pt(-1.33, 1.38, -0.24), pt(-1.42, 1.38, -0.24), pt(-1.42, 1.82, -0.24), pt(-1.33, 1.82, -0.24)], 0.016, 0.016, [chrome, '#9aa5ab'], 6);
+    for (const [sxOff, syOff, sw] of [[-1.44, 0.50, 0.34], [-1.60, 0.32, 0.36]]) {
+      const [stx, sty, stz] = pt(sxOff, syOff, -0.75);
+      chamferBox(b, stx, sty, stz, sw, 0.07, 0.90, '#6e757a', '#3a3f42', yaw, 0.015);
+    }
+    // 5 Iconic Silver Duct-Tape Bullet-Hole Patches across the middle of the RV entry door!
+    for (const [pyOff, pzOff, rot] of [[1.36, -0.86, 0.25], [1.46, -0.68, -0.35], [1.28, -0.62, 0.15], [1.54, -0.82, -0.18], [1.18, -0.77, 0.42]]) {
+      const [bhx, bhy, bhz] = pt(-1.318, pyOff, pzOff);
+      b.box(bhx, bhy, bhz, 0.025, 0.045, 0.045, '#171a1c', yaw);
+      const [tp1x, tp1y, tp1z] = pt(-1.324, pyOff - 0.01, pzOff);
+      tiltedBox(b, tp1x, tp1y, tp1z, 0.02, 0.036, 0.13, '#cfd6db', yaw, rot, 0);
+      tiltedBox(b, tp1x, tp1y, tp1z, 0.02, 0.12, 0.036, '#dfe5e8', yaw, rot, 0);
+    }
+
+    // 7. Crowned Roof Cap, Rolled Striped Side-Awning + Support Arms, Sculpted AC Shroud, Skylights & Smoking Lab Exhaust Stack!
+    const [rx, ry, rz] = pt(0, 3.16, 0.22);
+    chamferBox(b, rx, ry, rz, 2.44, 0.14, 6.86, creamRoof, creamShade, yaw, 0.05);
+    // Rolled side awning canister & diagonal support arms along -X wall
+    sweptTube(b, [pt(-1.32, 2.94, -1.95), pt(-1.32, 2.94, 2.65)], 0.095, 0.095, ['#cfc2a3', stripeMid, cream], 10);
+    for (const az of [-1.85, 2.55]) b.beam(pt(-1.27, 1.85, az), pt(-1.33, 2.92, az), 0.036, chrome);
+    // Aerodynamic Coleman roof AC unit + twin skylight hatches + storage pod
+    const [acx, acy, acz] = pt(0, 3.29, -0.65);
+    chamferBox(b, acx, acy, acz, 1.18, 0.32, 1.48, '#e3ddd0', '#b8b09e', yaw, 0.07);
+    const [acvx, acvy, acvz] = pt(0, 3.34, -0.02);
+    b.box(acvx, acvy, acvz, 0.96, 0.18, 0.26, '#2b3033', yaw);
+    for (const sz of [-2.15, 2.35]) {
+      const [skx, sky, skz] = pt(-0.25, 3.29, sz);
+      chamferBox(b, skx, sky, skz, 0.62, 0.14, 0.62, '#d8e4e8', glassFrame, yaw, 0.03);
+    }
+    // Rusty smoking chemistry exhaust chimney at exact pt(0.45, 3.30, 1.45) matching game.js smoke emitter (y + 3.95)!
+    const [vx, vy, vz] = pt(0.45, 3.28, 1.45);
+    profileLathe(b, vx, vy, vz, [
+      [0.00, 0.22, 0.22, rust],
+      [0.08, 0.15, 0.15, '#6d7275'],
+      [0.52, 0.13, 0.13, '#7d8286'],
+      [0.56, 0.08, 0.08, '#26282a']
+    ], 12, [rust, '#7a7e82'], yaw);
+    profileLathe(b, vx, vy + 0.54, vz, [[0.00, 0.24], [0.11, 0.04]], 12, [rust, '#a86b43'], yaw);
+
+    // Collision blocks along front & rear of chassis (keeping rvDoorPos at lx = -2.35, lz = -0.75 100% clear!)
     const [c1x, , c1z] = pt(0, 0, -1.8);
     const [c2x, , c2z] = pt(0, 0, 1.8);
     block(w, c1x, c1z, 1.65, 3.4);
     block(w, c2x, c2z, 1.65, 3.4);
   }
 
-  // Glowing electric-blue crystalline powder pouch (Breaking Bad Easter Egg pickup!)
+  // Cinched Chemist Pouch Overflowing with Multi-Faceted Electric-Blue Crystal Prisms (Breaking Bad Easter Egg pickup!)
   function bluePowderPouch(b) {
-    oval(b, [0, 0.16, 0], [0.18, 0.15, 0.16], '#dff2fa');
-    oval(b, [0, 0.23, 0], [0.14, 0.10, 0.13], '#38c8ff');
-    b.column(0, 0.30, 0, 0.08, 0.11, 0.07, 8, '#c2dce8');
-    // Sparkling sky-blue crystal shards peeking out the top of the pouch
-    for (let i = 0; i < 4; i++) {
-      const a = i * Math.PI / 2 + 0.3;
-      b.box(Math.cos(a) * 0.06, 0.34, Math.sin(a) * 0.06, 0.07, 0.10, 0.07, i % 2 ? '#5ae2ff' : '#a8f2ff', a);
-    }
-  }
-
-  // Adorable miniature luminous Sky Ray companion (glides gracefully beside the traveler!)
-  function miniSkyRay(b) {
-    const body = '#5ad8ff', wing = '#8ef0ff', tip = '#ffe48a', belly = '#e6fbff';
-    // Sleek diamond manta torso
-    b.tri([0, 0.05, -0.34], [-0.14, 0.02, 0.06], [0.14, 0.02, 0.06], body);
-    b.tri([-0.14, 0.02, 0.06], [0, 0.03, 0.24], [0.14, 0.02, 0.06], belly);
-    // Swept glowing wings
+    // High-detail 28-sided x 15-ring gathered pleated cloth/parchment pouch with cinched neck & ruffled collar
+    profileLathe(b, 0, 0.01, 0, [
+      [0.00, 0.07], [0.02, 0.13], [0.05, 0.175], [0.09, 0.198], [0.13, 0.204],
+      [0.17, 0.194], [0.21, 0.170], [0.25, 0.132], [0.28, 0.096], [0.30, 0.084],
+      [0.32, 0.098], [0.34, 0.118], [0.36, 0.130], [0.38, 0.116], [0.39, 0.096]
+    ], 28, ['#d6ebf5', '#bedae8', '#eaf7fc', '#c7e2f0'], 0, 0.075, 14);
+    // Double golden drawstring cord, knot loops & twin hanging tassels
+    sweptRing(b, 0, 0.296, 0, 0.092, 0.014, 0.012, 24, 0, Math.PI * 0.5, 0, brassBright, brass, '#fff2b8');
+    sweptRing(b, 0, 0.308, 0, 0.090, 0.010, 0.010, 20, 0, Math.PI * 0.5, 0.08, brass, brassBright, '#fff2b8');
     for (const s of [-1, 1]) {
-      b.tri([0, 0.04, -0.24], [s * 0.42, 0.06, 0.02], [s * 0.12, 0.02, 0.14], wing);
-      b.tri([s * 0.42, 0.06, 0.02], [s * 0.56, 0.09, 0.16], [s * 0.12, 0.02, 0.14], tip);
-      b.tri([s * 0.12, 0.02, 0.14], [s * 0.42, 0.06, 0.02], [0, 0.04, -0.24], belly);
+      sweptRing(b, 0.098, 0.302, s * 0.025, 0.024, 0.007, 0.006, 12, 0, 0.4 * s, 0, brassBright, brass, '#fff2b8');
+      sweptTube(b, [[0.085, 0.295, s * 0.02], [0.12, 0.25, s * 0.04], [0.15, 0.19, s * 0.055], [0.165, 0.14, s * 0.06]],
+        0.011, 0.017, [brassBright, brass], 8);
     }
-    // Delicate trailing luminous whip tail
-    b.beam([0, 0.02, 0.22], [0, 0.0, 0.54], 0.028, wing);
-    b.beam([0, 0.0, 0.54], [0, 0.02, 0.78], 0.018, tip);
+    // Glowing translucent-blue crystal mound + 21 multi-faceted electric-blue crystal prisms bursting out the top!
+    oval(b, [0, 0.32, 0], [0.096, 0.058, 0.096], ['#29b6f6', '#73e8ff', '#aef4ff'], 10, 16);
+    const blueCols = ['#14aeff', '#52deff', '#a8f2ff', '#e8fdff'];
+    crystalSpire(b, 0, 0.32, 0, 0.046, 0.20, 7, 0.2, 0.05, -0.04, blueCols);
+    for (let i = 0; i < 20; i++) {
+      const a = tau * i / 20 + 0.15, ring = i % 2 === 0 ? 0.046 : 0.076;
+      const h = 0.11 + (i % 4) * 0.028;
+      crystalSpire(b, Math.cos(a) * ring, 0.312, Math.sin(a) * ring, 0.028, h, 7, a,
+        Math.sin(a) * (0.24 + (i % 2) * 0.18), -Math.cos(a) * (0.24 + (i % 2) * 0.18),
+        [blueCols[i % 4], blueCols[(i + 1) % 4], '#ffffff']);
+    }
   }
 
-  // Ancient Desert Sandstone Sarcophagus (JoJo Part 2 Stone Mask Easter Egg!)
+  // Sculpted Miniature Luminous Sky Ray Companion (double-curved cambered manta wings, cephalic lobes & twin ribbon tails!)
+  function miniSkyRay(b) {
+    const body = '#4ccfff', wing = '#82ecff', cyanHi = '#c8fbff', tip = '#ffe68c', gold = '#f5c85b', belly = '#e6fbff';
+    // 1. Streamlined manta fuselage + twin forward cephalic horn lobes & golden eyes
+    spineLoft(b, [
+      [0, 0.015, -0.32, 0.065, 0.018],
+      [0, 0.032, -0.20, 0.105, 0.042],
+      [0, 0.040, -0.06, 0.115, 0.048],
+      [0, 0.030,  0.10, 0.082, 0.035],
+      [0, 0.015,  0.26, 0.032, 0.018]
+    ], 10, (i, s, n, sides) => Math.sin((s + 0.5) * tau / sides) < -0.2 ? belly : (i % 2 ? body : tip));
+    for (const s of [-1, 1]) {
+      spineLoft(b, [
+        [s * 0.055, 0.016, -0.26, 0.028, 0.014],
+        [s * 0.072, 0.010, -0.34, 0.020, 0.010],
+        [s * 0.048, 0.004, -0.41, 0.005, 0.004]
+      ], 6, [tip, cyanHi]);
+      oval(b, [s * 0.078, 0.026, -0.27], [0.014, 0.010, 0.018], '#ffffff', 4, 6);
+    }
+
+    // 2. Double-curved cambered manta wings (10 spanwise x 5 chordwise airfoil grid per wing + raised golden veins!)
+    const U = 10, V = 5, span = 0.62;
+    for (const s of [-1, 1]) {
+      const topG = [], botG = [];
+      for (let iu = 0; iu <= U; iu++) {
+        const u = iu / U, wx = s * (0.05 + (span - 0.05) * u);
+        const zLead = -0.28 + 0.12 * u + 0.28 * u * u;
+        const zTrail = 0.24 - 0.04 * u + 0.05 * Math.sin(u * Math.PI) - 0.12 * u * u;
+        const yArch = 0.02 + 0.055 * Math.sin(u * Math.PI * 0.82) + 0.045 * u * u;
+        const thick = 0.036 * (1 - u * 0.85) + 0.004;
+        const tR = [], bR = [];
+        for (let iv = 0; iv <= V; iv++) {
+          const v = iv / V, wz = zLead + (zTrail - zLead) * v;
+          const foil = Math.sin(Math.pow(v, 0.65) * Math.PI);
+          tR.push([wx, yArch + thick * 0.6 * foil, wz]);
+          bR.push([wx, yArch - thick * 0.4 * foil, wz]);
+        }
+        topG.push(tR); botG.push(bR);
+      }
+      for (let iu = 0; iu < U; iu++) {
+        for (let iv = 0; iv < V; iv++) {
+          const cTop = iv === 0 ? tip : (iu >= U - 2 || iv === V - 1) ? cyanHi : (iu + iv) % 2 ? wing : body;
+          if (s === 1) {
+            b.quad(topG[iu][iv], topG[iu][iv + 1], topG[iu + 1][iv + 1], topG[iu + 1][iv], cTop);
+            b.quad(botG[iu][iv], botG[iu + 1][iv], botG[iu + 1][iv + 1], botG[iu][iv + 1], belly);
+          } else {
+            b.quad(topG[iu][iv], topG[iu + 1][iv], topG[iu + 1][iv + 1], topG[iu][iv + 1], cTop);
+            b.quad(botG[iu][iv], botG[iu][iv + 1], botG[iu + 1][iv + 1], botG[iu + 1][iv], belly);
+          }
+        }
+      }
+      // Twin trailing pelvic silk ribbons
+      const rib = [];
+      for (let k = 0; k <= 6; k++) {
+        const t = k / 6;
+        rib.push([s * (0.08 + Math.sin(t * 4.2) * 0.04 + t * 0.04), 0.015 + Math.cos(t * 5.0) * 0.02 * t, 0.22 + t * 0.46, 0.015 * (1 - t * 0.7), 0.004]);
+      }
+      spineLoft(b, rib, 5, [tip, cyanHi]);
+    }
+
+    // 3. Central whip tail + golden star-diamond finial
+    const whip = [];
+    for (let k = 0; k <= 7; k++) {
+      const t = k / 7;
+      whip.push([0, 0.015 + Math.sin(t * 4.0) * 0.018, 0.24 + t * 0.56, 0.018 * (1 - t * 0.75) + 0.003, 0.014 * (1 - t * 0.75) + 0.003]);
+    }
+    spineLoft(b, whip, 6, [wing, tip, cyanHi]);
+    spineLoft(b, [[0, 0.025, 0.78, 0.005, 0.004], [0, 0.028, 0.84, 0.038, 0.008], [0, 0.030, 0.91, 0.003, 0.003]], 5, [gold, tip]);
+  }
+
+  // Ancient Desert Sandstone Sarcophagus Shrine (JoJo Part 2 Stone Mask Easter Egg — grounded stepped altar & Pillar-Men reliefs!)
   function sarcophagusBase(b, w) {
     if (!w.sarcophagus) return;
     const { x, z, yaw = 0.42 } = w.sarcophagus, y = w.height(x, z);
-    const sn = Math.sin(yaw), cs = Math.cos(yaw);
-    const pt = (lx, ly, lz) => [x + lx * cs + lz * sn, y + ly, z - lx * sn + lz * cs];
-    // Stepped desert sandstone plinth
-    b.box(x, y - 0.30, z, 2.25, 0.42, 3.25, sandstone[2], yaw);
-    b.box(x, y + 0.12, z, 1.85, 0.16, 2.85, sandstone[0], yaw);
-    // Hollow stone sarcophagus walls (left, right, head, foot) + dark recessed bed
+    const base = minGround(w, x, z, 2.0) - 1.15;
+    const pt = makeXform(x, y, z, yaw, 0, 0);
+
+    // 1. Deeply grounded 3-tier stepped sandstone & verdigris ceremonial altar plinth + 4 corner sun-torch obelisks
+    chamferBox(b, x, base, z, 2.58, (y + 0.04) - base, 3.58, sandstone[2], sandstone[0], yaw, 0.10);
+    chamferBox(b, x, y + 0.02, z, 2.24, 0.16, 3.24, sandstone[0], verdigris[2], yaw, 0.06);
+    chamferBox(b, x, y + 0.16, z, 1.92, 0.14, 2.92, sandstone[1], brass, yaw, 0.05);
+    for (const sx of [-1.04, 1.04]) for (const sz of [-1.52, 1.52]) {
+      const [ox, oy, oz] = pt(sx, 0.04, sz);
+      profileLathe(b, ox, oy, oz, [[0.00, 0.18], [0.34, 0.13], [0.44, 0.19], [0.54, 0.05]], 8, [sandstone[2], verdigris[0], brass], yaw);
+    }
+
+    // 2. Hollow Battered Chamfered Coffer Walls (exact top = y + 0.98 so sarcophagusLid rests flush!) + Dark Inner Sanctuary Bed
     const [bx, by, bz] = pt(0, 0.28, 0);
-    b.box(bx, by, bz, 1.32, 0.28, 2.28, '#382a24', yaw);
+    chamferBox(b, bx, by, bz, 1.28, 0.24, 2.26, '#261b17', '#3a2a23', yaw, 0.03);
+    // Sculpted stone funerary headrest cushion inside the head (-Z) end of the sarcophagus cradling the Stone Mask!
+    const [plx, ply, plz] = pt(0, 0.48, -0.42);
+    chamferBox(b, plx, ply, plz, 0.68, 0.12, 0.64, verdigris[2], brass, yaw, 0.03);
+    sweptRing(b, plx, ply + 0.12, plz, 0.24, 0.025, 0.015, 16, yaw, Math.PI * 0.5, 0, brassBright, brass, verdigris[1]);
+
+    // Left & right sculpted coffer walls with cavetto cornice & Pillar-Men Aztec step-fret / sun-vine bronze relief friezes!
     for (const side of [-1, 1]) {
       const [wx, wy, wz] = pt(side * 0.62, 0.28, 0);
-      b.box(wx, wy, wz, 0.22, 0.72, 2.48, sandstone[1], yaw);
-      const [tx, ty, tz] = pt(side * 0.74, 0.56, 0);
-      b.box(tx, ty, tz, 0.05, 0.14, 2.25, verdigris[0], yaw);
+      chamferBox(b, wx, wy, wz, 0.26, 0.56, 2.52, sandstone[1], sandstone[2], yaw, 0.04);
+      const [cx2, cy2, cz2] = pt(side * 0.63, 0.82, 0);
+      chamferBox(b, cx2, cy2, cz2, 0.30, 0.16, 2.60, sandstone[0], brass, yaw, 0.035);
+      // Recessed verdigris frieze band + 5 embossed golden Aztec solar diamonds along each flank
+      const [fx, fy, fz] = pt(side * 0.75, 0.48, 0);
+      chamferBox(b, fx, fy, fz, 0.05, 0.22, 2.28, verdigris[0], verdigris[2], yaw, 0.015);
+      for (let m = -2; m <= 2; m++) {
+        const [mx, my, mz] = pt(side * 0.775, 0.59, m * 0.44);
+        sweptRing(b, mx, my, mz, 0.085, 0.018, 0.016, 8, yaw + Math.PI * 0.5, 0, 0, brassBright, brass, '#e0354b');
+      }
     }
+    // Head (-Z) & foot (+Z) walls + solar relief medallions + 4 corner cast-bronze scarab/pilaster bosses
     for (const end of [-1, 1]) {
-      const [ex, ey, ez] = pt(0, 0.28, end * 1.14);
-      b.box(ex, ey, ez, 1.46, 0.72, 0.22, sandstone[2], yaw);
+      const [ex, ey, ez] = pt(0, 0.28, end * 1.15);
+      chamferBox(b, ex, ey, ez, 1.50, 0.56, 0.26, sandstone[2], sandstone[0], yaw, 0.04);
+      const [ecx, ecy, ecz] = pt(0, 0.82, end * 1.17);
+      chamferBox(b, ecx, ecy, ecz, 1.56, 0.16, 0.30, sandstone[0], brass, yaw, 0.035);
+      const [emx, emy, emz] = pt(0, 0.58, end * 1.29);
+      sweptRing(b, emx, emy, emz, 0.16, 0.025, 0.018, 16, yaw, 0, 0, brassBright, brass, verdigris[1], -Infinity, 4, 0.04, brassBright);
     }
-    // Corner bronze bosses
-    for (const sx of [-0.68, 0.68]) for (const sz of [-1.18, 1.18]) {
-      const [cx, cy, cz] = pt(sx, 0.96, sz);
-      b.box(cx, cy, cz, 0.16, 0.12, 0.16, brass, yaw);
+    for (const sx of [-0.70, 0.70]) for (const sz of [-1.22, 1.22]) {
+      const [px, py, pz] = pt(sx, 0.28, sz);
+      chamferBox(b, px, py, pz, 0.22, 0.72, 0.22, sandstone[3], brass, yaw, 0.03);
+      const [capX, capY, capZ] = pt(sx, 0.94, sz);
+      profileLathe(b, capX, capY, capZ, [[0.00, 0.14], [0.05, 0.11], [0.09, 0.04]], 8, [brass, brassBright], yaw);
     }
     block(w, x, z, 1.45, 1.4);
   }
 
-  // Heavy carved sandstone sarcophagus lid (local origin at sarcophagus center ground)
+  // Heavy Carved Ceremonial Sandstone Sarcophagus Lid (local origin at sarcophagus ground center, rests flush on walls at y = 0.98!)
   function sarcophagusLid(b) {
-    b.box(0, 0.98, 0, 1.56, 0.20, 2.60, sandstone[0]);
-    b.box(0, 1.18, 0, 1.24, 0.14, 2.24, sandstone[3]);
-    b.box(0, 1.32, 0, 0.44, 0.08, 1.65, brass);
-    b.column(0, 1.38, -0.35, 0.26, 0.18, 0.08, 8, verdigris[0]);
-    b.column(0, 1.44, -0.35, 0.12, 0.04, 0.10, 6, '#e0354b');
+    // Stepped cavetto-beveled lid slabs + 6 bronze locking lugs
+    chamferBox(b, 0, 0.98, 0, 1.60, 0.16, 2.66, sandstone[0], sandstone[2], 0, 0.045);
+    chamferBox(b, 0, 1.13, 0, 1.32, 0.13, 2.34, sandstone[3], verdigris[0], 0, 0.04);
+    chamferBox(b, 0, 1.25, 0, 0.94, 0.09, 1.96, sandstone[1], brass, 0, 0.03);
+    for (const sx of [-0.78, 0.78]) for (const sz of [-0.88, 0, 0.88]) {
+      chamferBox(b, sx, 0.96, sz, 0.12, 0.12, 0.18, brass, brassBright, 0, 0.02);
+    }
+    // Raised central ceremonial bronze-and-turquoise spine + Aztec Sun-Mask relief crest & crimson Red-Stone boss!
+    chamferBox(b, 0, 1.33, 0, 0.42, 0.07, 1.66, verdigris[0], brassBright, 0, 0.02);
+    for (let r = -2; r <= 2; r++) {
+      if (r === -1) continue;
+      chamferBox(b, 0, 1.38, r * 0.34, 0.26, 0.045, 0.18, brass, brassBright, 0, 0.015);
+    }
+    sweptRing(b, 0, 1.40, -0.35, 0.26, 0.034, 0.022, 18, 0, Math.PI * 0.5, 0, brassBright, brass, verdigris[1], -Infinity, 3, 0.05, brassBright);
+    profileLathe(b, 0, 1.38, -0.35, [
+      [0.00, 0.20, 0.20, verdigris[2]],
+      [0.05, 0.14, 0.14, brassBright],
+      [0.10, 0.09, 0.12, '#e02844'],
+      [0.14, 0.02, 0.03, '#ff8fa3']
+    ], 10, [brassBright, '#e02844', '#ff8fa3']);
   }
 
-  // JoJo Part 2 Stone Mask inlaid with the radiant crimson Red Stone of Aja! (local -Z faces forward)
+  // JoJo Part 2 Aztec Stone Mask Inlaid with the Radiant Multi-Faceted RED STONE OF AJA! (local -Z faces forward)
   function stoneMask(b) {
-    const maskStone = '#7c8482', maskShade = '#58605f', maskHi = '#9aa3a0', fang = '#e6e8e2';
-    // Sculpted ancient stone faceplate & dramatic brow/cheekbones
-    b.box(0, 0, 0, 0.34, 0.44, 0.10, maskStone);
-    b.box(0, 0.12, -0.04, 0.36, 0.14, 0.08, maskHi);
-    b.box(0, -0.14, -0.02, 0.24, 0.16, 0.10, maskShade);
-    // Fierce glowing eye sockets & sculpted nose bridge
-    for (const s of [-1, 1]) {
-      b.box(s * 0.085, 0.06, -0.06, 0.08, 0.045, 0.04, '#1b1d20');
-      b.box(s * 0.085, 0.06, -0.075, 0.04, 0.022, 0.02, '#ff6e84');
-      // Carved Aztec cheek engravings & fangs
-      b.beam([s * 0.15, 0.14, -0.06], [s * 0.12, -0.12, -0.06], 0.025, maskShade);
-      b.tri([s * 0.055, -0.12, -0.07], [s * 0.095, -0.12, -0.07], [s * 0.075, -0.20, -0.08], fang);
+    const stMain = '#7d8684', stHi = '#9ba4a1', stMid = '#687170', stDark = '#4b5352', fangCol = '#f2f4ec';
+
+    // 1. Parametric 3D Contoured Cranial Faceplate Shell (12x12 anatomical dome, hollow-dished rear to fit traveler face!)
+    const cols = 12, rows = 12;
+    const facePt = (u, v, backOff = 0) => {
+      // u in [-1, 1] across width, v in [-1, 1] chin-to-crown
+      const taper = v < 0 ? (0.52 + 0.48 * Math.cos(v * Math.PI * 0.48)) : (1.0 - 0.18 * Math.pow(v, 2.2));
+      const lx = u * 0.185 * taper;
+      const ly = v * 0.235;
+      // Contoured cheekbone & forehead curvature arching back at temples (+Z) and projecting forward (-Z) along nose/brow
+      const domeZ = -0.068 * Math.cos(u * Math.PI * 0.46) * Math.cos(v * 1.05) + 0.018 * Math.cos(v * 3.2);
+      return [lx, ly, domeZ + backOff];
+    };
+    for (let r = 0; r < rows; r++) {
+      const v0 = -1 + (2 * r) / rows, v1 = -1 + (2 * (r + 1)) / rows, vm = (v0 + v1) * 0.5;
+      for (let c = 0; c < cols; c++) {
+        const u0 = -1 + (2 * c) / cols, u1 = -1 + (2 * (c + 1)) / cols, um = (u0 + u1) * 0.5;
+        // Leave recessed eye slits & grimacing mouth aperture open to dark inner backing
+        const inEye = vm > 0.08 && vm < 0.34 && Math.abs(um) > 0.22 && Math.abs(um) < 0.72;
+        const inMouth = vm > -0.62 && vm < -0.34 && Math.abs(um) < 0.42;
+        const F00 = facePt(u0, v0), F10 = facePt(u1, v0), F11 = facePt(u1, v1), F01 = facePt(u0, v1);
+        const B00 = facePt(u0, v0, 0.048), B10 = facePt(u1, v0, 0.048), B11 = facePt(u1, v1, 0.048), B01 = facePt(u0, v1, 0.048);
+        const fCol = inEye || inMouth ? '#16181c' : (Math.abs(um) < 0.18 || vm > 0.45) ? stHi : ((r + c) % 2 ? stMain : stMid);
+        b.quad(F00, F10, F11, F01, fCol);
+        b.quad(B00, B01, B11, B10, stDark);
+        if (r === 0) b.quad(F00, B00, B10, F10, stDark);
+        if (r === rows - 1) b.quad(F01, F11, B11, B01, stHi);
+        if (c === 0) b.quad(F00, F01, B01, B00, stDark);
+        if (c === cols - 1) b.quad(F10, B10, B11, F11, stDark);
+      }
     }
-    b.box(0, -0.02, -0.065, 0.055, 0.14, 0.05, maskHi);
-    // Radiant faceted crimson RED STONE OF AJA inlaid at the forehead!
-    b.column(0, 0.14, -0.08, 0.075, 0.05, 0.05, 8, brassBright);
-    b.tri([0, 0.22, -0.12], [-0.055, 0.15, -0.095], [0.055, 0.15, -0.095], '#ff2442');
-    b.tri([0, 0.08, -0.12], [0.055, 0.15, -0.095], [-0.055, 0.15, -0.095], '#ff5e78');
-    b.box(0, 0.15, -0.105, 0.05, 0.05, 0.05, '#ff8fa0');
+
+    // 2. Raised Central Aztec Cranial Crest & Chiseled Nasal Bridge
+    spineLoft(b, [
+      [0, 0.245, -0.040, 0.022, 0.016],
+      [0, 0.175, -0.072, 0.028, 0.020],
+      [0, 0.075, -0.082, 0.020, 0.018],
+      [0, -0.035, -0.105, 0.030, 0.026],
+      [0, -0.065, -0.085, 0.036, 0.018]
+    ], 7, [stHi, stMain, stHi]);
+
+    // 3. Fierce Sweeping V-Brow Ridges, Blazing Slanted Eye Slits, Aztec Spiral Cheek Carvings, Grimacing Lips & Twin Vampire Fangs!
+    for (const s of [-1, 1]) {
+      // Heavy scowling supraorbital brow ridge
+      spineLoft(b, [
+        [s * 0.020, 0.082, -0.086, 0.020, 0.018],
+        [s * 0.088, 0.108, -0.084, 0.024, 0.020],
+        [s * 0.155, 0.132, -0.056, 0.018, 0.015]
+      ], 7, [stHi, stMain]);
+      // Slanted crimson-glowing inner eye slit
+      sweptTube(b, [[s * 0.046, 0.052, -0.075], [s * 0.118, 0.074, -0.062]], 0.013, 0.009, ['#ff3b5c', '#ffa6b8'], 6);
+      // Sculpted zygomatic cheekbone ridge & carved Aztec temple/cheek step-fret grooves
+      spineLoft(b, [
+        [s * 0.055, -0.025, -0.080, 0.016, 0.014],
+        [s * 0.132,  0.008, -0.062, 0.020, 0.016],
+        [s * 0.158, -0.065, -0.042, 0.012, 0.012]
+      ], 6, [stHi, stMid]);
+      sweptTube(b, [[s * 0.142, 0.18, -0.045], [s * 0.148, 0.04, -0.052], [s * 0.115, -0.14, -0.050]], 0.009, 0.008, [stDark, stDark], 5);
+
+      // Sharp curved ivory vampire fangs jutting from the parted upper lip!
+      spineLoft(b, [
+        [s * 0.048, -0.095, -0.078, 0.013, 0.012],
+        [s * 0.052, -0.138, -0.086, 0.009, 0.009],
+        [s * 0.046, -0.178, -0.080, 0.002, 0.002]
+      ], 6, [fangCol, '#ffffff']);
+
+      // 3 Segmented curved stone bone-thorn piercing tendrils around each side of the mask perimeter!
+      for (const [vy, len, curl] of [[0.14, 0.085, 0.05], [-0.01, 0.095, 0.06], [-0.14, 0.075, 0.04]]) {
+        const bx = s * (vy < -0.1 ? 0.12 : 0.175);
+        spineLoft(b, [
+          [bx, vy, -0.01, 0.016, 0.014],
+          [bx + s * len * 0.65, vy + 0.015, 0.02 + curl * 0.5, 0.011, 0.010],
+          [bx + s * len * 0.85, vy + 0.005, 0.05 + curl, 0.003, 0.003]
+        ], 6, [stMid, stDark, stHi]);
+      }
+    }
+    // Parted grimacing upper & lower stone lip rims
+    sweptTube(b, [[-0.068, -0.092, -0.070], [0, -0.084, -0.084], [0.068, -0.092, -0.070]], 0.013, 0.013, [stMid, stHi], 6);
+    sweptTube(b, [[-0.062, -0.138, -0.066], [0, -0.148, -0.078], [0.062, -0.138, -0.066]], 0.012, 0.012, [stDark, stMid], 6);
+
+    // 4. Ornate Gilded Aztec Sun-Bezel & Multi-Faceted Brilliant-Cut Crimson RED STONE OF AJA (艾哲红石) at Forehead!
+    const ajaY = 0.148, ajaZ = -0.084;
+    sweptRing(b, 0, ajaY, ajaZ, 0.064, 0.013, 0.012, 16, 0, 0, 0, brassBright, brass, '#ffe89c', -Infinity, 2, 0.022, brassBright);
+    // Stepped octagonal emerald/brilliant-cut ruby pavilion & crown projecting along -Z
+    profileLathe(b, 0, ajaY, ajaZ + 0.005, [
+      [0.000, 0.054], [0.016, 0.050], [0.032, 0.036], [0.044, 0.016], [0.048, 0.002]
+    ], 10, ['#c90e2b', '#ff1738', '#ff4d6a', '#ff99ac', '#ffe3e8'], 0, 0.08, 5, -Math.PI * 0.5, 0);
   }
 
   function build(b, w) {
@@ -2598,19 +3636,30 @@
     sarcophagusBase(b, w);
     if (w.campfire) campfire(b, w, w.campfire.x, w.campfire.z);
     if (w.sundial) sundial(b, w, w.sundial.x, w.sundial.z);
-    // Low octagonal carved trail markers (keep height <= 0.28 so glowing glyph chevrons stay clear)
+    // Low 12-sided carved bronze-inlaid trail waymarkers (grounded deep, top <= 0.26m so floating mode-4 trail chevrons stay crisp!)
     for (let i = 0; i < w.signs.length; i++) {
-      const { x, z } = w.signs[i], y = w.height(x, z);
-      b.column(x, y - 0.16, z, 0.66, 0.56, 0.24, 8, sandstone[0], i * 0.62);
-      b.column(x, y + 0.08, z, 0.52, 0.46, 0.14, 8, sandstone[3], i * 0.62);
-      b.column(x, y + 0.22, z, 0.28, 0.24, 0.04, 8, verdigris[0], i * 0.62 + 0.3);
+      const { x, z, next } = w.signs[i], y = w.height(x, z), base = minGround(w, x, z, 0.65) - 0.45;
+      const dirYaw = next ? Math.atan2(next.x - x, next.z - z) : i * 0.62;
+      profileLathe(b, x, base, z, [
+        [0.00, 0.72, 0.72, sandstone[2]],
+        [y - base + 0.08, 0.62, 0.62, sandstone[0]],
+        [y - base + 0.18, 0.50, 0.50, sandstone[3]],
+        [y - base + 0.23, 0.34, 0.34, verdigris[0]],
+        [y - base + 0.255, 0.18, 0.18, brass]
+      ], 12, [sandstone[0], verdigris[0], brass], dirYaw);
+      sweptRing(b, x, y + 0.24, z, 0.36, 0.024, 0.014, 14, dirYaw, Math.PI * 0.5, 0, brassBright, brass, verdigris[1]);
     }
     if (w.carvings) {
       for (let i = 0; i < w.carvings.length; i++) {
-        const { x, z } = w.carvings[i], y = w.height(x, z);
-        b.column(x, y - 0.14, z, 0.60, 0.50, 0.22, 8, gobiStone[0], i * 0.9);
-        b.column(x, y + 0.08, z, 0.46, 0.40, 0.12, 8, sandstone[2], i * 0.9);
-        b.column(x, y + 0.20, z, 0.24, 0.20, 0.03, 8, brass, i * 0.9);
+        const { x, z } = w.carvings[i], y = w.height(x, z), base = minGround(w, x, z, 0.60) - 0.45;
+        profileLathe(b, x, base, z, [
+          [0.00, 0.66, 0.66, gobiStone[3]],
+          [y - base + 0.08, 0.56, 0.56, gobiStone[0]],
+          [y - base + 0.17, 0.44, 0.44, sandstone[2]],
+          [y - base + 0.22, 0.28, 0.28, verdigris[0]],
+          [y - base + 0.245, 0.15, 0.15, brassBright]
+        ], 12, [gobiStone[0], sandstone[2], brass], i * 0.9);
+        sweptRing(b, x, y + 0.225, z, 0.32, 0.022, 0.014, 14, i * 0.9, Math.PI * 0.5, 0, brassBright, brass, verdigris[0]);
       }
     }
     if (w.steles) {
@@ -2623,46 +3672,56 @@
 
   function buildFoliage(b, w) {
     flagCloth(b, w);
-    // Observation tower roof spire survey pennant (21.5m tower height)
+    // Observation tower roof spire survey pennant (21.5m tower height) — richer 16x5 wind-fluttering tapestry!
     const tr = w.relics[0], tx = tr.x, tz = tr.z - 4.4, ty = w.height(tx, tz);
-    pennant(b, [tx + 0.05, ty + 19.65, tz], 1, 0, 2.25, 0.80, 0.34, 8, 3,
-      ['#2d8e84', '#40a89b', '#226b64'], '#e5b96a', 3.4, true);
+    pennant(b, [tx + 0.05, ty + 19.65, tz], 1, 0, 2.35, 0.84, 0.34, 16, 5,
+      ['#2d8e84', '#40a89b', '#226b64', '#34988d'], '#e5b96a', 3.4, true);
 
-    // Tundra prayer-flag cloth banners (6 staggered flags along slung rope)
-    const prayerCols = ['#d96846', '#e8b954', '#4a9e95', '#e6dec8', '#c45b44', '#5680a6'];
-    for (let i = 0; i < 6; i++) {
-      const t = i / 5;
-      const px = 6.3 + t * 3.35, pz = -134.1 - t * 3.95;
-      const py = w.height(px, pz) + 1.48 - Math.sin(t * Math.PI) * 0.10;
-      pennant(b, [px, py, pz], 0.72, 0.68, 0.62, 0.34, 0.28, 4, 2,
-        [prayerCols[i]], null, 1.8 + i * 0.7, false);
+    // Tundra prayer-flag cloth banners (9 richly detailed prayer flags + golden borders along Neck 1 gorge rope!)
+    const prayerCols = ['#d96846', '#e8b954', '#4a9e95', '#efe6d2', '#c45b44', '#5680a6'];
+    for (let i = 0; i < 9; i++) {
+      const t = i / 8;
+      const px = 6.25 + t * 3.40, pz = -134.05 - t * 4.00;
+      const py = w.height(px, pz) + 1.52 - Math.sin(t * Math.PI) * 0.12;
+      pennant(b, [px, py, pz], 0.72, 0.68, 0.68, 0.38, 0.30, 8, 4,
+        [prayerCols[i % prayerCols.length], prayerCols[(i + 2) % prayerCols.length]], '#f0cd82', 1.8 + i * 0.62, i % 2 === 0);
     }
 
-    // Gobi wind-chime cloth tassels (6.8, -236)
+    // Gobi wind-chime silk ribbon tassels at (16, -452) aligned directly with the 3 Gobi wind-chime monoliths!
     for (let i = 0; i < 3; i++) {
-      const gx = 6.2 + i * 1.1, gz = -236 - (i % 2) * 0.9, gy = w.height(gx, gz);
-      const h = 1.72 + i * 0.26;
-      pennant(b, [gx + 0.28, gy + h - 0.56, gz], 0.85, 0.52, 0.44, 0.16, 0.07, 4, 2,
-        [i % 2 ? '#c85b42' : '#d69f4c'], null, 4.1 + i * 1.1, false);
+      const gx = 15.2 + i * 1.2, gz = -452 - (i % 2) * 1.0, gy = w.height(gx, gz);
+      const h = 1.95 + i * 0.30;
+      for (let t = 0; t < 2; t++) {
+        pennant(b, [gx + 0.22 + t * 0.22, gy + h - 0.56 - t * 0.08, gz], 0.86, 0.50, 0.56, 0.18, 0.06, 8, 3,
+          [ (i + t) % 2 ? '#c85b42' : '#d69f4c', '#efe2c4' ], '#f0cd82', 4.1 + i * 1.1 + t * 0.8, true);
+      }
     }
 
-    // Wind-swaying oasis sedge tufts strictly outside the spring basin rim (r = 3.65..4.15)
+    // Lush wind-swaying oasis sedge & cattail reed clusters strictly outside the spring basin rim (r = 3.68..4.25, keeping SW open!)
     const sp = w.spring;
-    const sedgeCols = ['#6c8056', '#849663', '#a69d6c'];
-    for (let i = 0; i < 10; i++) {
-      const a = 2.55 + i * 0.42;
-      const rx = sp.x + Math.cos(a) * (3.72 + (i % 3) * 0.22);
-      const rz = sp.z + Math.sin(a) * (3.72 + (i % 3) * 0.22);
-      const ry = w.height(rx, rz) - 0.03;
-      for (let k = 0; k < 5; k++) {
-        const ka = a + (k - 2) * 0.36;
-        const dx = Math.cos(ka) * 0.24, dz = Math.sin(ka) * 0.24, h = 0.44 + (k % 3) * 0.14;
-        const p0 = [rx - Math.sin(ka) * 0.04, ry, rz + Math.cos(ka) * 0.04];
-        const p1 = [rx + Math.sin(ka) * 0.04, ry, rz - Math.cos(ka) * 0.04];
+    const sedgeCols = ['#5d7849', '#738f58', '#8ea367', '#a69d6c'];
+    for (let i = 0; i < 19; i++) {
+      const a = 2.05 + i * 0.26;
+      const rx = sp.x + Math.cos(a) * (3.72 + (i % 3) * 0.20);
+      const rz = sp.z + Math.sin(a) * (3.72 + (i % 3) * 0.20);
+      const ry = w.height(rx, rz) - 0.06;
+      for (let k = 0; k < 8; k++) {
+        const ka = a + (k - 3.5) * 0.34;
+        const dx = Math.cos(ka) * (0.24 + (k % 2) * 0.10), dz = Math.sin(ka) * (0.24 + (k % 2) * 0.10);
+        const h = 0.48 + (k % 3) * 0.18;
+        const p0 = [rx - Math.sin(ka) * 0.045, ry, rz + Math.cos(ka) * 0.045];
+        const p1 = [rx + Math.sin(ka) * 0.045, ry, rz - Math.cos(ka) * 0.045];
+        const mid = [rx + dx * 0.48, ry + h * 0.58, rz + dz * 0.48];
         const tip = [rx + dx, ry + h, rz + dz];
-        if (b.setSway) b.setSway([0, 0, 0.95], i * 0.7 + k * 0.3);
-        b.tri(p0, p1, tip, sedgeCols[(i + k) % 3]);
-        b.tri(p1, p0, tip, sedgeCols[(i + k) % 3]);
+        const col = sedgeCols[(i + k) % sedgeCols.length];
+        if (b.setSway) b.setSway([0, 0, 0.45], i * 0.7 + k * 0.3);
+        b.tri(p0, p1, mid, col);
+        b.tri(p1, p0, mid, col);
+        if (b.setSway) b.setSway([0.45, 0.45, 0.98], i * 0.7 + k * 0.3);
+        b.tri([mid[0] - Math.sin(ka) * 0.025, mid[1], mid[2] + Math.cos(ka) * 0.025],
+          [mid[0] + Math.sin(ka) * 0.025, mid[1], mid[2] - Math.cos(ka) * 0.025], tip, col);
+        b.tri([mid[0] + Math.sin(ka) * 0.025, mid[1], mid[2] - Math.cos(ka) * 0.025],
+          [mid[0] - Math.sin(ka) * 0.025, mid[1], mid[2] + Math.cos(ka) * 0.025], tip, col);
       }
     }
     if (b.setSway) b.setSway(0, 0);
@@ -3537,58 +4596,128 @@
   };
 
   function flame(b) {
-    // Multi-layered 3D tapered flame tongues for animated shader fire
-    const layers = [
-      { r: 0.24, h: 0.82, colBot: '#fff0a8', colMid: '#ff8a24', colTop: '#d93814', segs: 8, rot: 0 },
-      { r: 0.17, h: 0.96, colBot: '#ffffff', colMid: '#ffb844', colTop: '#ff5218', segs: 6, rot: 0.5 }
+    // 6 Swirling multi-ring 3D flame tongues (y = 0..0.98 preserved for mode-8 vertex shader fire wave!)
+    const tongues = [
+      { ox: 0.00, oz: 0.00, r: 0.17, h: 0.98, twist: 0.8, sides: 8, cols: ['#ffffff', '#fff0a6', '#ffb238', '#ff5218'] },
+      { ox: 0.00, oz: 0.00, r: 0.25, h: 0.84, twist: -0.6, sides: 10, cols: ['#ffe896', '#ff9428', '#e64217', '#b82512'] },
+      { ox: 0.11, oz: 0.05, r: 0.11, h: 0.72, twist: 1.1, sides: 6, cols: ['#fff2b2', '#ff8c24', '#d93414'] },
+      { ox: -0.10, oz: 0.07, r: 0.10, h: 0.68, twist: -1.0, sides: 6, cols: ['#ffe694', '#ff7a1f', '#cc2c12'] },
+      { ox: 0.03, oz: -0.11, r: 0.11, h: 0.75, twist: 0.9, sides: 6, cols: ['#fff0a8', '#ff8824', '#d93814'] },
+      { ox: -0.05, oz: -0.09, r: 0.09, h: 0.64, twist: -0.9, sides: 6, cols: ['#ffe28a', '#ff6e1a', '#c42810'] }
     ];
-    for (const L of layers) {
-      for (let i = 0; i < L.segs; i++) {
-        const a0 = tau * i / L.segs + L.rot, a1 = tau * (i + 1) / L.segs + L.rot;
-        const x0 = Math.cos(a0) * L.r, z0 = Math.sin(a0) * L.r;
-        const x1 = Math.cos(a1) * L.r, z1 = Math.sin(a1) * L.r;
-        const m0 = [x0 * 0.55, L.h * 0.48, z0 * 0.55], m1 = [x1 * 0.55, L.h * 0.48, z1 * 0.55];
-        const tip = [0, L.h, 0];
-        b.tri([x0, 0, z0], [x1, 0, z1], m1, L.colBot);
-        b.tri([x0, 0, z0], m1, m0, L.colBot);
-        b.tri(m0, m1, tip, L.colTop);
+    for (const T of tongues) {
+      const bands = 4, rings = [];
+      for (let k = 0; k < bands; k++) {
+        const f = k / bands, rad = T.r * Math.pow(1 - f * 0.82, 0.85);
+        const cx = T.ox * (1 - f * 0.45) + Math.sin(f * 3.1 + T.twist) * 0.03 * f;
+        const cz = T.oz * (1 - f * 0.45) + Math.cos(f * 3.1 + T.twist) * 0.03 * f;
+        const ring = [];
+        for (let i = 0; i < T.sides; i++) {
+          const a = tau * i / T.sides + f * T.twist;
+          const fl = 1 + 0.14 * Math.sin(i * 3 + k);
+          ring.push([cx + Math.cos(a) * rad * fl, T.h * f, cz + Math.sin(a) * rad * fl]);
+        }
+        rings.push(ring);
+      }
+      for (let k = 0; k < bands - 1; k++) {
+        const col = T.cols[Math.min(k, T.cols.length - 1)];
+        for (let i = 0; i < T.sides; i++) {
+          const j = (i + 1) % T.sides;
+          b.quad(rings[k][i], rings[k + 1][i], rings[k + 1][j], rings[k][j], col);
+        }
+      }
+      const tip = [T.ox * 0.3, T.h, T.oz * 0.3];
+      const topCol = T.cols[T.cols.length - 1];
+      for (let i = 0; i < T.sides; i++) {
+        b.tri(tip, rings[bands - 1][(i + 1) % T.sides], rings[bands - 1][i], topCol);
       }
     }
   }
 
   function bird(b) {
-    const body = '#2a333d', tip = '#475666';
-    b.tri([0, 0, 0.34], [-0.12, 0.02, -0.18], [0.12, 0.02, -0.18], body);
-    b.tri([-0.08, 0.02, -0.18], [-0.20, 0.04, -0.34], [0, 0.02, -0.30], tip);
-    b.tri([0.08, 0.02, -0.18], [0, 0.02, -0.30], [0.20, 0.04, -0.34], tip);
-    b.tri([0, 0, 0.16], [-0.62, 0.14, -0.02], [-0.10, 0.02, -0.14], body);
-    b.tri([-0.62, 0.14, -0.02], [-1.05, 0.10, -0.18], [-0.10, 0.02, -0.14], tip);
-    b.tri([0, 0, 0.16], [0.10, 0.02, -0.14], [0.62, 0.14, -0.02], body);
-    b.tri([0.62, 0.14, -0.02], [0.10, 0.02, -0.14], [1.05, 0.10, -0.18], tip);
+    // High-altitude sculpted soaring falcon/crane (+Z forward matching original bird orientation!)
+    const dark = '#252e38', slateMid = '#3b4856', wingHi = '#556678', pale = '#cdd9e2', beak = '#e0a943';
+    spineLoft(b, [
+      [0, -0.005, 0.38, 0.008, 0.007],
+      [0,  0.012, 0.30, 0.036, 0.032],
+      [0,  0.018, 0.18, 0.055, 0.048],
+      [0,  0.016, 0.02, 0.072, 0.062],
+      [0,  0.012, -0.14, 0.048, 0.040],
+      [0,  0.014, -0.26, 0.024, 0.018]
+    ], 8, (i, s, n, sides) => i === 0 ? beak : Math.sin((s + 0.5) * tau / sides) < -0.3 ? pale : (i % 2 ? dark : slateMid));
+    // Fanned swallowtail feathers
+    for (let f = -2; f <= 2; f++) {
+      const ang = f * 0.16, fx = Math.sin(ang) * 0.22, fz = -0.24 - Math.cos(ang) * 0.16 - Math.abs(f) * 0.03;
+      spineLoft(b, [[0, 0.014, -0.22, 0.022, 0.006], [fx, 0.024, fz, 0.014, 0.003]], 4, [slateMid, wingHi]);
+    }
+    // Cambered gull-arched wings + 4 spread primary wingtip feathers
+    for (const s of [-1, 1]) {
+      const U = 5, V = 3, topW = [], botW = [];
+      for (let iu = 0; iu <= U; iu++) {
+        const u = iu / U, wx = s * (0.05 + 0.92 * u);
+        const zL = 0.16 - 0.04 * u - 0.22 * u * u;
+        const zT = -0.14 - 0.06 * u - 0.12 * u * u;
+        const wy = 0.02 + 0.13 * Math.sin(u * Math.PI * 0.72) - 0.03 * u * u;
+        const th = 0.028 * (1 - u * 0.8) + 0.004;
+        const tR = [], bR = [];
+        for (let iv = 0; iv <= V; iv++) {
+          const v = iv / V, wz = zL + (zT - zL) * v, foil = Math.sin(Math.pow(v, 0.65) * Math.PI);
+          tR.push([wx, wy + th * 0.6 * foil, wz]);
+          bR.push([wx, wy - th * 0.4 * foil, wz]);
+        }
+        topW.push(tR); botW.push(bR);
+      }
+      for (let iu = 0; iu < U; iu++) {
+        for (let iv = 0; iv < V; iv++) {
+          const col = iu >= 3 ? dark : iv === 0 ? wingHi : slateMid;
+          if (s === 1) {
+            b.quad(topW[iu][iv], topW[iu][iv + 1], topW[iu + 1][iv + 1], topW[iu + 1][iv], col);
+            b.quad(botW[iu][iv], botW[iu + 1][iv], botW[iu + 1][iv + 1], botW[iu][iv + 1], pale);
+          } else {
+            b.quad(topW[iu][iv], topW[iu + 1][iv], topW[iu + 1][iv + 1], topW[iu][iv + 1], col);
+            b.quad(botW[iu][iv], botW[iu][iv + 1], botW[iu + 1][iv + 1], botW[iu + 1][iv], pale);
+          }
+        }
+      }
+      for (let p = 0; p < 3; p++) {
+        const root = topW[U][p];
+        spineLoft(b, [
+          [root[0], root[1], root[2], 0.018, 0.005],
+          [root[0] + s * (0.16 - p * 0.02), root[1] + 0.015, root[2] - 0.04 - p * 0.03, 0.003, 0.002]
+        ], 4, [dark, slateMid]);
+      }
+    }
   }
 
   function tumbleweed(b) {
-    const cols = ['#8c724c', '#a3865b', '#6d5738'];
-    for (let i = 0; i < 9; i++) {
-      const a = i * tau / 9, r = 0.36;
-      const p0 = [Math.cos(a) * r, Math.sin(a * 2) * 0.24, Math.sin(a) * r];
-      const p1 = [-Math.cos(a + 0.9) * r, -Math.sin(a * 2 + 0.7) * 0.24, -Math.sin(a + 0.9) * r];
-      b.beam(p0, p1, 0.055, cols[i % 3]);
+    // Intricate 3D woven desert bramble sphere (14 curved organic thorny branch loops + inner dry root core!)
+    const cols = ['#8c724c', '#a88b5e', '#6d5738', '#bfa070'];
+    oval(b, [0, 0, 0], [0.11, 0.10, 0.11], ['#6d5738', '#8c724c'], 4, 6);
+    for (let i = 0; i < 14; i++) {
+      const yaw = i * 2.39996, tilt = (i / 14 - 0.5) * 2.6, r = 0.30 + (i % 3) * 0.04;
+      const xf = makeXform(0, 0, 0, yaw, tilt, i * 0.7);
+      const pts = [];
+      for (let s = 0; s <= 7; s++) {
+        const a = (s / 7) * Math.PI * 1.65;
+        const wob = 1 + 0.12 * Math.sin(s * 2.3 + i);
+        pts.push(xf(Math.cos(a) * r * wob, Math.sin(a * 2) * 0.06, Math.sin(a) * r * 0.92 * wob));
+      }
+      sweptTube(b, pts, 0.018, 0.012, [cols[i % 4], cols[(i + 1) % 4]], 4);
     }
   }
 
   function shard(b) {
+    // Radiant multi-faceted double-terminated starlight crystal cluster with twin intersecting golden astrolabe halo rings!
+    profileLathe(b, 0, -0.40, 0, [
+      [0.00, 0.010], [0.18, 0.12], [0.36, 0.20], [0.46, 0.21], [0.68, 0.13], [0.92, 0.010]
+    ], 8, ['#4bb3af', '#6ee0d4', '#a8f9ea', '#dcfff9'], 0, 0.14, 4);
     for (let i = 0; i < 4; i++) {
-      const a0 = i * Math.PI / 2, a1 = (i + 1) * Math.PI / 2;
-      const p0 = [Math.cos(a0) * 0.19, 0.04, Math.sin(a0) * 0.19];
-      const p1 = [Math.cos(a1) * 0.19, 0.04, Math.sin(a1) * 0.19];
-      const q0 = [Math.cos(a0) * 0.16, -0.04, Math.sin(a0) * 0.16];
-      const q1 = [Math.cos(a1) * 0.16, -0.04, Math.sin(a1) * 0.16];
-      b.tri([0, 0.50, 0], p0, p1, i % 2 ? '#a8f9ea' : '#7ae2d6');
-      b.quad(q0, p0, p1, q1, '#66cec4');
-      b.tri([0, -0.38, 0], q1, q0, '#4bb3af');
+      const a = i * Math.PI * 0.5 + 0.4;
+      crystalSpire(b, Math.cos(a) * 0.11, -0.06, Math.sin(a) * 0.11, 0.065, 0.34, 5, a,
+        Math.sin(a) * 0.42, -Math.cos(a) * 0.42, ['#7ae8dc', '#bdfcf2', '#ffffff']);
     }
-    b.column(0, -0.02, 0, 0.21, 0.21, 0.04, 8, brassBright);
+    sweptRing(b, 0, 0.02, 0, 0.26, 0.020, 0.016, 20, 0, Math.PI * 0.42, 0.22, brassBright, brass, '#fff4c2', -Infinity, 5, 0.035, brassBright);
+    sweptRing(b, 0, 0.02, 0, 0.22, 0.014, 0.012, 16, 1.1, -Math.PI * 0.36, 0, '#9efaf0', brass, brassBright);
   }
 
   window.TracesLandmarks = { build, buildFoliage, channelWater, relic, traveler, flame, sundialHand, bird, tumbleweed, shard, astrolabeRing, starBridge, christmasTreeLights, peaceApple, musicStoneLayout, musicStoneGlow, sluiceDoor, sluiceWheel, sluiceRune, oasisBloom, snowPrismCore, snowPrismBeam, towerAwakenBeam, eyeIceSeal, desertGateSeal, astrolabeStarBeam, windWheelRotor, windWheelVein, bluePowderPouch, miniSkyRay, sarcophagusLid, stoneMask };

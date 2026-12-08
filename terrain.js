@@ -99,6 +99,23 @@
     return '#' + rgb.map(v => Math.max(0, Math.min(255, Math.round(v + offset))).toString(16).padStart(2, '0')).join('');
   }
 
+  // Sample terrain elevation across an object's full footprint so rocks, mesas & trees never float on steep slopes.
+  function sampleFootprint(x, z, rx, rz, samples = 8) {
+    const centerY = height(x, z);
+    let minY = centerY, maxY = centerY;
+    for (let i = 0; i < samples; i++) {
+      const a = TAU * i / samples;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const h1 = height(x + ca * rx, z + sa * rz);
+      const h2 = height(x + ca * rx * 0.55, z + sa * rz * 0.55);
+      if (h1 < minY) minY = h1;
+      if (h1 > maxY) maxY = h1;
+      if (h2 < minY) minY = h2;
+      if (h2 > maxY) maxY = h2;
+    }
+    return { minY, maxY, centerY };
+  }
+
   // Smooth analytical finite-difference normal from height(x,z) to eliminate flat low-poly terrain faceting.
   function terrainNormal(x, z, eps = 0.65) {
     const hx = height(x + eps, z) - height(x - eps, z);
@@ -117,7 +134,6 @@
     const micro = fbm(x * 0.16 - 3.1, z * 0.16 + 2.7);
     const snow = snowCover(x, z), tundra = tundraCover(x, z), gobi = gobiCover(x, z);
 
-    // Snowfield: wind-packed pale glacier hollows vs warm sunlit powder crests + windward ice-blue sheen + alpine granite
     const highRidge = smooth(18, 42, y);
     const windwardIce = smooth(0.18, 0.55, -nx * 0.7 - nz * 0.7) * smooth(0.55, 0.85, macro);
     const snowPowder = mixColor([170, 204, 232], [242, 247, 252], grain * 0.72 + micro * 0.28);
@@ -127,10 +143,8 @@
     const alpineRock = mixColor([76, 94, 118], [124, 140, 158], grain * 0.7 + micro * 0.3);
     const alpine = mixColor(snowTint, alpineRock, exposed);
 
-    // Tundra gorge: frosted sage-lichen, golden mountain steppe & canyon slate
     const moss = mixColor([104, 126, 98], [172, 152, 102], grain * 0.65 + macro * 0.35);
 
-    // Desert Sand Sea: Journey sunlit honey-gold crests vs deep apricot-terracotta troughs & slip-faces
     const crest = 0.5 + 0.5 * Math.cos(x * 0.14 + z * 0.11 + 1.9 * Math.sin(z * 0.042));
     const slipFace = clamp((-nx * 0.65 - nz * 0.75) * 0.5 + 0.5);
     const sandTrough = mixColor([184, 114, 72], [216, 150, 90], slipFace);
@@ -138,7 +152,6 @@
     const sand = mixColor(sandTrough, sandCrest, 0.32 + 0.68 * (crest * 0.54 + macro * 0.46));
     const redSand = mixColor(sand, [196, 124, 90], smooth(-185, -145, -z) * 0.58);
 
-    // Canyon Rock Strata: crisp layered terracotta, warm amber sandstone, dusty mauve & pale limestone
     const strataPhase = y * 0.52 + macro * 2.5 + Math.sin(x * 0.045 - z * 0.035) * 0.75;
     const sWave1 = 0.5 + 0.5 * Math.sin(strataPhase * 2.4);
     const sWave2 = 0.5 + 0.5 * Math.cos(strataPhase * 4.9 + 1.1);
@@ -147,7 +160,6 @@
     const canyonStrata = mixColor(canyonBandA, canyonBandB, grain);
     const cliffWeight = smooth(0.36, 0.94, steep);
 
-    // Gobi Basin: dark desert-pavement gravel, wind-blown ochre sand drifts & pale alkali dry-riverbed silt
     const springDist = Math.hypot(x + 10, z + 508);
     const altarDist = Math.hypot(x + 8.5, z + 459);
     const springTint = 1 - smooth(4, 28, springDist);
@@ -266,10 +278,24 @@
     }
   }
 
-  // High-detail sculpted mesas (20 sides x 12 mineral strata bands).
+  function faceN(a, b, c) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    return [nx / l, ny / l, nz / l];
+  }
+  function normAdd(u, v) {
+    const nx = u[0] + v[0], ny = u[1] + v[1], nz = u[2] + v[2];
+    const l = Math.hypot(nx, ny, nz) || 1;
+    return [nx / l, ny / l, nz / l];
+  }
+
+  // High-detail sculpted mesas (20 sides x 13 mineral strata bands) with deep flared talus foundation so NO edge ever floats!
   function mesa(builder, x, z, w, d, h, seed) {
     const sides = 20;
-    const y = height(x, z) - Math.min(5, h * 0.34);
+    const fp = sampleFootprint(x, z, w * 1.40, d * 1.40, 16);
+    const y = fp.centerY - Math.min(5, h * 0.34);
     const shape = Array.from({length:sides}, (_, i) => {
       const angle = TAU * (i + hash(i, seed) * 0.25) / sides;
       const flute = 1 + 0.08 * Math.sin(i * 3 + seed);
@@ -282,25 +308,29 @@
       [0.67, 0.77], [0.69, 0.84], [0.66, 0.92], [0.62, 1.00]
     ];
     const pigments = [
+      [136, 94, 84],
       [148,104, 92],[176,122, 96],[196,138,104],[152,102, 94],
       [214,168,128],[172,114, 94],[144,102, 98],[204,152,114],
       [220,174,134],[182,126,100],[208,162,126]
     ];
-    const rings = bands.map(([scale, level]) => shape.map(([dx, dz, variation]) =>
-      [x + dx * scale + level * w * 0.10, y + h * (level + (variation - 0.5) * 0.065), z + dz * scale]));
+    // Deep flared talus foundation ring sunk well below the lowest perimeter terrain elevation (fixes 14m-18m slope overhangs!)
+    const skirtDepth = Math.max(6.0, h * 0.20);
+    const foundationRing = shape.map(([dx, dz]) => {
+      const vx = x + dx * 1.44, vz = z + dz * 1.44;
+      const vy = Math.min(fp.minY, height(vx, vz), y - 2.0) - skirtDepth;
+      return [vx, vy, vz];
+    });
+    const rings = [
+      foundationRing,
+      ...bands.map(([scale, level]) => shape.map(([dx, dz, variation]) => {
+        const vx = x + dx * scale + level * w * 0.10, vz = z + dz * scale;
+        let vy = y + h * (level + (variation - 0.5) * 0.065);
+        // On the lower rim ring, gently follow low ground so talus flows organically into steep hillsides
+        if (level === 0) vy = Math.min(vy, height(vx, vz) + 1.4);
+        return [vx, vy, vz];
+      }))
+    ];
     const useSmooth = typeof builder.triSmooth === 'function';
-    const faceN = (a, b, c) => {
-      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
-      const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      const l = Math.hypot(nx, ny, nz) || 1;
-      return [nx / l, ny / l, nz / l];
-    };
-    const normAdd = (u, v) => {
-      const nx = u[0] + v[0], ny = u[1] + v[1], nz = u[2] + v[2];
-      const l = Math.hypot(nx, ny, nz) || 1;
-      return [nx / l, ny / l, nz / l];
-    };
     for (let ring = 1; ring < rings.length; ring++) {
       const lo = rings[ring - 1], hi = rings[ring];
       const quadN = Array.from({ length: sides }, (_, i) => faceN(lo[i], hi[i], hi[(i + 1) % sides]));
@@ -330,114 +360,401 @@
     }
   }
 
-  // Faceted multi-tier rock outcrops (10 sides x 3 elevation rings).
-  function rock(builder, x, z, r, seed, snow, gobi, tundra) {
-    const y = height(x, z) - r * 0.22, rise = r * (0.50 + hash(seed, 1) * 0.65);
-    const angle = hash(seed, 2) * TAU, sides = 10;
-    const low = [], mid = [], rim = [];
-    const color = snow > 0.55 ? [96, 118, 138] : tundra > 0.45 ? [116, 124, 108] : gobi > 0.55 ? [146, 108, 96] : [192, 144, 98];
-    const baseCol = snow > 0.55 ? [78, 98, 118] : tundra > 0.45 ? [98, 104, 92] : gobi > 0.55 ? [122, 88, 82] : [164, 118, 82];
-    const crownCol = snow > 0.58 ? [228, 240, 248] : tundra > 0.45 ? [146, 152, 126] : gobi > 0.55 ? [184, 142, 116] : [224, 182, 128];
-    for (let i = 0; i < sides; i++) {
+  // Deeply-anchored sculpted rock/boulder/hoodoo builder:
+  // Every perimeter skirt vertex drops -2.5m..-6m below min terrain height across the rock's footprint -> ZERO floating rocks!
+  function buildRockBody(builder, x, z, r, seed, snow, gobi, tundra, isSatellite = false) {
+    const fp = sampleFootprint(x, z, r * 1.32, r * 1.20, 8);
+    const slopeSpan = fp.maxY - fp.minY;
+    // Embed rock body naturally into hillside slope so it reads as emerging bedrock rather than perched on top
+    const bodyY = Math.min(fp.centerY - r * 0.12, fp.minY + Math.max(r * 0.30, slopeSpan * 0.44));
+    const skirtDepth = Math.max(2.6, r * 1.15, slopeSpan * 0.85);
+    const angle = hash(seed, 2) * TAU;
+    const isHoodoo = !isSatellite && snow < 0.35 && tundra < 0.35 && r > 0.82 && hash(seed, 19) > 0.32;
+    const sides = isSatellite ? 8 : (r > 0.65 ? 12 : 10);
+
+    // Biome-harmonized stratified mineral rock palettes
+    const pal = snow > 0.50
+      ? { skirt: [62, 78, 96], low: [76, 94, 114], mid: [96, 118, 138], hi: [122, 142, 160], cap: [232, 242, 250] }
+      : tundra > 0.42
+      ? { skirt: [82, 88, 78], low: [98, 104, 92], mid: [118, 126, 108], hi: [138, 144, 120], cap: [152, 158, 124] }
+      : gobi > 0.50
+      ? { skirt: [106, 76, 70], low: [126, 88, 80], mid: [156, 110, 94], hi: [192, 142, 110], cap: [206, 162, 126] }
+      : { skirt: [148, 104, 72], low: [172, 122, 82], mid: [200, 148, 98], hi: [224, 174, 118], cap: [238, 196, 138] };
+
+    const rise = isHoodoo
+      ? r * (0.95 + hash(seed, 1) * 0.85)
+      : r * (0.48 + hash(seed, 1) * 0.58);
+
+    // Sculpted vertical profile: [radialScale, heightFrac, colorKey]
+    const profile = isHoodoo
+      ? [
+          [1.36, -1.0, 'skirt'], // Deep buried talus foundation
+          [1.14, 0.08, 'low'],   // Flared scree plinth
+          [0.82, 0.30, 'low'],   // Wind-scoured saltation pinch
+          [0.94, 0.56, 'mid'],   // Overhanging sandstone stratum
+          [0.86, 0.78, 'hi'],    // Upper beveled ledge
+          [0.62, 0.96, 'cap']    // Flat eroded hoodoo rim
+        ]
+      : [
+          [1.34, -1.0, 'skirt'], // Deep buried bedrock skirt
+          [1.10, 0.10, 'low'],   // Embedded grounded shoulder
+          [0.95, 0.42, 'mid'],   // Faceted chiseled rock wall
+          [0.74, 0.74, 'hi'],    // Beveled upper fracture plane
+          [0.44, 0.94, 'cap']    // Crown ridge
+        ];
+
+    const rads = Array.from({ length: sides }, (_, i) => {
       const t = angle + TAU * i / sides;
-      const scale = r * (0.76 + 0.36 * hash(seed + 4, i));
-      const dx = scale * Math.cos(t), dz = scale * Math.sin(t) * 0.78;
-      low.push([x + dx, y, z + dz]);
-      mid.push([x + dx * 0.88, y + rise * (0.34 + 0.14 * hash(seed + 8, i)), z + dz * 0.84]);
-      rim.push([x + dx * 0.58, y + rise * (0.68 + 0.20 * hash(seed + 5, i)), z + dz * 0.54]);
+      // Organic angular rock faceting (2-lobe + 3-lobe asymmetry + deterministic fracture jitter)
+      const asym = 0.82 + 0.16 * Math.sin(i * 2 + seed) + 0.10 * Math.cos(i * 3 - seed * 1.3);
+      const jitter = 0.84 + 0.30 * hash(seed + 4, i);
+      const rx = r * asym * jitter;
+      const rz = r * asym * jitter * (0.76 + 0.18 * hash(seed + 13, 0));
+      return [Math.cos(t) * rx, Math.sin(t) * rz, hash(seed + 7, i)];
+    });
+
+    const tiltX = (hash(seed + 15, 1) - 0.5) * r * 0.24;
+    const tiltZ = (hash(seed + 15, 2) - 0.5) * r * 0.24;
+
+    const rings = profile.map(([sc, hFrac], pIdx) => rads.map(([dx, dz], i) => {
+      const vx = x + dx * sc + (hFrac > 0 ? tiltX * hFrac : 0);
+      const vz = z + dz * sc + (hFrac > 0 ? tiltZ * hFrac : 0);
+      if (hFrac < 0) {
+        // Deep foundation ring guaranteed below EVERY terrain vertex around the perimeter!
+        const vy = Math.min(fp.minY, height(vx, vz), bodyY - 0.5) - skirtDepth;
+        return [vx, vy, vz];
+      }
+      const stepJitter = (hash(seed + 10 + pIdx * 5, i) - 0.5) * (isHoodoo ? 0.08 : 0.14);
+      let vy = bodyY + rise * Math.max(0.02, hFrac + stepJitter);
+      if (pIdx === 1) vy = Math.min(vy, height(vx, vz) + r * 0.26);
+      return [vx, vy, vz];
+    }));
+
+    for (let k = 1; k < rings.length; k++) {
+      const lo = rings[k - 1], hi = rings[k];
+      const col = pal[profile[k][2]];
+      for (let i = 0; i < sides; i++) {
+        const j = (i + 1) % sides;
+        const tone = (rads[i][2] - 0.5) * 18;
+        // Distinct sedimentary stripe darkening on hoodoo waist
+        const strataBias = isHoodoo && k === 2 ? -14 : (isHoodoo && k === 4 ? 10 : 0);
+        builder.tri(lo[i], hi[i], hi[j], hex(col, tone + strataBias));
+        builder.tri(lo[i], hi[j], lo[j], hex(col, tone + strataBias - 5));
+      }
     }
-    const crown = [x + r * 0.10, y + rise, z - r * 0.06];
+
+    const topRing = rings[rings.length - 1];
+    const crown = [x + tiltX + r * 0.06, bodyY + rise * (isHoodoo ? 1.02 : 1.08), z + tiltZ - r * 0.05];
     for (let i = 0; i < sides; i++) {
-      const j = (i + 1) % sides, tone = (hash(seed + 7, i) - 0.5) * 16;
-      builder.tri(low[i], mid[i], mid[j], hex(baseCol, tone - 2));
-      builder.tri(low[i], mid[j], low[j], hex(baseCol, tone - 6));
-      builder.tri(mid[i], rim[i], rim[j], hex(color, tone + 4));
-      builder.tri(mid[i], rim[j], mid[j], hex(color, tone));
-      builder.tri(crown, rim[j], rim[i], hex(crownCol, tone + 8));
+      const j = (i + 1) % sides;
+      const tone = (rads[i][2] - 0.5) * 14;
+      builder.tri(crown, topRing[j], topRing[i], hex(pal.cap, tone + 6));
+    }
+
+    // Sculpted rounded snowdrift cap resting cleanly on upper facets of snowfield boulders!
+    if (snow > 0.50 && r > 0.26) {
+      const shoulder = rings[rings.length - 2];
+      const capRim = shoulder.map((p, i) => {
+        const topP = topRing[i];
+        return [
+          p[0] * 0.42 + topP[0] * 0.58,
+          p[1] * 0.35 + topP[1] * 0.65 + r * 0.05,
+          p[2] * 0.42 + topP[2] * 0.58
+        ];
+      });
+      const snowPeak = [crown[0] - r * 0.04, crown[1] + r * (0.14 + 0.06 * hash(seed, 31)), crown[2] + r * 0.04];
+      for (let i = 0; i < sides; i++) {
+        const j = (i + 1) % sides;
+        const sCol = i % 2 ? '#eaf4fa' : '#d6e9f4';
+        const edgeCol = i % 2 ? '#c4ddec' : '#b8d3e4';
+        builder.tri(capRim[i], topRing[i], topRing[j], edgeCol);
+        builder.tri(capRim[i], topRing[j], capRim[j], edgeCol);
+        builder.tri(snowPeak, capRim[j], capRim[i], sCol);
+      }
     }
   }
 
-  // High-detail snow pine trunk with 5 root buttresses and bark flutes.
+  // Sculpted natural boulder & stratified outcrop cluster (replaces old crude 50-tri blobs).
+  function rock(builder, x, z, r, seed, snow, gobi, tundra) {
+    buildRockBody(builder, x, z, r, seed, snow, gobi, tundra, false);
+    // Nest 1-2 half-buried scree/talus companion boulders around medium & large outcrops for natural silhouette!
+    if (r > 0.48) {
+      const a1 = hash(seed, 41) * TAU;
+      const d1 = r * (0.92 + 0.35 * hash(seed, 42));
+      const sx1 = x + Math.cos(a1) * d1, sz1 = z + Math.sin(a1) * d1;
+      if (!clear(sx1, sz1) && !nearPilgrimPath(sx1, sz1, r * 0.55 + 1.2)) {
+        buildRockBody(builder, sx1, sz1, r * (0.38 + 0.16 * hash(seed, 43)), seed + 701, snow, gobi, tundra, true);
+      }
+    }
+    if (r > 1.25) {
+      const a2 = hash(seed, 41) * TAU + 2.35;
+      const d2 = r * (1.05 + 0.30 * hash(seed, 44));
+      const sx2 = x + Math.cos(a2) * d2, sz2 = z + Math.sin(a2) * d2;
+      if (!clear(sx2, sz2) && !nearPilgrimPath(sx2, sz2, r * 0.45 + 1.2)) {
+        buildRockBody(builder, sx2, sz2, r * (0.30 + 0.15 * hash(seed, 45)), seed + 919, snow, gobi, tundra, true);
+      }
+    }
+  }
+
+  // Sculpted 3-segment curved bark pine trunk with 6 flared snow-sunk roots, root snowdrifts & lower branch limbs.
   function pineTrunk(builder, x, z, size, seed) {
-    const base = height(x, z), y = base - size * 0.34;
-    builder.column(x, y, z, 0.145 * size, 0.048 * size, size * 1.75, 10, '#5a4e45', seed);
-    for (let i = 0; i < 5; i++) {
-      const a = TAU * i / 5 + seed * 0.6;
-      const rx = x + Math.cos(a) * size * 0.23, rz = z + Math.sin(a) * size * 0.23;
-      const ry = height(rx, rz) - 0.18;
-      builder.beam([x, y + size * 0.48, z], [rx, ry, rz], size * 0.09, '#4c4139');
+    const fp = sampleFootprint(x, z, size * 0.38, size * 0.38, 6);
+    const base = fp.centerY;
+    const trunkBot = fp.minY - Math.max(0.95, size * 0.32);
+    const leanX = (hash(seed, 11) - 0.5) * size * 0.16;
+    const leanZ = (hash(seed, 12) - 0.5) * size * 0.16;
+    const sides = 10;
+    const levels = [
+      [trunkBot, 0.21 * size, 0, 0],
+      [base + size * 0.22, 0.155 * size, leanX * 0.18, leanZ * 0.18],
+      [base + size * 0.96, 0.105 * size, leanX * 0.55, leanZ * 0.55],
+      [base + size * 1.95, 0.044 * size, leanX, leanZ]
+    ];
+    const barkCols = ['#4b3d34', '#5c4b3f', '#3f322a', '#53443a'];
+    const rings = levels.map(([ly, rad, ox, oz], lv) => Array.from({ length: sides }, (_, i) => {
+      const a = TAU * i / sides + seed * 0.4 + lv * 0.08;
+      const flute = 1 + (lv <= 1 ? 0.14 : 0.06) * Math.sin(i * 3 + seed);
+      return [x + ox + Math.cos(a) * rad * flute, ly, z + oz + Math.sin(a) * rad * flute];
+    }));
+    for (let lv = 1; lv < rings.length; lv++) {
+      const lo = rings[lv - 1], hi = rings[lv];
+      for (let i = 0; i < sides; i++) {
+        const j = (i + 1) % sides;
+        const col = barkCols[(i + lv) % barkCols.length];
+        builder.quad(lo[i], hi[i], hi[j], lo[j], col);
+      }
+    }
+    // 6 flared gnarled root buttresses sunk deeply into sloped snow
+    for (let i = 0; i < 6; i++) {
+      const a = TAU * i / 6 + seed * 0.55 + (hash(seed, i + 20) - 0.5) * 0.28;
+      const spread = size * (0.26 + 0.10 * hash(seed + 1, i));
+      const rx = x + Math.cos(a) * spread, rz = z + Math.sin(a) * spread;
+      const ry = height(rx, rz) - 0.55;
+      const midX = x + Math.cos(a) * spread * 0.55, midZ = z + Math.sin(a) * spread * 0.55;
+      const midY = Math.max(ry + 0.35, base + size * 0.08);
+      builder.beam([x + Math.cos(a) * size * 0.08, base + size * 0.34, z + Math.sin(a) * size * 0.08], [midX, midY, midZ], size * 0.092, '#483b32');
+      builder.beam([midX, midY, midZ], [rx, ry, rz], size * 0.072, '#3d3129');
+    }
+    // Subtle sculpted snow-drift mound embracing the trunk collar
+    const collarSides = 8;
+    const collarOut = Array.from({ length: collarSides }, (_, i) => {
+      const a = TAU * i / collarSides + seed;
+      const r = size * (0.34 + 0.08 * hash(seed + 5, i));
+      const cx = x + Math.cos(a) * r, cz = z + Math.sin(a) * r;
+      return [cx, height(cx, cz) - 0.18, cz];
+    });
+    const collarIn = Array.from({ length: collarSides }, (_, i) => {
+      const a = TAU * i / collarSides + seed;
+      const r = size * 0.16;
+      return [x + Math.cos(a) * r, base + size * 0.14, z + Math.sin(a) * r];
+    });
+    for (let i = 0; i < collarSides; i++) {
+      const j = (i + 1) % collarSides;
+      builder.quad(collarOut[i], collarIn[i], collarIn[j], collarOut[j], i % 2 ? '#e2f0f8' : '#cee2ee');
+    }
+    // 6 stout inner woody branch limbs visible beneath the lower snow-laden boughs
+    for (let i = 0; i < 6; i++) {
+      const a = TAU * i / 6 + seed * 0.9;
+      const bh = base + size * (0.48 + (i % 2) * 0.34);
+      const blen = size * (0.34 + 0.08 * hash(seed + 7, i));
+      builder.beam(
+        [x + leanX * 0.25, bh + size * 0.08, z + leanZ * 0.25],
+        [x + leanX * 0.25 + Math.cos(a) * blen, bh - size * 0.08, z + leanZ * 0.25 + Math.sin(a) * blen],
+        size * 0.044, '#3e322a'
+      );
     }
   }
 
-  // 6-tier x 14-radial drooping snow-laden boughs (~500+ tris per tree).
+  // Lush 7-tier sculpted alpine conifer canopy:
+  // Distinct volumetric 3D drooping bough clusters with deep evergreen needle undersides + thick rounded sculptural snowcaps!
   function pineCanopy(builder, x, z, size, seed) {
-    const base = height(x, z), y = base - size * 0.34;
-    for (let level = 0; level < 6; level++) {
-      const tLvl = level / 5;
-      const bottom = y + size * (0.44 + level * 0.42);
-      const radius = size * (0.64 - tLvl * 0.42);
-      const apex = [x + 0.025 * size, bottom + size * (0.86 - tLvl * 0.24), z];
-      const branches = 14;
-      const tips = [], mids = [];
-      for (let i = 0; i < branches; i++) {
-        const a = TAU * i / branches + seed + level * 0.26;
-        const r = radius * (0.78 + hash(seed + level * 3, i) * 0.38);
-        const droop = (0.08 + 0.10 * hash(seed + 9, i)) * size;
-        tips.push([x + r * Math.cos(a), bottom - droop, z + r * Math.sin(a)]);
-        mids.push([x + r * 0.56 * Math.cos(a), bottom + size * 0.26 * (1 - tLvl * 0.25), z + r * 0.56 * Math.sin(a)]);
+    const base = height(x, z);
+    const leanX = (hash(seed, 11) - 0.5) * size * 0.16;
+    const leanZ = (hash(seed, 12) - 0.5) * size * 0.16;
+    const tiers = 7;
+    const bigTree = size > 3.9;
+    const needles = ['#223d40', '#2b4c4d', '#355c5a', '#1e3639'];
+    const needlesHi = ['#335a58', '#3e6864', '#2c4f4f', '#3a625f'];
+    const snowTop = ['#eef7fc', '#e2f0f8', '#d5e8f4'];
+    const snowSide = ['#c7dfee', '#bad5e6', '#d1e5f2'];
+
+    for (let level = 0; level < tiers; level++) {
+      const tLvl = level / (tiers - 1);
+      // Smoothly tapered natural alpine silhouette (full lower skirts -> graceful slender summit)
+      const tierY = base + size * (0.46 + level * 0.34);
+      const cx = x + leanX * (0.2 + 0.85 * tLvl);
+      const cz = z + leanZ * (0.2 + 0.85 * tLvl);
+      const tierRadius = size * (0.76 * Math.pow(1 - tLvl * 0.78, 0.92) + 0.06);
+      const boughs = Math.max(6, Math.round((bigTree ? 10 : 8) - tLvl * 3.2));
+      const wIn = 0.10 + tLvl * 0.45;
+      const wMid = 0.26 + tLvl * 0.52;
+      const wOut = 0.42 + tLvl * 0.56;
+
+      for (let i = 0; i < boughs; i++) {
+        const jitterA = (hash(seed + level * 13, i) - 0.5) * (TAU / boughs) * 0.42;
+        const a = TAU * i / boughs + seed * 1.13 + level * 0.52 + jitterA;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const px = -sa, pz = ca; // Perpendicular tangent for 3D bough width
+        const len = tierRadius * (0.82 + 0.34 * hash(seed + level * 7 + 3, i));
+        const halfW = len * (0.34 + 0.08 * (1 - tLvl));
+        const droopMid = len * (0.12 + 0.08 * hash(seed + level * 5, i));
+        const droopTip = len * (0.34 + 0.16 * hash(seed + level * 9, i));
+        const thick = size * (0.095 - tLvl * 0.038);
+        const snowThick = size * (0.085 - tLvl * 0.028) * (0.85 + 0.3 * hash(seed + 17, i + level));
+
+        const ph = seed * 0.7 + level * 0.4 + i * 0.25;
+        const nCol = tLvl > 0.5 ? needlesHi[(i + level) % 4] : needles[(i + level) % 4];
+        const nDark = needles[(i + level + 1) % 4];
+        const sTop = snowTop[(i + level) % 3];
+        const sEdge = snowSide[(i + level) % 3];
+
+        // Core bough spine: root -> mid arch -> drooping tip
+        const r0 = [cx + ca * size * 0.06, tierY + thick * 0.6, cz + sa * size * 0.06];
+        const mC = [cx + ca * len * 0.54, tierY - droopMid, cz + sa * len * 0.54];
+        const tC = [cx + ca * len, tierY - droopTip, cz + sa * len];
+
+        // Volumetric evergreen needle body (splayed feathered side-fronds + dark underside keel)
+        const rL = [r0[0] + px * halfW * 0.42, r0[1] - thick * 0.45, r0[2] + pz * halfW * 0.42];
+        const rR = [r0[0] - px * halfW * 0.42, r0[1] - thick * 0.45, r0[2] - pz * halfW * 0.42];
+        const mL = [mC[0] + px * halfW, mC[1] - thick * 0.55, mC[2] + pz * halfW];
+        const mR = [mC[0] - px * halfW, mC[1] - thick * 0.55, mC[2] - pz * halfW];
+        const mBot = [mC[0], mC[1] - thick * 1.15, mC[2]];
+        const tL = [tC[0] - ca * len * 0.14 + px * halfW * 0.58, tC[1] + thick * 0.08, tC[2] - sa * len * 0.14 + pz * halfW * 0.58];
+        const tR = [tC[0] - ca * len * 0.14 - px * halfW * 0.58, tC[1] + thick * 0.08, tC[2] - sa * len * 0.14 - pz * halfW * 0.58];
+        const tBot = [tC[0], tC[1] - thick * 0.35, tC[2]];
+
+        // Sculpted domed 3D snow-cushion pillow resting ON TOP of each bough!
+        const sRoot = [r0[0] + ca * len * 0.06, r0[1] + snowThick * 0.95, r0[2] + sa * len * 0.06];
+        const sMid = [mC[0], mC[1] + snowThick * 1.12, mC[2]];
+        const sMidL = [mC[0] + px * halfW * 0.86, mC[1] + snowThick * 0.25, mC[2] + pz * halfW * 0.86];
+        const sMidR = [mC[0] - px * halfW * 0.86, mC[1] + snowThick * 0.25, mC[2] - pz * halfW * 0.86];
+        const sTip = [tC[0] + ca * len * 0.04, tC[1] + snowThick * 0.38, tC[2] + sa * len * 0.04];
+
+        // 1) Evergreen needle underside & splayed frond wings
+        if (builder.setSway) builder.setSway([wIn, wMid, wMid], ph);
+        builder.tri(rL, mBot, mL, nDark);
+        builder.tri(rR, mR, mBot, nDark);
+        builder.tri(rL, mL, sMidL, nCol);
+        builder.tri(rR, sMidR, mR, nCol);
+        if (builder.setSway) builder.setSway([wMid, wOut, wOut], ph);
+        builder.tri(mL, mBot, tBot, nDark);
+        builder.tri(mR, tBot, mBot, nDark);
+        builder.tri(mL, tL, sMidL, nCol);
+        builder.tri(mR, sMidR, tR, nCol);
+        builder.tri(tL, tBot, sTip, nCol);
+        builder.tri(tR, sTip, tBot, nCol);
+
+        // 2) Thick rounded sculptural snowcap pillow on top of the bough
+        if (builder.setSway) builder.setSway([wIn, wMid, wMid], ph);
+        builder.tri(sRoot, sMid, sMidL, sTop);
+        builder.tri(sRoot, sMidR, sMid, sTop);
+        builder.tri(sRoot, sMidL, rL, sEdge);
+        builder.tri(sRoot, rR, sMidR, sEdge);
+        if (builder.setSway) builder.setSway([wMid, wOut, wOut], ph);
+        builder.tri(sMid, sTip, sMidL, sTop);
+        builder.tri(sMid, sMidR, sTip, sTop);
+        builder.tri(sMidL, sTip, tL, sEdge);
+        builder.tri(sMidR, tR, sTip, sEdge);
       }
-      const wBot = 0.14 + tLvl * 0.62, wMid = 0.22 + tLvl * 0.68, wTop = 0.30 + tLvl * 0.70;
-      for (let i = 0; i < branches; i++) {
-        const j = (i + 1) % branches;
-        const frost = tLvl > 0.55 ? (i % 2 ? '#e3f1f8' : '#d2e6f2') : (i % 2 ? '#cce0ec' : '#bdd5e4');
-        const needle = tLvl > 0.5 ? (i % 2 ? '#446867' : '#4e726e') : (i % 2 ? '#365456' : '#3f5f5e');
-        if (builder.setSway) builder.setSway([wTop, wMid, wMid], seed * 0.7);
-        builder.tri(apex, mids[j], mids[i], frost);
-        if (builder.setSway) builder.setSway([wMid, wBot, wBot], seed * 0.7);
-        builder.tri(mids[i], mids[j], tips[j], frost);
-        builder.tri(mids[i], tips[j], tips[i], needle);
-        builder.tri(mids[i], tips[i], tips[j], needle);
-      }
+    }
+
+    // Sculpted snow-laden conifer summit spire crown
+    const topY = base + size * (0.46 + tiers * 0.32);
+    const tx = x + leanX * 1.05, tz = z + leanZ * 1.05;
+    const crownR = size * 0.19, crownH = size * 0.56;
+    const apex = [tx + leanX * 0.12, topY + crownH, tz + leanZ * 0.12];
+    const cSides = 8;
+    const cBase = Array.from({ length: cSides }, (_, i) => {
+      const a = TAU * i / cSides + seed;
+      const r = crownR * (0.85 + 0.25 * hash(seed + 91, i));
+      return [tx + Math.cos(a) * r, topY - size * 0.08, tz + Math.sin(a) * r];
+    });
+    const cMid = Array.from({ length: cSides }, (_, i) => {
+      const a = TAU * i / cSides + seed + 0.2;
+      const r = crownR * 0.52;
+      return [tx + Math.cos(a) * r, topY + crownH * 0.45, tz + Math.sin(a) * r];
+    });
+    for (let i = 0; i < cSides; i++) {
+      const j = (i + 1) % cSides;
+      if (builder.setSway) builder.setSway([0.92, 0.78, 0.78], seed * 0.7);
+      builder.tri(apex, cMid[j], cMid[i], i % 2 ? '#f0f8fd' : '#dcebf6');
+      if (builder.setSway) builder.setSway([0.78, 0.65, 0.65], seed * 0.7);
+      builder.tri(cMid[i], cMid[j], cBase[j], i % 2 ? '#cfe3f0' : '#355c5a');
+      builder.tri(cMid[i], cBase[j], cBase[i], '#284748');
     }
   }
 
-  // Multi-segment curved grass / tundra / desert scrub tuft (~90 tris each) with root-to-tip sunlight gradation.
+  // Biome-bespoke sculpted secondary foliage:
+  // Alpine sedge + dwarf juniper, Tundra heather + steppe grass, Desert feather-grass plumes, Gobi sagebrush scrub.
+  // Every individual blade/twig root samples local height(bx, bz) - 0.09 so ZERO blades float on slopes!
   function buildTuft(builder, x, z, scale, seed, modeKind) {
-    const y = height(x, z) - 0.03;
     const palettes = {
-      alpine: { base: ['#3b544c', '#456157', '#547065'], mid: ['#587868', '#6b8c76', '#7fa18b'], tip: ['#8fb39e', '#a9c7b2', '#c8ded4'] },
-      tundra: { base: ['#5c6948', '#6b754f', '#7a734c'], mid: ['#7f8f5c', '#989f68', '#b2a26a'], tip: ['#aeb874', '#c9be7c', '#dfc986'] },
-      desert: { base: ['#846c42', '#947a4a', '#78603a'], mid: ['#ab8f52', '#c2a35e', '#9c824c'], tip: ['#d2b56e', '#e3c77e', '#c9a966'] },
-      gobi:   { base: ['#69573f', '#786448', '#5e4d3a'], mid: ['#8c7652', '#a2885e', '#7c674a'], tip: ['#b59c6e', '#c9ae7a', '#a48d64'] }
+      alpine: { base: ['#2e4844', '#395750', '#44635a'], mid: ['#4e7062', '#608370', '#739682'], tip: ['#98bcae', '#b9d4c7', '#dceef2'] },
+      tundra: { base: ['#526040', '#636d48', '#706844'], mid: ['#7c8c58', '#969c64', '#b49e62'], tip: ['#b8c074', '#d4c078', '#c68d68'] },
+      desert: { base: ['#7d643c', '#8e7346', '#705834'], mid: ['#ad8e50', '#c7a65e', '#9c8048'], tip: ['#d8bb72', '#ecd088', '#cfa966'] },
+      gobi:   { base: ['#5e4d38', '#6e5b42', '#544534'], mid: ['#7d7c5c', '#928c66', '#6e7358'], tip: ['#a8ae86', '#c2be8e', '#99a382'] }
     }[modeKind];
-    const blades = 11;
+
+    const isWoodyScrub = (modeKind === 'gobi' && seed % 2 === 0) || (modeKind === 'alpine' && seed % 3 === 0) || (modeKind === 'tundra' && seed % 3 === 1);
+    const blades = isWoodyScrub ? 12 : 16;
+
+    // Gnarled woody twigs & clustered leaf-tufts for Gobi sagebrush, Tundra heather & Alpine dwarf-juniper
+    if (isWoodyScrub) {
+      const twigs = 7;
+      const woodCol = modeKind === 'gobi' ? '#63503e' : (modeKind === 'alpine' ? '#4a3d34' : '#6c5a44');
+      for (let t = 0; t < twigs; t++) {
+        const a = TAU * t / twigs + hash(seed + 19, t) * 0.55;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const px = -sa, pz = ca;
+        const len = (0.28 + 0.26 * hash(seed + 23, t)) * scale;
+        const h = (0.26 + 0.24 * hash(seed + 29, t)) * scale;
+        const bx = x + ca * 0.06 * scale, bz = z + sa * 0.06 * scale;
+        const by = height(bx, bz) - 0.10;
+        const tx = bx + ca * len, tz = bz + sa * len, ty = by + h;
+        const tw = 0.024 * scale;
+        const ph = seed * 0.7 + t * 0.5;
+        if (builder.setSway) builder.setSway([0, 0.35, 0.35], ph);
+        builder.tri([bx - px * tw, by, bz - pz * tw], [bx + px * tw, by, bz + pz * tw], [tx, ty, tz], woodCol);
+        // Leafy crown rosette at twig tip
+        const rLeaf = (0.14 + 0.08 * hash(seed + 31, t)) * scale;
+        const colM = palettes.mid[t % 3], colT = palettes.tip[t % 3];
+        if (builder.setSway) builder.setSway([0.35, 0.72, 0.72], ph);
+        builder.tri([tx, ty - 0.02 * scale, tz], [tx + ca * rLeaf + px * rLeaf * 0.7, ty + rLeaf * 0.55, tz + sa * rLeaf + pz * rLeaf * 0.7], [tx + ca * rLeaf - px * rLeaf * 0.7, ty + rLeaf * 0.55, tz + sa * rLeaf - pz * rLeaf * 0.7], colM);
+        builder.tri([tx, ty + 0.02 * scale, tz], [tx - px * rLeaf * 0.85, ty + rLeaf * 0.82, tz - pz * rLeaf * 0.85], [tx + px * rLeaf * 0.85, ty + rLeaf * 0.82, tz + pz * rLeaf * 0.85], colT);
+      }
+    }
+
+    // Lush arched multi-segment blades rooted individually to local slope height
     for (let i = 0; i < blades; i++) {
-      const a = TAU * i / blades + hash(seed, i) * 0.65;
-      const spread = (0.12 + 0.26 * hash(seed + 2, i)) * scale;
-      const h = (0.38 + 0.34 * hash(seed + 5, i)) * scale;
-      const w = 0.048 * scale;
-      const ox = (hash(seed + 11, i) - 0.5) * 0.24 * scale;
-      const oz = (hash(seed + 13, i) - 0.5) * 0.24 * scale;
+      const a = TAU * i / blades + hash(seed, i) * 0.52;
+      const spread = (0.16 + 0.32 * hash(seed + 2, i)) * scale;
+      const h = (0.36 + 0.38 * hash(seed + 5, i)) * scale * (modeKind === 'desert' ? 1.15 : 1.0);
+      const w = (modeKind === 'desert' ? 0.042 : 0.048) * scale;
+      const ox = (hash(seed + 11, i) - 0.5) * 0.32 * scale;
+      const oz = (hash(seed + 13, i) - 0.5) * 0.32 * scale;
+      const bx = x + ox, bz = z + oz;
+      const by = height(bx, bz) - 0.09;
       const px = -Math.sin(a) * w, pz = Math.cos(a) * w;
       const cx = Math.cos(a), cz = Math.sin(a);
-      const p0L = [x + ox - px, y, z + oz - pz], p0R = [x + ox + px, y, z + oz + pz];
-      const p1L = [x + ox + cx * spread * .38 - px * .7, y + h * .48, z + oz + cz * spread * .38 - pz * .7];
-      const p1R = [x + ox + cx * spread * .38 + px * .7, y + h * .48, z + oz + cz * spread * .38 + pz * .7];
-      const p2L = [x + ox + cx * spread * .80 - px * .3, y + h * .82, z + oz + cz * spread * .80 - pz * .3];
-      const p2R = [x + ox + cx * spread * .80 + px * .3, y + h * .82, z + oz + cz * spread * .80 + pz * .3];
-      const tip = [x + ox + cx * spread, y + h, z + oz + cz * spread];
+      const droop = modeKind === 'desert' ? 0.08 * h : 0.04 * h;
+      const p0L = [bx - px, by, bz - pz], p0R = [bx + px, by, bz + pz];
+      const p1L = [bx + cx * spread * 0.36 - px * 0.72, by + h * 0.50, bz + cz * spread * 0.36 - pz * 0.72];
+      const p1R = [bx + cx * spread * 0.36 + px * 0.72, by + h * 0.50, bz + cz * spread * 0.36 + pz * 0.72];
+      const p2L = [bx + cx * spread * 0.78 - px * 0.32, by + h * 0.86, bz + cz * spread * 0.78 - pz * 0.32];
+      const p2R = [bx + cx * spread * 0.78 + px * 0.32, by + h * 0.86, bz + cz * spread * 0.78 + pz * 0.32];
+      const tip = [bx + cx * spread * 1.12, by + h - droop, bz + cz * spread * 1.12];
       const idx = (i + (seed % 3)) % 3;
       const colBase = palettes.base[idx], colMid = palettes.mid[idx], colTip = palettes.tip[idx];
       const ph = seed * 0.8 + i * 0.37;
-      if (builder.setSway) builder.setSway([0, 0, .42], ph);
+      if (builder.setSway) builder.setSway([0, 0, 0.40], ph);
       builder.tri(p0L, p0R, p1R, colBase);
-      if (builder.setSway) builder.setSway([0, .42, .42], ph);
+      if (builder.setSway) builder.setSway([0, 0.40, 0.40], ph);
       builder.tri(p0L, p1R, p1L, colBase);
-      if (builder.setSway) builder.setSway([.42, .42, .82], ph);
+      if (builder.setSway) builder.setSway([0.40, 0.40, 0.82], ph);
       builder.tri(p1L, p1R, p2R, colMid);
-      if (builder.setSway) builder.setSway([.42, .82, .82], ph);
+      if (builder.setSway) builder.setSway([0.40, 0.82, 0.82], ph);
       builder.tri(p1L, p2R, p2L, colMid);
-      if (builder.setSway) builder.setSway([.82, .82, 1.0], ph);
+      if (builder.setSway) builder.setSway([0.82, 0.82, 1.0], ph);
       builder.tri(p2L, p2R, tip, colTip);
       builder.tri(p2R, p2L, tip, colTip);
     }

@@ -98,7 +98,15 @@ function updateTrail(dt){
   }else if(!recoveryPrint)offTrailTime=0;
   if(recoveryPrint)recoveryPrint=pilgrimTracks[nearest];
 }
-const player={},orbit={},keys=new Set(),foundSteles=new Set(),foundShards=new Set(),particles=[],footprints=[];
+const player={},orbit={},anim={},keys=new Set(),foundSteles=new Set(),foundShards=new Set(),particles=[],footprints=[];
+function resetAnim(){
+  Object.assign(anim,{
+    idleWeight:1,runBlend:0,sprintBlend:0,surfBlend:0,glideBlend:0,airBlend:0,
+    turnBank:0,turnRate:0,slopePitch:0,landSquash:0,landVel:0,jumpStretch:0,jumpVel:0,
+    breathPhase:0,torsoTwist:0,scarfPitch:-.20,scarfPitchVel:0,scarfRoll:0,scarfRollVel:0,
+    updraftGlow:0
+  });
+}
 const jumpSpeed=6.1,gravity=18.5;
 const audio=window.TracesAudio?new window.TracesAudio():null;
 let surfaces,finalShot,faceTarget=null,fauna=null;
@@ -277,7 +285,8 @@ function reset(){
   trailIndex=0;trailScanned=false;trailLitAt=null;dialReached=false;offTrailTime=0;recoveryPrint=null;
   const y=surfaces?footing(world.spawn.x,world.spawn.z,terrain.height(world.spawn.x,world.spawn.z)+.45):terrain.height(world.spawn.x,world.spawn.z);
   Object.assign(player,world.spawn,{yaw:-.19,y,vx:0,vz:0,vy:0,grounded:true,gliding:false,airTime:0,landTime:1,landImpact:1,jumpUntil:-1,leanForward:0,leanSide:0});
-  Object.assign(orbit,{yaw:-.19,pitch:-.24,actualPitch:-.24,zoom:5.4,arm:5.4,followY:y});
+  Object.assign(orbit,{yaw:-.19,pitch:-.24,actualPitch:-.24,zoom:5.4,arm:5.4,followY:y,zoomOffset:0,liftOffset:0});
+  resetAnim();
   document.body.classList.remove('finale');
   riftSeen=false;riftDistance=Infinity;marksSeen=0;marksAligned=false;sandOpenedAt=null;lastBeat=-100;nextBeat=0;springAwake=false;desertDawnDone=false;echo=[0,0,0];finalShot=null;
   treeLit=false;hasApple=false;hasFoxHat=false;treeFxAt=-100;treePeakDone=false;foxFxAt=-100;foxFxOrigin=null;
@@ -335,19 +344,19 @@ const burstPresets={
     smoke:{n:1,spd:.35,up:1.15,col:[.42,.40,.42],size:3.2,life:1.6,alpha:.28,g:-.45},
     storm:{n:4,spd:4.6,up:.95,col:'ground',size:2.8,life:.75,alpha:.76,g:.2},
     firefly:{n:1,spd:.35,up:.25,col:[.78,1.15,.55],size:1.3,life:2.1,alpha:.75,g:-.06},
-    jump:{n:18,spd:2.4,up:1.7,col:'ground',size:1.65,life:.58,alpha:.70,g:5.2},
-    land:{n:24,spd:3.1,up:1.45,col:'ground',size:1.85,life:.65,alpha:.74,g:5.4},
-    windSand:{n:3,spd:1.4,up:.55,col:[.92,.77,.52],size:1.45,life:.75,alpha:.58,g:1.4},
-    scan:{n:42,spd:5.0,up:1.2,col:[.60,1.15,.98],size:2.4,life:1.05,alpha:.92,g:-.35},
-    scanStar:{n:24,spd:3.6,up:3.8,col:[.85,1.25,1.1],size:1.7,life:1.4,alpha:.90,g:2.8},
-    calm:{n:32,spd:4.4,up:.6,col:[1.05,.88,.60],size:2.2,life:.85,alpha:.82,g:-.25},
-    windWave:{n:36,spd:7.2,up:.35,col:[1.0,.86,.58],size:2.5,life:.65,alpha:.72,g:.4},
-    relic:{n:42,spd:3.1,up:3.4,col:[1.15,.95,.54],size:2.6,life:1.25,alpha:1.,g:2.4},
-    stele:{n:22,spd:1.8,up:2.1,col:[.78,1.02,.96],size:2.0,life:.95,alpha:.88,g:1.1},
-    water:{n:5,spd:1.4,up:2.8,col:[.64,1.04,1.02],size:1.85,life:1.05,alpha:.88,g:4.2},
-    fountain:{n:8,spd:1.9,up:4.6,col:[.72,1.15,1.12],size:2.1,life:1.45,alpha:.90,g:5.6},
-    aura:{n:1,spd:.48,up:1.05,col:[1.05,.92,.64],size:1.75,life:1.45,alpha:.74,g:-.18},
-    beacon:{n:1,spd:.55,up:.75,col:[.72,1.04,1.0],size:1.65,life:1.35,alpha:.70,g:-.12}
+    jump:{n:20,spd:2.5,up:1.85,col:'ground',size:1.7,life:.60,alpha:.74,g:5.0},
+    land:{n:26,spd:3.3,up:1.55,col:'ground',size:1.9,life:.68,alpha:.76,g:5.2},
+    windSand:{n:3,spd:1.4,up:.55,col:[.94,.79,.54],size:1.45,life:.75,alpha:.58,g:1.4},
+    scan:{n:44,spd:5.2,up:1.3,col:[.64,1.24,1.08],size:2.45,life:1.08,alpha:.94,g:-.35},
+    scanStar:{n:26,spd:3.8,up:4.0,col:[.88,1.32,1.18],size:1.8,life:1.45,alpha:.92,g:2.6},
+    calm:{n:34,spd:4.6,up:.65,col:[1.15,.94,.62],size:2.25,life:.88,alpha:.85,g:-.25},
+    windWave:{n:40,spd:7.4,up:.42,col:[1.12,.95,.62],size:2.55,life:.72,alpha:.78,g:.35},
+    relic:{n:48,spd:3.3,up:3.6,col:[1.28,1.04,.58],size:2.7,life:1.35,alpha:1.,g:2.2},
+    stele:{n:24,spd:1.9,up:2.2,col:[.82,1.12,1.06],size:2.05,life:1.0,alpha:.90,g:1.0},
+    water:{n:6,spd:1.5,up:2.9,col:[.66,1.12,1.10],size:1.9,life:1.08,alpha:.90,g:4.1},
+    fountain:{n:10,spd:2.0,up:4.8,col:[.76,1.24,1.20],size:2.2,life:1.5,alpha:.92,g:5.4},
+    aura:{n:1,spd:.50,up:1.12,col:[1.16,1.00,.66],size:1.85,life:1.5,alpha:.78,g:-.18},
+    beacon:{n:1,spd:.56,up:.80,col:[.76,1.14,1.08],size:1.75,life:1.4,alpha:.74,g:-.12}
 };
 const surfaceTints={
   ground:{snow:[.92,.96,.99],sand:[.88,.73,.48],gobi:[.74,.62,.54],stone:[.74,.62,.54]},
@@ -1517,6 +1526,7 @@ function advanceHeight(dt){
     const impact=-player.vy;
     player.y=support;player.vy=0;player.grounded=true;player.gliding=false;player.landTime=0;
     player.landImpact=clamp((impact-1.6)/7.5,.25,1.35);
+    anim.landVel+=clamp(impact*.22,.32,1.55);
     if(impact>2.1){
       const d=clamp(impact/6,.9,1.35);
       stampFootprint(-1,d);stampFootprint(1,d);
@@ -1533,82 +1543,180 @@ function travelerPose(time){
   const y=player.y-sink, sn=Math.sin(player.yaw), cs=Math.cos(player.yaw);
   const point=(x,h,z)=>[player.x+cs*x-sn*z,y+h,player.z+sn*x+cs*z];
   const parts=[],feet=[];
-  const part=(name,x,h,z,tilt=0,bank=0)=>parts.push([meshes.traveler[name],6,point(x,h,z),-player.yaw,tilt,bank]);
-  const air=!player.grounded, legs=[];
-  const tuck=air?clamp(player.airTime*9,0,1)*clamp((player.vy+7)/6,.12,1):0;
-  const landing=air?0:Math.sin(Math.PI*clamp(player.landTime/.22,0,1))*(player.landImpact||1);
-  const stride=(.32+.11*clamp((Math.hypot(player.vx,player.vz)-5.2)/4.2,0,1))*walking;
-  let hip=.83+(air?0:.028*walking*Math.cos(step*2))-.14*landing+.008*Math.sin(time*2.2)*(1-walking);
-  for(const side of [-1,1]){
-    const x=side*.145, strideZ=side*stride*Math.cos(step);
-    if(air){
-      const ascend=clamp(player.vy/5.5,0,1);
-      const z=strideZ*(1-tuck)+(.06+side*(.11+.08*ascend))*tuck;
-      const ankle=.115+(.22-side*(.05+.07*ascend))*tuck;
-      legs.push({side,x,z,tilt:-.16*tuck,bank:0,ankle});
-      feet.push(...point(x,ankle-.115,z-.057));
-      continue;
-    }
-    const z=strideZ;
-    const sole=(across,along)=>{
-      const p=point(x+across,0,z+along);
-      return footing(p[0],p[2])-y;
-    };
-    const bank=Math.atan2(sole(.085,0)-sole(-.085,0),.17);
-    const tilt=Math.atan2((sole(0,-.202)-sole(0,.088))*Math.cos(bank),.29);
-    const sb=Math.sin(bank),cb=Math.cos(bank),st=Math.sin(tilt),ct=Math.cos(tilt);
-    // Rotate the sole corners with the boot, then settle on the highest contact.
-    const corner=(across,along)=>{
-      const h=-.115*ct-along*st;
-      return [across*cb-h*sb,across*sb+h*cb,-.115*st+along*ct];
-    };
-    const center=corner(0,-.057);
-    let support=sole(center[0],center[2])-center[1];
-    for(const across of [-.085,.085])for(const along of [-.202,.088]){
-      const [cx,cy,cz]=corner(across,along);
-      support=Math.max(support,sole(cx,cz)-cy);
-    }
-    const lift=.15*walking*Math.max(0,side*Math.sin(step));
-    const ankle=support+lift;
-    hip=Math.min(hip,ankle+Math.sqrt(.793**2-z*z));
-    legs.push({side,x,z,tilt,bank,ankle});
-    feet.push(...point(x+center[0],ankle+center[1],z+center[2]));
-  }
-  const torso=hip-.83+.012*Math.sin(time*2.2);
+  const part=(name,x,h,z,tilt=0,bank=0,yawOff=0)=>parts.push([meshes.traveler[name],6,point(x,h,z),-player.yaw+yawOff,tilt,bank]);
+
+  const runB=anim.runBlend||0, sprintB=anim.sprintBlend||0, surfB=anim.surfBlend||0;
+  const glideB=anim.glideBlend||0, airB=anim.airBlend||0, idleW=anim.idleWeight??1;
+  const squash=anim.landSquash||0, stretch=anim.jumpStretch||0;
+  const breath=Math.sin(anim.breathPhase||time*1.9);
   const windGust=(phase==='play'&&!passed&&clock-windAt>=calmDuration)?windZone(player.z)*windGustAt(time):0;
-  const glide=player.gliding?1:0;
-  part('coat',0,torso,0,(player.leanForward||0)+glide*.32,player.leanSide||0);
-  if(hasFoxHat&&meshes.traveler.foxHat)part('foxHat',0,torso,0,(player.leanForward||0)+glide*.32,player.leanSide||0);
-  part('scarf',.18,.95+torso,.092,-.19-.16*walking-.36*tuck-.58*windGust-glide*.85+clamp(player.vy*.03,-.25,.25)-(.10+.13*windGust+glide*.14)*Math.sin(time*(4+windGust*9+glide*8)+step));
-  for(const {side,x,z,tilt,bank,ankle} of legs){
-    const drop=hip-ankle, reach=clamp(Math.hypot(z,drop),.025,.8);
-    const upper=Math.atan2(-z,drop)+Math.acos(clamp((reach*reach+.41**2-.39**2)/(2*reach*.41),-1,1));
-    const kneeY=hip-.41*Math.cos(upper), kneeZ=-.41*Math.sin(upper);
-    part('thigh',x,hip,0,upper);
-    part('shin',x,kneeY,kneeZ,Math.atan2(kneeZ-z,kneeY-ankle));
-    part('boot',x,ankle,z,tilt,bank);
-    const activeAct=(side===1||(actionType==='calm'&&side===-1))&&clock<actionUntil;
-    const act=activeAct?Math.sin(Math.PI*clamp((actionUntil-clock)/.55,0,1)):0;
-    const brace=windGust*.35;
-    const idleArm=.065*Math.sin(time*2.1+side*.6)*(1-walking);
-    const actSwing=actionType==='scan'?-1.28*act:actionType==='calm'?-.72*act:-.88*act;
-    const actSpread=actionType==='calm'?side*1.05*act:.22*act;
-    const swing=(side*walking*.74*Math.cos(step)*(1-tuck)+(.12+clamp(player.vy*.04,-.18,.24))*tuck+idleArm)*(1-act)+actSwing-brace*(1-act);
-    const spread=side*(.10+.88*tuck+.22*landing+.18*windGust+glide*.65)+actSpread;
-    const sx=side*.285, sy=1.38+torso, length=.257;
-    part('arm',sx,sy,0,swing,spread);
-    const elbowDrop=length*Math.cos(swing);
-    part('forearm',sx+elbowDrop*Math.sin(spread),sy-elbowDrop*Math.cos(spread),
-      -length*Math.sin(swing),swing+.24+.38*walking+.20*tuck+(actionType==='scan'?.48*act:.30*act),spread*.88);
+
+  // Fluid Sky/Journey gait cycle, landing squash absorption & aerial leap/glide framing
+  const strideLen=(.31+.17*sprintB+.05*surfB)*walking;
+  const gaitBounce=(.034+.022*sprintB)*runB*(Math.abs(Math.sin(step))-.35);
+  const hipShiftX=(.024+.012*sprintB)*runB*Math.sin(step)*(1-airB);
+  let hip=.83+gaitBounce*(1-airB)-.22*squash+.065*stretch+.011*breath*idleW;
+  const legs=[];
+  const ascend=clamp((player.vy||0)/6.2,0,1);
+
+  for(const side of [-1,1]){
+    const x=side*.145;
+    const rawPhase=side*Math.cos(step);
+    const swingUp=Math.max(0,side*Math.sin(step));
+    const groundedZ=strideLen*rawPhase;
+
+    // Grounded boot-sole IK (exact -0.115 sole contact preserved on stance leg!)
+    let gTilt=0, gBank=0, gAnkle=.115, gCenter=[0,-.115,-.057];
+    if(airB<.995){
+      const sole=(across,along)=>{
+        const p=point(x+across,0,groundedZ+along);
+        return footing(p[0],p[2])-y;
+      };
+      gBank=Math.atan2(sole(.085,0)-sole(-.085,0),.17);
+      gTilt=Math.atan2((sole(0,-.202)-sole(0,.088))*Math.cos(gBank),.29);
+      const sb=Math.sin(gBank),cb=Math.cos(gBank),st=Math.sin(gTilt),ct=Math.cos(gTilt);
+      const corner=(across,along)=>{
+        const h=-.115*ct-along*st;
+        return [across*cb-h*sb,across*sb+h*cb,-.115*st+along*ct];
+      };
+      gCenter=corner(0,-.057);
+      let support=sole(gCenter[0],gCenter[2])-gCenter[1];
+      for(const across of [-.085,.085])for(const along of [-.202,.088]){
+        const [cx,cy,cz]=corner(across,along);
+        support=Math.max(support,sole(cx,cz)-cy);
+      }
+      // Expressive knee-lift arc & organic toe-off / heel-strike pitch on lifted swing foot
+      const liftArc=Math.pow(swingUp,.82);
+      const lift=(.14+.13*sprintB)*walking*liftArc;
+      gAnkle=support+lift;
+      if(lift>.018){
+        const swingRatio=clamp(lift/.12,0,1);
+        const toeRoll=(rawPhase>0?-.32:.16)*walking*swingRatio;
+        gTilt+=toeRoll;
+      }
+    }
+
+    // Aerial leap & soaring Sky/Journey wing-glide trailing legs
+    const flutter=Math.sin(time*5.4+side*1.5)*.055*glideB;
+    const leapZ=side*(.13+.10*ascend)+.04*(1-ascend);
+    const leapAnkle=.14+.22*(.5+.5*ascend)-side*.08*ascend;
+    const glideZ=.30+side*.075+flutter;
+    const glideAnkle=.26+side*.04+Math.cos(time*5.4+side*1.5)*.035*glideB;
+    const airZ=leapZ*(1-glideB)+glideZ*glideB;
+    const airAnkle=leapAnkle*(1-glideB)+glideAnkle*glideB;
+    const airTilt=(-.26-.16*ascend)*(1-glideB)+(-.62+flutter*.9)*glideB;
+
+    const z=groundedZ*(1-airB)+airZ*airB;
+    const ankle=gAnkle*(1-airB)+airAnkle*airB;
+    const tilt=gTilt*(1-airB)+airTilt*airB;
+    const bank=gBank*(1-airB)+(anim.turnBank||0)*.22*airB;
+    if(airB<.95)hip=Math.min(hip,ankle+Math.sqrt(Math.max(.02,.793**2-z*z)));
+    legs.push({side,x,z,tilt,bank,ankle});
+    feet.push(...point(x+gCenter[0]*(1-airB),ankle+gCenter[1]*(1-airB)-.115*airB,z+gCenter[2]*(1-airB)-.057*airB));
   }
-  return {parts,feet,chest:point(-.09,1.31+torso,-.12),origin:[player.x,y,player.z]};
+
+  // Action envelope for expressive Q scan / F wind whirl / E pick gestures
+  const actEnv=clock<actionUntil?Math.sin(Math.PI*clamp((actionUntil-clock)/.55,0,1)):0;
+  const actBow=actionType==='pick'?-.14*actEnv:actionType==='calm'?.10*actEnv:actionType==='scan'?.06*actEnv:0;
+
+  // Athletic forward lean (negative tilt = lean FORWARD into local -Z!), soaring glide arch & turn banking
+  const torso=hip-.83+.009*breath;
+  const torsoTwist=(anim.torsoTwist||0)*(1-glideB*.85);
+  const glidePitch=(-.44+.038*Math.sin(time*3.2))*glideB;
+  const runLean=(-.075*runB-.155*sprintB-.11*surfB)*(1-airB);
+  const slopeLean=clamp(-(anim.slopePitch||0)*.14,-.11,.13)*(1-airB);
+  const coatTilt=clamp(runLean+slopeLean+glidePitch+.11*stretch-.016*breath*idleW+windGust*.14+actBow,-.62,.24);
+  const coatBank=clamp((anim.turnBank||0)+.028*runB*Math.sin(step)*(1-airB),-.44,.44);
+
+  // Exact hierarchical transform matching render.js sceneVert joint(tilt,bank) + rot(torsoTwist)
+  const stC=Math.sin(coatTilt), ctC=Math.cos(coatTilt);
+  const sbC=Math.sin(coatBank), cbC=Math.cos(coatBank);
+  const stw=Math.sin(torsoTwist), ctw=Math.cos(torsoTwist);
+  const coatLocal=(lx,ly,lz)=>{
+    const y1=ctC*ly-stC*lz, z1=stC*ly+ctC*lz;
+    const x2=cbC*lx-sbC*y1, y2=sbC*lx+cbC*y1;
+    return [hipShiftX+ctw*x2+stw*z1, torso+y2, -stw*x2+ctw*z1];
+  };
+
+  part('coat',hipShiftX,torso,0,coatTilt,coatBank,torsoTwist);
+  if(hasFoxHat&&meshes.traveler.foxHat)part('foxHat',hipShiftX,torso,0,coatTilt,coatBank,torsoTwist);
+
+  // Flowing spring-damped scarf / twin rune sash locked to dorsal cloak anchor
+  const scarfAnchor=coatLocal(.18,.95,.092);
+  const scarfFlutter=-(.08+.12*windGust+.14*glideB+.06*sprintB)*Math.sin(time*(3.8+windGust*8.5+glideB*7.5+sprintB*3.2)+step*.7)
+    -.045*(.5+glideB+sprintB)*Math.cos(time*7.1+step*1.3);
+  const scarfTilt=clamp((anim.scarfPitch??-.20)+scarfFlutter,-1.38,-.08);
+  const scarfBank=clamp((anim.scarfRoll||0)+coatBank*.55,-.55,.55);
+  part('scarf',scarfAnchor[0],scarfAnchor[1],scarfAnchor[2],scarfTilt,scarfBank,torsoTwist);
+
+  for(const {side,x,z,tilt,bank,ankle} of legs){
+    const hipX=x+hipShiftX*.45;
+    const drop=Math.max(.08,hip-ankle), reach=clamp(Math.hypot(z,drop),.025,.796);
+    const cosK=clamp((reach*reach+.41**2-.39**2)/(2*reach*.41),-1,1);
+    const upper=Math.atan2(-z,drop)+Math.acos(cosK);
+    const kneeY=hip-.41*Math.cos(upper), kneeZ=-.41*Math.sin(upper);
+    part('thigh',hipX,hip,0,upper,bank*.25);
+    part('shin',hipX,kneeY,kneeZ,Math.atan2(kneeZ-z,kneeY-ankle),bank*.25);
+    part('boot',x,ankle,z,tilt,bank);
+
+    // Expressive arms: counter-swinging gait, athletic sprint pump, soaring Sky wing-glide spread, sweeping gestures!
+    const activeAct=(side===1||(actionType==='calm'&&side===-1))&&actEnv>.001;
+    const act=activeAct?actEnv:0;
+    const idleArm=.055*Math.sin((anim.breathPhase||time*1.9)+side*.65)*idleW;
+    // Contralateral counter-swing opposite to legs (+side*cos(step) so right arm swings forward -Z when right leg is back +Z!)
+    const walkSwing=(side*(.56+.34*sprintB)*runB*Math.cos(step))*(1-airB);
+    const surfSwing=-.18*surfB*(1-airB);
+    const leapSwing=(.28+.32*ascend)*(1-glideB);
+    const glideSwing=-.26+.06*Math.sin(time*3.8+side*.5);
+    const airSwing=leapSwing*(1-glideB)+glideSwing*glideB;
+    const brace=-windGust*.28;
+
+    // Positive swing raises arm FORWARD/UPWARD into local -Z!
+    const actSwing=actionType==='scan'?1.34*act:actionType==='calm'?.62*act:.96*act;
+    const actSpread=actionType==='calm'?side*1.16*act:actionType==='scan'?side*.30*act:side*.14*act;
+
+    const baseSwing=walkSwing+surfSwing+idleArm+airSwing*airB+brace;
+    const armTilt=baseSwing*(1-act)+actSwing;
+
+    const wingWave=Math.sin(time*4.0)*.085*glideB;
+    const bankWing=-(anim.turnBank||0)*.45*glideB;
+    const baseSpread=side*(.12+.06*runB+.16*surfB+.24*squash+(.38+.30*stretch)*(airB*(1-glideB))+1.14*glideB+wingWave)+bankWing+side*windGust*.16;
+    const armBank=clamp(baseSpread*(1-act)+actSpread+coatBank*.35,-1.52,1.52);
+
+    const sh=coatLocal(side*.285,1.38,0);
+    part('arm',sh[0],sh[1],sh[2],armTilt,armBank,torsoTwist);
+
+    // Exact elbow attachment matching render.js joint(armTilt, armBank) * (0, -0.257, 0) + rot(torsoTwist)
+    const length=.257;
+    const saT=Math.sin(armTilt), caT=Math.cos(armTilt);
+    const saB=Math.sin(armBank), caB=Math.cos(armBank);
+    const ex0=length*caT*saB, ey0=-length*caT*caB, ez0=-length*saT;
+    const ex=ctw*ex0+stw*ez0, ez=-stw*ex0+ctw*ez0;
+
+    // Anatomical forward elbow flexion: crisp bent elbows during run/sprint, graceful soaring sweep on glide!
+    const forwardSwingBoost=Math.max(0,armTilt)*.32;
+    const elbowBend=(.18+.44*runB+.36*sprintB+forwardSwingBoost)*(1-glideB)+(.08+.12*Math.max(0,armTilt))*glideB
+      +(actionType==='scan'?.42*act:actionType==='pick'?.34*act:.20*act);
+    const forearmTilt=armTilt+elbowBend;
+    const forearmBank=clamp(armBank*(.88+.12*glideB),-1.55,1.55);
+    part('forearm',sh[0]+ex,sh[1]+ey0,sh[2]+ez,forearmTilt,forearmBank,torsoTwist);
+  }
+  const chestPos=coatLocal(-.09,1.31,-.12);
+  return {parts,feet,chest:point(chestPos[0],chestPos[1],chestPos[2]),origin:[player.x,y,player.z]};
 }
 function orbitView({origin,feet},dt){
-  orbit.followY+=(origin[1]-orbit.followY)*(1-Math.exp(-dt*13));
-  const shake=player.grounded&&player.landTime<.16?Math.sin(player.landTime*48)*.045*(1-player.landTime/.16)*(player.landImpact||1):0;
-  const speedRatio=clamp((Math.hypot(player.vx||0,player.vz||0)-5.6)/4.0,0,1);
-  const pivot=[origin[0],orbit.followY+1.57+shake,origin[2]];
-  let yaw=orbit.yaw, pitch=orbit.pitch, zoom=orbit.zoom+speedRatio*.36;
+  // Adaptive buttery Sky/Journey vertical follow (zero stair jitter + gentle uplifting aerial framing)
+  const targetLift=.24*(anim.glideBlend||0)+.15*(anim.jumpStretch||0)-.08*(anim.landSquash||0);
+  orbit.liftOffset=(orbit.liftOffset||0)+(targetLift-(orbit.liftOffset||0))*(1-Math.exp(-dt*7.5));
+  const yRate=player.grounded?8.5:(player.vy<-6?12.5:6.5);
+  orbit.followY+=(origin[1]-orbit.followY)*(1-Math.exp(-dt*yRate));
+
+  // Smooth zoom breath on sprint, downhill surf, wing-glide & updraft leaps
+  const targetZoomOff=.42*(anim.sprintBlend||0)+.30*(anim.surfBlend||0)+.92*(anim.glideBlend||0)+.52*(anim.updraftGlow||0);
+  orbit.zoomOffset=(orbit.zoomOffset||0)+(targetZoomOff-(orbit.zoomOffset||0))*(1-Math.exp(-dt*3.8));
+
+  const pivot=[origin[0],orbit.followY+1.57+orbit.liftOffset,origin[2]];
+  let yaw=orbit.yaw, pitch=orbit.pitch, zoom=orbit.zoom+orbit.zoomOffset;
   if(ended){
     const spring=world.spring, t=clamp((clock-finishAt)/3.5,0,1), blend=t*t*(3-2*t);
     pivot[0]+=(spring.x+1.55-pivot[0])*blend;
@@ -1649,12 +1757,12 @@ function orbitView({origin,feet},dt){
     pitch=Math.max(-1.35,pitch-.20);
     wantedArm=clearance(pitch);
   }
-  orbit.actualPitch+=(pitch-orbit.actualPitch)*(1-Math.exp(-dt*11));
+  orbit.actualPitch+=(pitch-orbit.actualPitch)*(1-Math.exp(-dt*10.5));
   let limit=clearance(orbit.actualPitch);
   if(pitch<orbit.actualPitch && ((limit<1.9&&wantedArm>limit)||!bootsVisible(orbit.actualPitch,limit))){
     orbit.actualPitch=pitch;limit=wantedArm;
   }
-  orbit.arm=Math.min(limit,orbit.arm+(limit-orbit.arm)*(1-Math.exp(-dt*5)));
+  orbit.arm=Math.min(limit,orbit.arm+(limit-orbit.arm)*(1-Math.exp(-dt*5.5)));
   const flat=Math.cos(orbit.actualPitch)*orbit.arm;
   return {eye:[pivot[0]-sn*flat,pivot[1]-Math.sin(orbit.actualPitch)*orbit.arm,pivot[2]+cs*flat],
     yaw,pitch:orbit.actualPitch};
@@ -1673,6 +1781,11 @@ function simulate(dt){
     if(distance(player,spring)>.1)player.yaw+=moduloAngle(lookAngle(player,spring)-player.yaw)*(1-Math.exp(-dt*3));
     walking*=Math.exp(-dt*10);
     player.leanForward*=Math.exp(-dt*8);player.leanSide*=Math.exp(-dt*8);
+    anim.breathPhase+=dt*1.85;
+    anim.runBlend*=Math.exp(-dt*8);anim.sprintBlend*=Math.exp(-dt*8);anim.surfBlend*=Math.exp(-dt*8);
+    anim.glideBlend*=Math.exp(-dt*8);anim.airBlend*=Math.exp(-dt*8);anim.turnBank*=Math.exp(-dt*8);
+    anim.idleWeight+=(1-anim.idleWeight)*(1-Math.exp(-dt*6));
+    anim.torsoTwist*=Math.exp(-dt*8);anim.scarfPitch+=(-0.20-anim.scarfPitch)*(1-Math.exp(-dt*5));anim.scarfRoll*=Math.exp(-dt*6);
     if(clock-finishAt>1.85&&clock-finishAt<4.1&&Math.random()<dt*8){
       spawnBurst('water',spring.x,terrain.height(spring.x,spring.z)+.25,spring.z);
       if(Math.random()<.45)spawnBurst('fountain',spring.x,terrain.height(spring.x,spring.z)+.28,spring.z);
@@ -1758,8 +1871,12 @@ function simulate(dt){
     const boost=nearUpdraft?3.8:1;
     player.grounded=false;player.vy=jumpSpeed*boost;player.airTime=0;player.jumpUntil=-1;
     jumpCount++;stampFootprint(-1,1.15);stampFootprint(1,1.15);
-    if(boost>1){audio?.calm();spawnBurst('windWave',player.x,player.y+.2,player.z);tell(tod>=.62?'乘星夜上升风柱凌空跃上高桥！':'乘上升风柱凌空跃上高桥！',2.2);}
-    else{audio?.jump();spawnBurst('jump',player.x,player.y+.06,player.z);}
+    anim.jumpVel+=boost>1?3.6:2.25;
+    if(boost>1){
+      anim.updraftGlow=1;
+      audio?.calm();spawnBurst('windWave',player.x,player.y+.2,player.z);spawnBurst('scanStar',player.x,player.y+.5,player.z);
+      tell(tod>=.62?'乘星夜上升风柱凌空跃上高桥！':'乘上升风柱凌空跃上高桥！',2.2);
+    }else{audio?.jump();spawnBurst('jump',player.x,player.y+.06,player.z);}
   }
   const sprint=keys.has('ShiftLeft')||keys.has('ShiftRight');
   const hL=footing(player.x-.35,player.z),hR=footing(player.x+.35,player.z);
@@ -1839,6 +1956,52 @@ function simulate(dt){
   player.leanForward+=(targetLeanFwd-player.leanForward)*(1-Math.exp(-dt*10));
   player.leanSide+=(targetLeanSide-player.leanSide)*(1-Math.exp(-dt*10));
 
+  // Step Sky/Journey spring-damped locomotion, landing squash, jump stretch & flowing scarf physics
+  const airNow=!player.grounded;
+  const targetRun=airNow?0:clamp(speedNow/5.0,0,1);
+  const targetSprint=airNow?0:clamp((speedNow-5.8)/5.2,0,1);
+  const targetSurf=(!airNow&&climb<-.05&&speedNow>6.2)?clamp((-climb-.05)*4.5,0,1):0;
+  const targetGlide=player.gliding?1:0;
+  const targetAir=airNow?1:0;
+  const targetIdle=(!airNow&&speedNow<.35)?1:0;
+  anim.breathPhase+=dt*(1.85+.45*targetRun);
+  anim.runBlend+=(targetRun-anim.runBlend)*(1-Math.exp(-dt*10));
+  anim.sprintBlend+=(targetSprint-anim.sprintBlend)*(1-Math.exp(-dt*7.5));
+  anim.surfBlend+=(targetSurf-anim.surfBlend)*(1-Math.exp(-dt*7));
+  anim.glideBlend+=(targetGlide-anim.glideBlend)*(1-Math.exp(-dt*8.5));
+  anim.airBlend+=(targetAir-anim.airBlend)*(1-Math.exp(-dt*(airNow?13:15)));
+  anim.idleWeight+=(targetIdle-anim.idleWeight)*(1-Math.exp(-dt*6.5));
+  anim.slopePitch+=((airNow?0:climb)-anim.slopePitch)*(1-Math.exp(-dt*7.5));
+  anim.updraftGlow*=Math.exp(-dt*1.35);
+
+  const rawTurnRate=clamp(turnDelta/Math.max(dt,.001),-5.5,5.5);
+  anim.turnRate+=(rawTurnRate-anim.turnRate)*(1-Math.exp(-dt*12));
+  const bankGain=player.gliding?.16:(.055+.055*anim.sprintBlend+.04*anim.surfBlend)*clamp(speedNow/4.2,0,1);
+  const targetBank=clamp(-anim.turnRate*bankGain,-.40,.40);
+  anim.turnBank+=(targetBank-anim.turnBank)*(1-Math.exp(-dt*8.5));
+
+  // 2nd-order damped spring for organic landing knee/hip squash absorption
+  const fLand=-125*anim.landSquash-15.5*anim.landVel;
+  anim.landVel+=fLand*dt;
+  anim.landSquash=clamp(anim.landSquash+anim.landVel*dt,-.05,.32);
+
+  // 2nd-order damped spring for expressive upward jump/updraft launch stretch
+  const fJump=-80*anim.jumpStretch-11.5*anim.jumpVel;
+  anim.jumpVel+=fJump*dt;
+  anim.jumpStretch=clamp(anim.jumpStretch+anim.jumpVel*dt,-.04,.38);
+
+  // Organic shoulder/torso counter-twist (right shoulder advances -Z in harmony with right arm forward swing!)
+  const targetTwist=(!airNow&&speedNow>.3)?(.10+.05*anim.sprintBlend)*anim.runBlend*Math.cos(step):0;
+  anim.torsoTwist+=(targetTwist-anim.torsoTwist)*(1-Math.exp(-dt*12));
+
+  // 2nd-order spring physics for flowing Journey rune scarf (responds to velocity, glide, wind, vy & centrifugal turn-lag!)
+  const targetScarfPitch=clamp(-.20-.24*anim.runBlend-.26*anim.sprintBlend-.16*anim.surfBlend-.58*windPush-.66*anim.glideBlend-.22*anim.airBlend+clamp(player.vy*.038,-.24,.28),-1.24,-.12);
+  anim.scarfPitchVel+=(-44*(anim.scarfPitch-targetScarfPitch)-8.2*anim.scarfPitchVel)*dt;
+  anim.scarfPitch=clamp(anim.scarfPitch+anim.scarfPitchVel*dt,-1.35,-.06);
+  const targetScarfRoll=clamp(-anim.turnRate*.12*clamp(speedNow/4.5,0,1)+anim.turnBank*.35,-.45,.45);
+  anim.scarfRollVel+=(-36*(anim.scarfRoll-targetScarfRoll)-7.5*anim.scarfRollVel)*dt;
+  anim.scarfRoll=clamp(anim.scarfRoll+anim.scarfRollVel*dt,-.52,.52);
+
   if(player.grounded&&speedNow>.45&&terrain.grassPatches){
     for(let i=0;i<terrain.grassPatches.length;i++){
       const gp=terrain.grassPatches[i];
@@ -1859,15 +2022,35 @@ function simulate(dt){
   walking+=(clamp(travel/Math.max(.001,dt*6),0,1)-walking)*(1-Math.exp(-dt*12));
   if(player.grounded){
     const prevStep=Math.floor(step/Math.PI);
-    step+=travel*2.1;
+    const cadence=2.15-.38*anim.sprintBlend;
+    step+=travel*cadence;
+    // Smoothly settle feet to balanced neutral stance (cos(step)=0) when stopping!
+    if(!len&&speedNow<.32){
+      const neutral=Math.round((step-Math.PI*.5)/Math.PI)*Math.PI+Math.PI*.5;
+      step+=(neutral-step)*(1-Math.exp(-dt*9));
+    }
     if(travel>.001&&Math.floor(step/Math.PI)!==prevStep){
       const footSide=(Math.floor(step/Math.PI)&1)?1:-1;
-      stampFootprint(footSide,sprint?1.12:.95);
+      stampFootprint(footSide,sprint?1.14:.95);
       audio?.step(surf,sprint);
       spawnBurst('step',player.x,player.y+.04,player.z);
       if(surf==='snow'||surf==='sand')spawnBurst('plume',player.x,player.y+.06,player.z);
     }
-    if(sprint&&speedNow>6.2&&Math.random()<dt*18)spawnBurst('plume',player.x,player.y+.05,player.z);
+    // Rich snow/sand carving powder spray when sprinting, surfing slopes, or carving sharp turns!
+    const carving=(surf==='snow'||surf==='sand')&&speedNow>5.4&&(Math.abs(anim.turnRate)>1.25||anim.surfBlend>.22);
+    if((sprint&&speedNow>6.2&&Math.random()<dt*20)||(carving&&Math.random()<dt*30)){
+      const tint=surfaceTints.ground[surf];
+      const sn=Math.sin(player.yaw), cs=Math.cos(player.yaw);
+      const outSide=carving?Math.sign(anim.turnRate||1):(Math.random()<.5?-1:1);
+      if(particles.length<renderer.maxParticles-2){
+        particles.push({
+          x:player.x+cs*outSide*.24+(Math.random()-.5)*.16,y:player.y+.07,z:player.z+sn*outSide*.24+(Math.random()-.5)*.16,
+          vx:-player.vx*.18+cs*outSide*(1.4+Math.random()*1.2),vy:.75+Math.random()*.95,vz:-player.vz*.18+sn*outSide*(1.4+Math.random()*1.2),
+          r:tint[0]*(carving?1.08:1),g:tint[1]*(carving?1.06:1),b:tint[2]*(carving?1.04:1),
+          size:carving?2.15:1.8,life:.62+Math.random()*.28,age:0,alpha:carving?.68:.44,grav:2.4
+        });
+      }
+    }
   }
   const chimePoi=world.pois?.find(p=>p.title==='风铃石阵');
   if(chimePoi&&distance(player,chimePoi)<=3.8&&clock-chimeAt>2.8){
@@ -1907,11 +2090,21 @@ function simulate(dt){
       const fx=player.x+(Math.random()-.5)*14, fz=player.z+(Math.random()-.5)*14;
       spawnBurst('firefly',fx,terrain.height(fx,fz)+.35+Math.random()*1.2,fz);
     }
-    if(player.gliding&&Math.random()<dt*26){
-      const side=Math.random()<.5?-1:1, sn=Math.sin(player.yaw), cs=Math.cos(player.yaw);
-      particles.push({x:player.x+cs*side*.55,y:player.y+1.15,z:player.z+sn*side*.55,
-        vx:-player.vx*.15+(Math.random()-.5)*.4,vy:.35,vz:-player.vz*.15+(Math.random()-.5)*.4,
-        r:.75,g:1.05,b:.96,size:1.55,life:.72,age:0,alpha:.76,grav:.2});
+    // Sky / Journey luminous golden-cyan cape wingtip & scarf energy motes during glides & updraft leaps!
+    if((player.gliding||anim.updraftGlow>.08)&&Math.random()<dt*(player.gliding?38:28)){
+      const sn=Math.sin(player.yaw), cs=Math.cos(player.yaw);
+      const fromScarf=Math.random()<.36;
+      const side=fromScarf?0:(Math.random()<.5?-1:1);
+      const lx=side*.62, lz=fromScarf?.42:.10, ly=fromScarf?.88:1.22;
+      const gold=fromScarf||(Math.random()<.45);
+      particles.push({
+        x:player.x+cs*lx-sn*lz+(Math.random()-.5)*.10,
+        y:player.y+ly+(Math.random()-.5)*.10,
+        z:player.z+sn*lx+cs*lz+(Math.random()-.5)*.10,
+        vx:-player.vx*.14+(Math.random()-.5)*.35,vy:.28+Math.random()*.35,vz:-player.vz*.14+(Math.random()-.5)*.35,
+        r:gold?1.24:.64,g:gold?.98:1.22,b:gold?.52:1.18,
+        size:fromScarf?1.85:1.55,life:.85+Math.random()*.35,age:0,alpha:.88,grav:-.08
+      });
     }
     if(world.updrafts){
       const nightWind=tod>=.62;
@@ -2132,7 +2325,10 @@ function musicRegion(z, previous) {
 }
 function frame(t){
   const dt=Math.min(.075,Math.max(0,(t-last)/1000));last=t;
-  if(phase==='menu'&&!panel.open)menuClock+=dt;
+  if(phase==='menu'&&!panel.open){
+    menuClock+=dt;
+    anim.breathPhase=menuClock*1.85;
+  }
   if(phase==='play'&&!paused){
     simAccum+=dt;
     while(simAccum>=fixedDt){
