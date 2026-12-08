@@ -11097,7 +11097,7 @@ function travelerPose(time){
   const breath=Math.sin(anim.breathPhase||time*1.9);
   const windGust=(phase==='play'&&!passed&&clock-windAt>=calmDuration)?windZone(player.z)*windGustAt(time):0;
 
-  const strideLen=(.415+.105*sprintB+.015*surfB)*walking;
+  const strideLen=(.39+.075*sprintB+.015*surfB)*walking;
   const contactAngle=Math.PI*(1.08-.26*sprintB);
   const gaitBounce=(.028+.020*sprintB)*runB*(Math.abs(Math.sin(step))-.35);
   const hipShiftX=(.024+.012*sprintB)*runB*Math.sin(step)*(1-airB);
