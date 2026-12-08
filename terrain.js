@@ -100,25 +100,58 @@
   }
 
   function groundColor(a, b, c) {
-    const x = (a[0] + b[0] + c[0]) / 3, z = (a[2] + b[2] + c[2]) / 3;
+    const x = (a[0] + b[0] + c[0]) / 3, y = (a[1] + b[1] + c[1]) / 3, z = (a[2] + b[2] + c[2]) / 3;
     const ax = b[0] - a[0], ay = b[1] - a[1], az = b[2] - a[2];
     const bx = c[0] - a[0], by = c[1] - a[1], bz = c[2] - a[2];
     const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+    const nLen = Math.hypot(nx, ny, nz) || 1;
     const steep = Math.hypot(nx, nz) / Math.max(0.001, ny);
     const grain = fbm(x * 0.075, z * 0.075);
+    const macro = fbm(x * 0.022 + 5.3, z * 0.022 - 4.1);
     const snow = snowCover(x, z), tundra = tundraCover(x, z), gobi = gobiCover(x, z);
-    const snowTint = mixColor([178, 201, 218], [237, 238, 229], grain);
-    const exposed = smooth(0.46, 1.12, steep + grain * 0.26);
-    const alpine = mixColor(snowTint, [110, 123, 136], exposed);
-    const moss = mixColor([118, 128, 102], [156, 146, 118], grain);
+
+    // Snowfield: luminous pearl-ivory crests, glacial cerulean hollows, subtle alpine ridge warmth & slate cliffs
+    const highRidge = smooth(18, 42, y);
+    const snowCool = mixColor([174, 206, 232], [238, 245, 250], grain * 0.85 + macro * 0.15);
+    const snowTint = mixColor(snowCool, [246, 240, 232], highRidge * 0.38);
+    const exposed = smooth(0.44, 1.08, steep + grain * 0.24);
+    const alpineRock = mixColor([82, 100, 122], [126, 142, 158], grain);
+    const alpine = mixColor(snowTint, alpineRock, exposed);
+
+    // Tundra gorge: painterly sage-lichen & golden mountain moss transition
+    const moss = mixColor([112, 130, 104], [168, 150, 106], grain * 0.7 + macro * 0.3);
+
+    // Desert Sand Sea: iconic Journey golden-apricot dunes with sun/slip-face contrast
     const crest = 0.5 + 0.5 * Math.cos(x * 0.14 + z * 0.11 + 1.9 * Math.sin(z * 0.042));
-    const sand = mixColor([204, 152, 99], [244, 212, 149], crest * 0.54 + grain * 0.38);
-    const redSand = mixColor(sand, [190, 134, 102], smooth(-185, -145, -z) * 0.55);
-    const gravel = mixColor([154, 120, 107], [202, 171, 138], grain * 0.80);
-    let col = mixColor(redSand, alpine, snow);
-    col = mixColor(col, moss, tundra * 0.65);
-    col = mixColor(col, gravel, gobi);
-    const jitter = (hash(Math.round(x * 3), Math.round(z * 3)) - 0.5) * 3.5;
+    const slipFace = clamp((-nx * 0.65 - nz * 0.75) / nLen * 0.5 + 0.5);
+    const sandDeep = mixColor([188, 122, 78], [214, 150, 92], slipFace);
+    const sandLit = mixColor([236, 186, 118], [250, 214, 142], crest * 0.62 + grain * 0.38);
+    const sand = mixColor(sandDeep, sandLit, 0.34 + 0.66 * (crest * 0.56 + macro * 0.44));
+    const redSand = mixColor(sand, [196, 126, 92], smooth(-185, -145, -z) * 0.58);
+
+    // Gobi Basin & Canyon Rock Strata: layered terracotta, ochre, dusty mauve & chalk bands on steep walls
+    const strataPhase = y * 0.48 + macro * 2.6 + Math.sin(x * 0.045 - z * 0.035) * 0.8;
+    const sWave1 = 0.5 + 0.5 * Math.sin(strataPhase * 2.3);
+    const sWave2 = 0.5 + 0.5 * Math.cos(strataPhase * 4.7 + 1.1);
+    const canyonBandA = mixColor([154, 100, 86], [216, 168, 122], sWave1);
+    const canyonBandB = mixColor([134, 98, 98], [212, 182, 148], sWave2);
+    const canyonStrata = mixColor(canyonBandA, canyonBandB, grain);
+    const cliffWeight = smooth(0.38, 0.96, steep);
+
+    // Warm desert-varnish Gobi gravel + subtle mineral-turquoise clay around ancient oasis basin
+    const springDist = Math.hypot(x + 10, z + 508);
+    const springTint = 1 - smooth(4, 24, springDist);
+    const gravelBase = mixColor([150, 114, 98], [208, 170, 134], grain * 0.72 + macro * 0.28);
+    const gravelOasis = mixColor(gravelBase, [142, 166, 154], springTint * 0.36);
+    const gobiCol = mixColor(gravelOasis, canyonStrata, cliffWeight * 0.82);
+
+    // Canyon rock strata also enriches the desert gorge walls
+    const desertFinal = mixColor(redSand, canyonStrata, cliffWeight * 0.72);
+
+    let col = mixColor(desertFinal, alpine, snow);
+    col = mixColor(col, moss, tundra * 0.68);
+    col = mixColor(col, gobiCol, gobi);
+    const jitter = (hash(Math.round(x * 3), Math.round(z * 3)) - 0.5) * 3.8;
     return hex(col, jitter);
   }
 
@@ -211,9 +244,9 @@
       [0.67, 0.77], [0.69, 0.84], [0.66, 0.92], [0.62, 1.00]
     ];
     const pigments = [
-      [160,121,102],[174,132,107],[182,135,109],[163,114,96],
-      [194,159,131],[171,123,103],[161,113,97],[188,144,116],
-      [197,156,127],[176,130,107],[189,149,122]
+      [148,104, 92],[176,122, 96],[196,138,104],[152,102, 94],
+      [214,168,128],[172,114, 94],[144,102, 98],[204,152,114],
+      [220,174,134],[182,126,100],[208,162,126]
     ];
     const rings = bands.map(([scale, level]) => shape.map(([dx, dz, variation]) =>
       [x + dx * scale + level * w * 0.10, y + h * (level + (variation - 0.5) * 0.065), z + dz * scale]));
@@ -229,7 +262,7 @@
     const top = rings[rings.length - 1];
     const center = [x + w * 0.1, y + h * 1.016, z];
     for (let i = 0; i < sides; i++) {
-      builder.tri(center, top[(i + 1) % sides], top[i], hex([205, 165, 134], shape[i][2] * 5));
+      builder.tri(center, top[(i + 1) % sides], top[i], hex([224, 180, 140], shape[i][2] * 6));
     }
   }
 
@@ -238,7 +271,9 @@
     const y = height(x, z) - r * 0.22, rise = r * (0.50 + hash(seed, 1) * 0.65);
     const angle = hash(seed, 2) * TAU, sides = 10;
     const low = [], mid = [], rim = [];
-    const color = snow > 0.55 ? [108, 125, 138] : tundra > 0.45 ? [116, 121, 112] : gobi > 0.55 ? [142, 118, 106] : [182, 142, 102];
+    const color = snow > 0.55 ? [96, 118, 138] : tundra > 0.45 ? [116, 124, 108] : gobi > 0.55 ? [146, 108, 96] : [192, 144, 98];
+    const baseCol = snow > 0.55 ? [78, 98, 118] : tundra > 0.45 ? [98, 104, 92] : gobi > 0.55 ? [122, 88, 82] : [164, 118, 82];
+    const crownCol = snow > 0.58 ? [228, 240, 248] : tundra > 0.45 ? [146, 152, 126] : gobi > 0.55 ? [184, 142, 116] : [224, 182, 128];
     for (let i = 0; i < sides; i++) {
       const t = angle + TAU * i / sides;
       const scale = r * (0.76 + 0.36 * hash(seed + 4, i));
@@ -250,11 +285,11 @@
     const crown = [x + r * 0.10, y + rise, z - r * 0.06];
     for (let i = 0; i < sides; i++) {
       const j = (i + 1) % sides, tone = (hash(seed + 7, i) - 0.5) * 16;
-      builder.tri(low[i], mid[i], mid[j], hex(color, tone - 4));
-      builder.tri(low[i], mid[j], low[j], hex(color, tone - 7));
-      builder.tri(mid[i], rim[i], rim[j], hex(color, tone + 2));
-      builder.tri(mid[i], rim[j], mid[j], hex(color, tone - 1));
-      builder.tri(crown, rim[j], rim[i], hex(snow > 0.6 ? [216,229,233] : color, tone + 10));
+      builder.tri(low[i], mid[i], mid[j], hex(baseCol, tone - 2));
+      builder.tri(low[i], mid[j], low[j], hex(baseCol, tone - 6));
+      builder.tri(mid[i], rim[i], rim[j], hex(color, tone + 4));
+      builder.tri(mid[i], rim[j], mid[j], hex(color, tone));
+      builder.tri(crown, rim[j], rim[i], hex(crownCol, tone + 8));
     }
   }
 
@@ -290,8 +325,8 @@
       const wBot = 0.14 + tLvl * 0.62, wMid = 0.22 + tLvl * 0.68, wTop = 0.30 + tLvl * 0.70;
       for (let i = 0; i < branches; i++) {
         const j = (i + 1) % branches;
-        const frost = i % 2 ? '#c1d1d0' : '#bacacb';
-        const needle = i % 2 ? '#536965' : '#596d69';
+        const frost = tLvl > 0.55 ? (i % 2 ? '#e3f1f8' : '#d2e6f2') : (i % 2 ? '#cce0ec' : '#bdd5e4');
+        const needle = tLvl > 0.5 ? (i % 2 ? '#446867' : '#4e726e') : (i % 2 ? '#365456' : '#3f5f5e');
         if (builder.setSway) builder.setSway([wTop, wMid, wMid], seed * 0.7);
         builder.tri(apex, mids[j], mids[i], frost);
         if (builder.setSway) builder.setSway([wMid, wBot, wBot], seed * 0.7);
@@ -302,14 +337,14 @@
     }
   }
 
-  // Multi-segment curved grass / tundra / desert scrub tuft (~90 tris each).
+  // Multi-segment curved grass / tundra / desert scrub tuft (~90 tris each) with root-to-tip sunlight gradation.
   function buildTuft(builder, x, z, scale, seed, modeKind) {
     const y = height(x, z) - 0.03;
     const palettes = {
-      alpine: ['#536957', '#677d64', '#92a48a'],
-      tundra: ['#76835c', '#8e9668', '#a99f72'],
-      desert: ['#9e8954', '#b8a063', '#8b7748'],
-      gobi:   ['#83714f', '#97835d', '#6e5e44']
+      alpine: { base: ['#3b544c', '#456157', '#547065'], mid: ['#587868', '#6b8c76', '#7fa18b'], tip: ['#8fb39e', '#a9c7b2', '#c8ded4'] },
+      tundra: { base: ['#5c6948', '#6b754f', '#7a734c'], mid: ['#7f8f5c', '#989f68', '#b2a26a'], tip: ['#aeb874', '#c9be7c', '#dfc986'] },
+      desert: { base: ['#846c42', '#947a4a', '#78603a'], mid: ['#ab8f52', '#c2a35e', '#9c824c'], tip: ['#d2b56e', '#e3c77e', '#c9a966'] },
+      gobi:   { base: ['#69573f', '#786448', '#5e4d3a'], mid: ['#8c7652', '#a2885e', '#7c674a'], tip: ['#b59c6e', '#c9ae7a', '#a48d64'] }
     }[modeKind];
     const blades = 11;
     for (let i = 0; i < blades; i++) {
@@ -327,19 +362,20 @@
       const p2L = [x + ox + cx * spread * .80 - px * .3, y + h * .82, z + oz + cz * spread * .80 - pz * .3];
       const p2R = [x + ox + cx * spread * .80 + px * .3, y + h * .82, z + oz + cz * spread * .80 + pz * .3];
       const tip = [x + ox + cx * spread, y + h, z + oz + cz * spread];
-      const col = palettes[i % 3];
+      const idx = (i + (seed % 3)) % 3;
+      const colBase = palettes.base[idx], colMid = palettes.mid[idx], colTip = palettes.tip[idx];
       const ph = seed * 0.8 + i * 0.37;
       if (builder.setSway) builder.setSway([0, 0, .42], ph);
-      builder.tri(p0L, p0R, p1R, col);
+      builder.tri(p0L, p0R, p1R, colBase);
       if (builder.setSway) builder.setSway([0, .42, .42], ph);
-      builder.tri(p0L, p1R, p1L, col);
+      builder.tri(p0L, p1R, p1L, colBase);
       if (builder.setSway) builder.setSway([.42, .42, .82], ph);
-      builder.tri(p1L, p1R, p2R, col);
+      builder.tri(p1L, p1R, p2R, colMid);
       if (builder.setSway) builder.setSway([.42, .82, .82], ph);
-      builder.tri(p1L, p2R, p2L, col);
+      builder.tri(p1L, p2R, p2L, colMid);
       if (builder.setSway) builder.setSway([.82, .82, 1.0], ph);
-      builder.tri(p2L, p2R, tip, col);
-      builder.tri(p2R, p2L, tip, col);
+      builder.tri(p2L, p2R, tip, colTip);
+      builder.tri(p2R, p2L, tip, colTip);
     }
   }
 
