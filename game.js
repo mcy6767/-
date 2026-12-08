@@ -1704,12 +1704,39 @@ function travelerPose(time){
     foxOffset,
   };
 }
-function orbitView({origin,feet},dt){
+function cameraRay(x,y,z,dx,dy,dz,range){
+  const hit=surfaces.cast(x,y,z,dx,dy,dz,range);
+  if(tod<.62||!meshes?.starBridgeGrid)return hit;
+  const endX=x+dx*hit,endZ=z+dz*hit;
+  if(Math.max(x,endX)<-16||Math.min(x,endX)>8||Math.max(z,endZ)<-50||Math.min(z,endZ)>-42)return hit;
+  return meshes.starBridgeGrid.cast(x,y,z,dx,dy,dz,hit);
+}
+const cameraCorners=[[-.16,-.12],[-.16,.12],[.16,-.12],[.16,.12]];
+function cameraArm(pivot,direction,right,up,zoom){
+  const [x,y,z]=pivot,[dx,dy,dz]=direction;
+  const padding=.16;
+  let arm=Math.min(zoom,Math.max(0,cameraRay(x,y,z,dx,dy,dz,zoom+padding)-padding));
+  // Fan rays share the pivot, so a nearby object off to the side cannot
+  // put one of the ray origins inside the very object we are avoiding.
+  for(const [side,height] of cameraCorners){
+    if(arm<=0)break;
+    const reach=arm+padding;
+    const vx=dx*reach+right[0]*side+up[0]*height;
+    const vy=dy*reach+up[1]*height;
+    const vz=dz*reach+right[2]*side+up[2]*height;
+    const length=Math.hypot(vx,vy,vz);
+    const hit=cameraRay(x,y,z,vx/length,vy/length,vz/length,length);
+    arm=Math.min(arm,Math.max(0,hit*reach/length-padding));
+  }
+  return arm;
+}
+function orbitView({origin},dt){
   // Adaptive buttery Sky/Journey vertical follow (zero stair jitter + gentle uplifting aerial framing)
   const targetLift=.24*(anim.glideBlend||0)+.15*(anim.jumpStretch||0)-.08*(anim.landSquash||0);
   orbit.liftOffset=(orbit.liftOffset||0)+(targetLift-(orbit.liftOffset||0))*(1-Math.exp(-dt*7.5));
   const yRate=player.grounded?8.5:(player.vy<-6?12.5:6.5);
   orbit.followY+=(origin[1]-orbit.followY)*(1-Math.exp(-dt*yRate));
+  orbit.followY=clamp(orbit.followY,origin[1]-.38,origin[1]+.30);
 
   // Smooth zoom breath on sprint, downhill surf, wing-glide & updraft leaps
   const targetZoomOff=.42*(anim.sprintBlend||0)+.30*(anim.surfBlend||0)+.92*(anim.glideBlend||0)+.52*(anim.updraftGlow||0);
@@ -1725,47 +1752,23 @@ function orbitView({origin,feet},dt){
     yaw=finalShot.yaw+finalShot.turn*blend;
     pitch=finalShot.pitch+(-.84-finalShot.pitch)*blend;
     zoom=finalShot.zoom+(10.5-finalShot.zoom)*blend;
+  }else{
+    // Keep the pivot connected to shoulder height on jumps, steps and under lintels.
+    const shoulderY=origin[1]+1.50, vertical=pivot[1]-shoulderY;
+    if(Math.abs(vertical)>.035){
+      const sign=Math.sign(vertical),distance=Math.abs(vertical);
+      const hit=cameraRay(pivot[0],shoulderY,pivot[2],0,sign,0,distance+.10);
+      pivot[1]=shoulderY+sign*Math.min(distance,Math.max(0,hit-.10));
+    }
   }
   const sn=Math.sin(yaw),cs=Math.cos(yaw);
-  // Lift the requested sightline on hills, then sweep the center and edges
-  // of the camera against the actual scenery, including the gate lintel.
-  const farX=pivot[0]-sn*Math.cos(pitch)*zoom, farZ=pivot[2]+cs*Math.cos(pitch)*zoom;
-  pitch=Math.min(pitch,Math.atan2(pivot[1]-terrain.height(farX,farZ)-.32,Math.cos(pitch)*zoom));
-  function clearance(p){
-    const dx=-sn*Math.cos(p),dy=-Math.sin(p),dz=cs*Math.cos(p);
-    let arm=zoom;
-    for(const [across,vertical] of [[0,0],[-.22,.14],[.22,.14],[-.22,-.17],[.22,-.17]]){
-      const hit=surfaces.cast(pivot[0]+cs*across,pivot[1]+vertical,pivot[2]+sn*across,dx,dy,dz,arm+.17);
-      arm=Math.min(arm,Math.max(.09,hit-.17));
-    }
-    return arm;
-  }
-  function bootsVisible(p,arm){
-    if(ended)return true;
-    const flat=Math.cos(p)*arm;
-    const eye=[pivot[0]-sn*flat,pivot[1]-Math.sin(p)*arm,pivot[2]+cs*flat];
-    for(const i of [0,3]){
-      const x=feet[i],y=feet[i+1]+.10,z=feet[i+2];
-      const dx=eye[0]-x,dy=eye[1]-y,dz=eye[2]-z,len=Math.hypot(dx,dy,dz);
-      if(surfaces.cast(x,y,z,dx/len,dy/len,dz/len,len)<len-.02)return false;
-    }
-    return true;
-  }
-  // A ridge can hide the boots even with a clear line to the shoulders.
-  let wantedArm=clearance(pitch);
-  while((wantedArm<Math.min(2.9,zoom)||!bootsVisible(pitch,wantedArm))&&pitch>-1.35){
-    pitch=Math.max(-1.35,pitch-.20);
-    wantedArm=clearance(pitch);
-  }
+  // Obstacles shorten the boom without taking pitch control away from the player.
   orbit.actualPitch+=(pitch-orbit.actualPitch)*(1-Math.exp(-dt*10.5));
-  let limit=clearance(orbit.actualPitch);
-  if(pitch<orbit.actualPitch && ((limit<1.9&&wantedArm>limit)||!bootsVisible(orbit.actualPitch,limit))){
-    orbit.actualPitch=pitch;limit=wantedArm;
-  }
-  orbit.arm=Math.min(limit,orbit.arm+(limit-orbit.arm)*(1-Math.exp(-dt*5.5)));
-  const flat=Math.cos(orbit.actualPitch)*orbit.arm;
-  return {eye:[pivot[0]-sn*flat,pivot[1]-Math.sin(orbit.actualPitch)*orbit.arm,pivot[2]+cs*flat],
-    yaw,pitch:orbit.actualPitch};
+  const sp=Math.sin(orbit.actualPitch),cp=Math.cos(orbit.actualPitch);
+  const backward=[-sn*cp,-sp,cs*cp];
+  const limit=cameraArm(pivot,backward,[cs,0,sn],[-sn*sp,cp,cs*sp],zoom);
+  orbit.arm=Math.min(limit,orbit.arm+(limit-orbit.arm)*(1-Math.exp(-dt*4.5)));
+  return {eye:pivot.map((height,axis)=>height+backward[axis]*orbit.arm),yaw,pitch:orbit.actualPitch};
 }
 function simulate(dt){
   clock+=dt;
@@ -2598,15 +2601,21 @@ function frame(t){
       renderer.draw(meshes.stoneMaskMesh,4,[sc.x,sy+.98+Math.sin(now*2.8)*.08,sc.z],yaw+now*.6,.15,0);
     }
   }
-  if(maskTaken&&!maskShattered&&meshes.stoneMaskMesh&&!menu){
-    const shake=clock-maskAwakenAt>2.6?Math.sin(now*48)*.03:0;
-    renderer.draw(meshes.stoneMaskMesh,4,[pose.face[0]+shake,pose.face[1],pose.face[2]],...pose.angles);
-  }
   if(wildlife&&fauna&&meshes.faunaMeshes){
     wildlife.draw(fauna,meshes.faunaMeshes,renderer,now,menu?0:tod);
   }
-  renderer.draw(meshes.traveler,6,pose.origin,-player.yaw);
-  if(hasFoxHat)renderer.draw(meshes.foxHat,6,pose.foxOffset,...pose.angles);
+  const cameraDistance=Math.hypot(view.eye[0]-pose.origin[0],view.eye[1]-pose.origin[1]-1.50,view.eye[2]-pose.origin[2]);
+  const nearAvatar=menu?0:clamp((.95-cameraDistance)/.57,0,1);
+  if(nearAvatar<1){
+    if(nearAvatar>0)renderer.fadeAvatar(nearAvatar*nearAvatar*(3-2*nearAvatar));
+    if(maskTaken&&!maskShattered&&meshes.stoneMaskMesh&&!menu){
+      const shake=clock-maskAwakenAt>2.6?Math.sin(now*48)*.03:0;
+      renderer.draw(meshes.stoneMaskMesh,4,[pose.face[0]+shake,pose.face[1],pose.face[2]],...pose.angles);
+    }
+    renderer.draw(meshes.traveler,6,pose.origin,-player.yaw);
+    if(hasFoxHat)renderer.draw(meshes.foxHat,6,pose.foxOffset,...pose.angles);
+    if(nearAvatar>0)renderer.fadeAvatar(0);
+  }
   renderer.finish(c,meshes.blowingSand);requestAnimationFrame(frame);
 }
 $('start').onclick=start;$('help').onclick=()=>showPanel('help');if($('menuJournal'))$('menuJournal').onclick=()=>openJournal();if($('gameJournal'))$('gameJournal').onclick=()=>openJournal();$('pause').onclick=()=>showPanel('pause');$('close').onclick=()=>hidePanel();if($('mute'))$('mute').onclick=toggleMute;

@@ -244,6 +244,7 @@ uniform vec3 eye,scanOrigin,feet[2],traveler,chest,relicPos,firePos,sundialPos,g
 uniform vec2 spring;
 uniform vec3 sandPlane;
 uniform float time,haze,sandWind,scanAge,waterFill,shadowY,tod,hasShadow,heartPulse;
+uniform float avatarFade;
 uniform float seepFill,channelFill;
 uniform int mode;
 out vec4 pixel;
@@ -284,6 +285,7 @@ vec3 dryEarthVoronoi(vec2 p){
   return vec3(sqrt(md2)-sqrt(md1),bevelDir);
 }
 void main(){
+  if(avatarFade>0. && hash(floor(gl_FragCoord.xy))<avatarFade)discard;
   if(mode==15){
     float h=col.x,phase=col.y,flow=pos.x-time*8.4;
     float cloud=noise2(vec2(flow*.10+phase,pos.z*.28+h*1.25));
@@ -1678,6 +1680,9 @@ class Renderer{
   draw(mesh,mode=0,offset=[0,0,0],angle=0,tilt=0,bank=0){
     const gl=this.gl,u=this.scene.u;gl.uniform1i(u.mode,mode);gl.uniform3fv(u.offset,offset);gl.uniform1f(u.angle,angle);gl.uniform1f(u.tilt,tilt);gl.uniform1f(u.bank,bank);
     this.drawMesh(mesh,this.viewPlanes);
+  }
+  fadeAvatar(amount){
+    this.gl.uniform1f(this.scene.u.avatarFade,amount);
   }
   setSpring(spring,fill,seep,channel){
     const gl=this.gl,u=this.scene.u;
