@@ -114,6 +114,7 @@ const audio=window.TracesAudio?new window.TracesAudio():null;
 let surfaces,finalShot,faceTarget=null,fauna=null;
 let dragToLook=false;
 let phase='menu',page='',stage=0,paused=false,clock=0,menuClock=0,last=0,simAccum=0,renderer,meshes,scanAt=-100,windAt=-100,boostAt=-100,rustleAt=-10,chimeAt=-10,tod=0,targetTod=0,echo=[0,0,0],echoDistance=Infinity,located=false,passed=false,finishAt=0,msgUntil=0,drag=null,ignoreUnlock=false,walking=0,step=0,ended=false,jumpCount=0,actionType='',actionUntil=-1;
+let hudChapterUntil=0,hudStage=-1,hudUnlockUntil=0;
 let riftSeen=false,riftDistance=Infinity,lastBeat=-100,nextBeat=0,springAwake=false,desertDawnDone=false;
 let treeLit=false,hasApple=false,hasFoxHat=false,treeFxAt=-100,treePeakDone=false,foxFxAt=-100,foxFxOrigin=null;
 let rvChecked=false,rvCutUntil=-100,rvDropDone=false,bluePouchDropped=false,hasBluePowder=false,hasMiniRay=false,rayFxAt=-100,rayFxOrigin=null;
@@ -231,7 +232,7 @@ const lookAngle=(from,to)=>Math.atan2(to.x-from.x,from.z-to.z);
 const moduloAngle=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
 function objectiveText(){
   if(ended)return '干渠复苏 · 泉眼苏醒';
-  if(stage===0)return litPrisms.size<2?'雪谷 · 断桥聚光（'+litPrisms.size+' / 2）':'高塔 · 拾取左眼';
+  if(stage===0)return litPrisms.size<2?'点亮断桥棱镜 '+litPrisms.size+'/2':'高塔 · 拾取左眼';
   if(stage===1){
     if(trackingTrail())return trailLitAt!==null?'沙海 · 循迹':'沙海 · 启目';
     if(located)return '石门 · 拾取左臂';
@@ -243,9 +244,8 @@ function objectiveText(){
     if(passed){
       if(exposedHeart())return '祭坛 · 拾取心脏';
       if(sandOpenedAt!==null)return '内环星瓣展开';
-      if(!allWheelsLocked())return '戈壁 · 拨转三座风轮（'+wheelsLockedCount()+' / 3）';
-      if(sandStage===1)return marksAligned?'高台 · 第二层星纹已合':'高台 · 俯视重合第二层星纹';
-      if(marksAligned)return '浅滩 · 第一层星纹已合';
+      if(!allWheelsLocked())return '拨转风轮 '+wheelsLockedCount()+'/3';
+      if(sandStage===1)return '高台 · 俯视第二层星纹';
       return marksSeen===3?'浅滩 · 重合第一层星纹':'浅滩 · 左眼显出星纹';
     }
     return clock-windAt<calmDuration?'风口 · 穿壁':riftSeen?'风口 · 旋沙':'风口 · 辨隙';
@@ -289,14 +289,17 @@ function reset(){
   Object.assign(player,world.spawn,{yaw:-.19,y,vx:0,vz:0,vy:0,grounded:true,gliding:false,airTime:0,landTime:1,landImpact:1,jumpUntil:-1,leanForward:0,leanSide:0});
   Object.assign(orbit,{yaw:-.19,pitch:-.24,actualPitch:-.24,zoom:5.4,arm:5.4,followY:y,zoomOffset:0,liftOffset:0});
   resetAnim();
-  document.body.classList.remove('finale');
+  $('play').classList.remove('story-shot');
+  $('objectiveCard').classList.remove('is-visible');
+  $('region').textContent='';$('objective').textContent='';
+  hudChapterUntil=0;hudStage=-1;hudUnlockUntil=0;
   riftSeen=false;riftDistance=Infinity;marksSeen=0;marksAligned=false;sandOpenedAt=null;lastBeat=-100;nextBeat=0;springAwake=false;desertDawnDone=false;echo=[0,0,0];finalShot=null;
   treeLit=false;hasApple=false;hasFoxHat=false;treeFxAt=-100;treePeakDone=false;foxFxAt=-100;foxFxOrigin=null;
   rvChecked=false;rvCutUntil=-100;rvDropDone=false;bluePouchDropped=false;hasBluePowder=false;hasMiniRay=false;rayFxAt=-100;rayFxOrigin=null;
   sarcOpen=false;sarcOpenAt=-100;maskTaken=false;maskAwakenAt=-100;maskShattered=false;hasUltimateSpeed=false;
   audio?.stopCustomTrack();
   if($('rvCurtain'))$('rvCurtain').classList.remove('show');
-  musicMode=false;musicReg=1;stoneHitAt.fill(-10);stoneHitReg.fill(1);
+  musicMode=false;stoneHitAt.fill(-10);stoneHitReg.fill(1);
   unlockedSongs.clear();unlockedSongs.add('desertWind');autoPlay=null;
   openedSluices.clear();sluiceOpenAt.fill(-10);finaleSluices=[];finaleCueStep=0;
   litPrisms.clear();eyeUnsealedAt=-100;
@@ -304,8 +307,8 @@ function reset(){
   wheelSeen=false;sandStage=0;layer1OpenAt=-100;heartCutAt=-100;alignScore=0;highAlignScore=0;
   if(world.gobiWheels)world.gobiWheels.forEach((wh,i)=>{wheelStep[i]=wh.init;wheelTurns[i]=wh.init;wheelAngle[i]=wheelBaseYaw(wh)+wh.init*(Math.PI*2/3);});
   document.body.classList.remove('music-focus');
-  if($('musicBar')){$('musicBar').hidden=true;$('musicBar').dataset.reg='1';}
-  if($('musicExit'))$('musicExit').hidden=true;
+  $('musicBar').hidden=true;
+  setMusicReg(1,true);
   syncMusicSongs();
   stage=0;clock=0;simAccum=0;scanAt=windAt=boostAt=-100;rustleAt=-10;chimeAt=-10;faceTarget=null;tod=0;targetTod=0;echoDistance=Infinity;located=false;passed=false;ended=false;walking=step=finishAt=0;msgUntil=0;jumpCount=0;actionType='';actionUntil=-1;foundSteles.clear();foundShards.clear();particles.length=0;footprints.length=0;keys.clear();drag=null;$('notice').textContent='';$('prompt').hidden=true;
   fauna=wildlife?wildlife.createState(world,terrain):null;
@@ -421,7 +424,7 @@ function stampFootprint(side,depthScale=1){
 }
 function controlPointer(){if(dragToLook)return;try{const p=canvas.requestPointerLock?.();if(p?.catch)p.catch(()=>{});}catch{}}
 function unlock(){if(document.pointerLockElement===canvas){ignoreUnlock=true;document.exitPointerLock();}}
-function start(){if(panel.open)panel.close();if(journal?.open)journal.close();audio?.ensure();audio?.resetScore();reset();paused=false;page='';scene('play');controlPointer();syncMute();hud();tell('WASD 移动，Space 跳跃。沿雪脊前往观测塔（按 Tab 可随时翻阅探险日志）。',5.5);}
+function start(){if(panel.open)panel.close();if(journal?.open)journal.close();audio?.ensure();audio?.resetScore();reset();paused=false;page='';scene('play');controlPointer();syncMute();hud();tell('WASD 移动 · Space 跳跃 · Tab 日志',5);}
 function button(label,fn,primary=false){const b=document.createElement('button');b.className=primary?'primary':'secondary';b.textContent=label;b.addEventListener('click',fn);$('sheetActions').append(b);}
 const journal=$('journal');
 let journalTab=0;
@@ -611,6 +614,7 @@ function openJournal(tab=journalTab){
   audio?.setAmbient(0,false);
   audio?.pageTurn('open');
   paused=phase==='play';keys.clear();player.jumpUntil=-1;drag=null;unlock();page='journal';
+  if(musicMode)setMusicMode(false);
   renderJournal(tab,false);
   if(!journal.open)journal.showModal();
 }
@@ -627,27 +631,59 @@ function switchJournalTab(idx){
   renderJournal(next,true);
 }
 function hidePanel(resume=true){if(journal?.open){closeJournal(resume);return;}if(!panel.open)return;panel.close();page='';paused=false;last=performance.now();if(resume&&phase==='play'&&!ended)controlPointer();}
+function recordRows(rows){
+  return '<dl class="record">'+rows.map(([label,value,detail])=>
+    '<div><dt>'+label+'</dt><dd>'+value+(detail?'<small>'+detail+'</small>':'')+'</dd></div>').join('')+'</dl>';
+}
 function showPanel(type){
   if(ended&&type!=='end')return;
   if(journal?.open){journal.close();page='';}
   audio?.setAmbient(0,false);
   paused=phase==='play';keys.clear();player.jumpUntil=-1;drag=null;unlock();page=type;
+  if(musicMode)setMusicMode(false);
   $('sheetActions').replaceChildren();$('sheetBody').replaceChildren();$('close').hidden=type==='end'||type==='error';
-  const config={help:['操作说明','探索操作'],pause:['探索暂停',region()],end:['勘探完成','泉眼苏醒'],error:['图形初始化','无法进入场景']};
+  panel.dataset.view=type;
+  const config={help:['','操作说明'],pause:[region(),'探索暂停'],end:['旅程记录','泉眼苏醒'],error:['','无法进入场景']};
   $('sheetLabel').textContent=config[type][0];$('sheetTitle').textContent=config[type][1];
+  $('sheetLabel').hidden=!config[type][0];
   if(type==='help'){
-    $('sheetBody').innerHTML='<dl><dt>W A S D</dt><dd>按镜头朝向移动旅人，按住 Shift 奔跑</dd><dt>Space</dt><dd>跳跃；高空下落时按住 Space 展开御风滑翔，踩中上升风柱可随时触发超级风跃</dd><dt>鼠标 / 方向键</dt><dd>绕旅人转动镜头。鼠标未锁定时按住左键拖动</dd><dt>滚轮</dt><dd>向上拉近，向下拉远</dd><dt>罗盘</dt><dd>文字显示镜头朝向与时段，金色标记指向下一目标，集齐遗体后改循心跳与胸口的光</dd><dt>E / T</dt><dd>拾取遗体、辨认足迹、查看石碑、点亮圣诞树/进入音乐石阵，或于篝火、日晷、星仪切换昼夜</dd><dt>1–7 / Z X C</dt><dd>在沙漠音乐石阵自由弹奏七个音符（Do–Si），Z / X / C 切换低音、中音、高音三挡</dd><dt>Q / F</dt><dd>用左眼显出足迹、裂隙与星纹，再用左臂旋开风沙或拨转古轮</dd><dt>Tab</dt><dd>随时翻开/合上探险日志，查看三境流程、奇遇线索、水闸与石碑抄录</dd><dt>V / Esc</dt><dd>静音开关 / 暂停探索</dd></dl>';
+    $('sheetBody').innerHTML=`
+      <h3>移动与镜头</h3><dl class="sheet-kbd">
+        <dt>WASD / Shift</dt><dd>移动 / 奔跑</dd>
+        <dt>Space</dt><dd>跳跃，下落时按住可滑翔，风柱内起跳可高跃</dd>
+        <dt>鼠标 / 方向键</dt><dd>转动镜头。拖拽模式下按住左键，滚轮调距离</dd>
+      </dl>
+      <h3>探索与能力</h3><dl class="sheet-kbd">
+        <dt>E / T</dt><dd>与物件交互 / 在篝火、日晷或星仪处切换昼夜</dd>
+        <dt>Q / F</dt><dd>用左眼显迹 / 用左臂拨动风沙和古轮</dd>
+        <dt>Tab / V / Esc</dt><dd>探险日志 / 声音 / 暂停</dd>
+      </dl>
+      <h3>音乐石阵</h3><dl class="sheet-kbd">
+        <dt>E / Esc</dt><dd>进入或离开演奏</dd>
+        <dt>1–7 / Z X C</dt><dd>弹奏七个音符 / 切换低、中、高音区</dd>
+      </dl>`;
     button(phase==='menu'?'返回':'继续探索',()=>hidePanel(),true);
     const modeLabel=()=>dragToLook?'鼠标模式 · 左键拖拽':'鼠标模式 · 锁定指针';
     button(modeLabel(),e=>{dragToLook=!dragToLook;e.currentTarget.textContent=modeLabel();});
   }else if(type==='pause'){
-    $('sheetBody').textContent='已找到 '+stage+' / 3 件圣人遗体，开启古渠水闸 '+openedSluices.size+' / '+(world.sluices?.length||3)+' 座，查阅铭文 '+foundSteles.size+' / '+world.steles.length+' 处，收集星光碎片 '+foundShards.size+' / '+world.shards.length+' 枚。';button('继续探索',()=>hidePanel(),true);button('探险日志',()=>openJournal());button('操作说明',()=>showPanel('help'));
+    $('sheetBody').innerHTML=recordRows([
+      ['圣人遗体',stage+' / 3'],
+      ['古渠水闸',openedSluices.size+' / '+world.sluices.length],
+      ['铭文石碑',foundSteles.size+' / '+world.steles.length],
+      ['星光碎片',foundShards.size+' / '+world.shards.length]
+    ]);
+    button('继续探索',()=>hidePanel(),true);button('探险日志',()=>openJournal());button('操作说明',()=>showPanel('help'));
   }else if(type==='end'){
-    const mins=Math.floor(finishAt/60), secs=Math.round(finishAt%60).toString().padStart(2,'0');
+    const elapsed=Math.floor(finishAt),mins=Math.floor(elapsed/60),secs=String(elapsed%60).padStart(2,'0');
     const sc=finaleSluices.length;
     const sluiceNames=finaleSluices.map(i=>world.sluices?.[i]?.label).filter(Boolean).join('、');
     const sluiceNote=sc>=3?'三境古渠全面贯通，泉水奔涌、绿洲繁花盛开。':sc>0?'古渠水闸引来清泉倒灌，泉畔生出新绿与花簇。':'泉水从干裂的石缝间涌出。';
-    $('sheetBody').innerHTML='<p>你认出了圣人留下的最后一枚足迹。胸口的心脏应声一跳，'+sluiceNote+'</p><dl><dt>探索耗时</dt><dd>'+mins+' 分 '+secs+' 秒</dd><dt>途中跳跃</dt><dd>'+jumpCount+' 次</dd><dt>古渠水闸</dt><dd>'+sc+' / '+(world.sluices?.length||3)+' 座'+(sluiceNames?'（'+sluiceNames+'）':'')+'</dd><dt>铭文石碑</dt><dd>'+foundSteles.size+' / '+world.steles.length+' 处</dd><dt>星光碎片</dt><dd>'+foundShards.size+' / '+world.shards.length+' 枚</dd></dl>';
+    $('sheetBody').innerHTML='<p>'+sluiceNote+'</p>'+recordRows([
+      ['古渠水闸',sc+' / '+world.sluices.length,sluiceNames],
+      ['探索耗时',mins+' 分 '+secs+' 秒'],
+      ['铭文石碑',foundSteles.size+' / '+world.steles.length],
+      ['星光碎片',foundShards.size+' / '+world.shards.length]
+    ]);
     button('重新探索',start,true);button('回到标题',()=>{hidePanel(false);reset();scene('menu');});
   }
   if(!panel.open)panel.showModal();
@@ -666,7 +702,7 @@ function move(dx,dz){
   const desertBlock=stage<1?-128:-Infinity;
   if(z<desertBlock){
     z=desertBlock;
-    if(clock-desertWarnAt>2.8){desertWarnAt=clock;tell('前方沙海风沙遮天蔽日，盲目前进只会迷失方向！先登上断桥点亮高塔、取回「圣人的左眼」再南下。',3.8);}
+    if(clock-desertWarnAt>2.8){desertWarnAt=clock;tell('风沙挡住了路。先去高塔取回圣人的左眼。',3.8);}
   }
   const opening=riftOpening(),gapWidth=4.4*opening-.36;
   const windLimit=!passed&&Math.abs(player.x+dx-world.pass.x)>gapWidth?Math.min(player.z,wallFront):-Infinity;
@@ -812,7 +848,7 @@ function unlockAstrolabeScore(){
   [[0,1,120],[2,1,460],[4,1,800],[0,2,1140]].forEach(([n,r,ms])=>setTimeout(()=>{if(phase==='play'&&!ended)audio?.playStoneNote(n,r);},ms));
   const as=world.astrolabe, ay=terrain.height(as.x,as.z);
   spawnBurst('scanStar',as.x,ay+5.5,as.z);
-  tell('巨型星仪在夜空中映出古谱，星光连向东侧音乐石阵！已收录《星仪古谱》（1·3·5·1̇），星夜赴石阵亲手弹奏或自动演奏即可震碎石门封印。',7);
+  tell('已收录《星仪古谱》。沿星光前往音乐石阵。',5);
   hud();
 }
 function breakDesertSeal(){
@@ -836,10 +872,10 @@ function syncSealHint(){
   const night=tod>=.72;
   el.classList.toggle('day',!night);
   if(!night){
-    el.textContent='☀ 白昼风沙阻断共鸣 · 请先于巨型星仪或日晷切换至黑夜，再奏响《星仪古谱》';
+    el.textContent='星仪古谱要在夜间奏响。';
   }else{
     const dots=[0,1,2,3].map(i=>i<sealStep?'●':'○').join(' ');
-    el.textContent='✦ 星仪古谱（中音 1·3·5 → 高音 1̇）：'+dots+'　（可亲手弹奏，或直接点下方「▶ 自动演奏」）';
+    el.textContent='星仪古谱 · 中音 1、3、5 → 高音 1　'+dots;
   }
 }
 function toggleTimeOfDay(){
@@ -925,11 +961,14 @@ function setMusicReg(reg,silent=false){
   const bar=$('musicBar');
   if(bar){
     bar.dataset.reg=String(musicReg);
-    bar.querySelectorAll('.m-reg').forEach(btn=>btn.classList.toggle('active',Number(btn.dataset.reg)===musicReg));
+    bar.querySelectorAll('.m-reg').forEach(btn=>{
+      const active=Number(btn.dataset.reg)===musicReg;
+      btn.classList.toggle('active',active);
+      btn.setAttribute('aria-pressed',String(active));
+    });
   }
   if(!silent){
-    const labels=['低音挡 (C3–B3)','中音挡 (C4–B4)','高音挡 (C5–B5)'];
-    tell('音乐石阵切换至：'+labels[musicReg],1.8);
+    tell(['低音','中音','高音'][musicReg]+'音区',1.4);
   }
 }
 function syncMusicSongs(selectId=null){
@@ -1010,7 +1049,6 @@ function updateAutoPlay(){
 function setMusicMode(on){
   musicMode=!!on;
   document.body.classList.toggle('music-focus',musicMode);
-  if($('musicExit'))$('musicExit').hidden=!musicMode;
   if(musicMode){
     unlock();
     keys.clear();
@@ -1019,10 +1057,10 @@ function setMusicMode(on){
       syncMusicSongs('xmas');
       audio?.chime();
       spawnBurst('scanStar',player.x,player.y+2.2,player.z);
-      tell('「小雪狐帽」与石阵产生共鸣，解锁自动演奏曲目：《We Wish You a Merry Christmas》！',6);
+      tell('曲目已解锁 · We Wish You a Merry Christmas',5);
     }else{
       syncMusicSongs(astrolabeRead&&!desertSealBroken?'starScore':null);
-      tell(astrolabeRead&&!desertSealBroken&&tod>=.72?'星仪古谱已就绪！按 1·3·5·1̇ 亲手弹奏，或直接点击「▶ 自动演奏」震碎沙漠石门封印。':'进入沙漠音乐石阵演奏模式：1–7 自由弹奏，Z/X/C 切音区，或点「自动演奏」聆听已解锁曲目。',4.8);
+      $('notice').textContent='';
     }
     syncSealHint();
   }else{
@@ -1098,7 +1136,6 @@ function finishTrail(){
   const turn=moduloAngle(-.42-orbit.yaw);
   finalShot={yaw:orbit.yaw,pitch:orbit.actualPitch,zoom:orbit.arm,
     turn};
-  document.body.classList.add('finale');
   tell('足迹在这里停下。石缝深处，传来一声回响。',5);
   hud();
 }
@@ -1352,53 +1389,90 @@ function collect(){
     hud();
   }
 }
+function inStoryShot(){
+  return ended||
+    (desertSealBroken&&clock-sealBeamAt>=0&&clock-sealBeamAt<3.9)||
+    (sandOpenedAt!==null&&clock-heartCutAt>=0&&clock-heartCutAt<3.6)||
+    (layer1OpenAt>=0&&clock-layer1OpenAt<1.35)||clock<rvCutUntil;
+}
 function hud(){
-  const todLabel=tod>=.72?'夜晚':tod>=.28?'黄昏':'白昼';
-  $('region').textContent=region()+' · '+todLabel;$('objective').textContent=objectiveText();$('count').textContent=stage+' / 3';
-  const target=stage===1?world.relics[1]:visibleRelic(),bearing=compassTarget(),delta=bearing?moduloAngle(lookAngle(player,bearing)-orbit.yaw):0;
-  $('needle').hidden=!bearing;
-  const dirs=['北','东北','东','东南','南','西南','西','西北'];$('direction').textContent=dirs[(Math.round(orbit.yaw/(Math.PI/4))%8+8)%8];$('needle').style.left=(50+clamp(delta/1.5,-1,1)*46)+'%';$('needle').textContent=Math.abs(delta)>1.5?(delta<0?'◀':'▶'):'◆';
-  const abilityLabel=(key,label,age,on,cooldown)=>'<kbd>'+key+'</kbd>'+label+' · '+(age<on?'生效中':age<cooldown?Math.ceil(cooldown-age)+' 秒':'就绪');
-  $('lens').innerHTML=stage>=1?abilityLabel('Q','左眼显迹',clock-scanAt,3.5,4):'';$('wind').innerHTML=stage===2&&!passed?abilityLabel('F','左臂回旋',clock-windAt,calmDuration,calmCooldown):'';
-  if(stage===2&&passed&&sandOpenedAt===null){
-    if(!allWheelsLocked())$('wind').innerHTML='<kbd>F</kbd> 拨转风轮 120°（'+wheelsLockedCount()+' / 3）';
-    else if(sandStage===0&&marksSeen===3)$('wind').innerHTML=marksAligned?'<kbd>F</kbd> 展开第一层石盖':'左臂 · 第一层星纹重合（'+Math.round(alignScore*100)+'%）';
-    else if(sandStage===1)$('wind').innerHTML=marksAligned?'<kbd>F</kbd> 展开第二层升起心脏':'左臂 · 第二层星纹重合（'+Math.round(highAlignScore*100)+'%）';
+  const shot=inStoryShot(),play=$('play'),regionText=region(),objective=objectiveText();
+  if(play.classList.contains('story-shot')&&!shot)hudChapterUntil=Math.max(hudChapterUntil,clock+2.5);
+  play.classList.toggle('story-shot',shot);
+  if($('region').textContent!==regionText||$('objective').textContent!==objective){
+    $('region').textContent=regionText;
+    $('objective').textContent=objective;
+    hudChapterUntil=clock+4.5;
   }
-  const nearTrack=stage===3&&!ended&&distance(player,world.lastTrack)<=trackReach;
-  const nearRelic=!!target&&!ended&&distance(player,target)<=2.9;
-  const nearGiftFox=!ended&&hasApple?nearFox():null;
-  const nearFeedRay=!ended&&hasBluePowder&&!nearGiftFox?nearRay():null;
-  const nearPouch=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay?nearBluePouch():null;
-  const nearRvDoor=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch?nearRV():null;
-  const nearSarc=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor?nearSarcophagus():null;
-  const nearTree=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearSarc?nearChristmasTree():null;
-  const nearMusic=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearSarc&&!nearTree?nearMusicStones():null;
-  const nearPr=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearSarc&&!nearTree&&!nearMusic?nearSnowPrism():null;
-  const nearWh=!ended&&stage===2&&passed&&sandOpenedAt===null&&!nearRelic?nearGobiWheel():null;
-  const nearSl=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearSarc&&!nearTree&&!nearMusic&&!nearPr&&!nearWh?nearSluice():null;
-  const sealCutActive=(desertSealBroken&&clock-sealBeamAt>=0&&clock-sealBeamAt<3.9)||(sandOpenedAt!==null&&clock-heartCutAt>=0&&clock-heartCutAt<3.6)||(clock<rvCutUntil);
-  if(musicMode&&!nearMusic)setMusicMode(false);
-  if($('musicBar')){$('musicBar').hidden=!nearMusic||ended||phase!=='play'||sealCutActive;if(nearMusic&&!sealCutActive)syncSealHint();}
-  const stele=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearSarc&&!nearTree&&!nearMusic&&!nearPr&&!nearWh&&!nearSl?nearStele():null;
-  const timeAnchor=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearSarc&&!nearTree&&!nearMusic&&!nearPr&&!nearWh&&!nearSl&&!stele?nearTimeAnchor():null;
-  const poi=!ended&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearSarc&&!nearTree&&!nearMusic&&!nearPr&&!nearWh&&!nearSl&&!stele&&!timeAnchor?nearPoi():null;
-  $('prompt').hidden=sealCutActive||(!nearTrack&&!nearRelic&&!nearGiftFox&&!nearFeedRay&&!nearPouch&&!nearRvDoor&&!nearSarc&&!nearTree&&!(nearMusic&&!musicMode)&&!nearPr&&!nearWh&&!nearSl&&!stele&&!timeAnchor&&!poi);
-  if(nearTrack)$('prompt').innerHTML='<kbd>E</kbd> 辨认最后的足迹';
-  else if(nearGiftFox)$('prompt').innerHTML='<kbd>E</kbd> 将平安果送给雪狐';
-  else if(nearFeedRay)$('prompt').innerHTML='<kbd>E</kbd> 对沙鳐使用蓝色晶体粉末';
-  else if(nearPouch)$('prompt').innerHTML='<kbd>E</kbd> 拾取房车门前的蓝色晶体粉末';
-  else if(nearRvDoor)$('prompt').innerHTML=rvChecked?'<kbd>E</kbd> 察看戈壁复古房车':'<kbd>E</kbd> 打开房车车门查看';
-  else if(nearSarc)$('prompt').innerHTML=!sarcOpen?'<kbd>E</kbd> 推开古老砂岩棺盖':!maskTaken?'<kbd>E</kbd> 戴上镶嵌艾哲红石的石鬼面':'<kbd>E</kbd> 察看空砂岩古棺';
-  else if(nearTree)$('prompt').innerHTML=treeLit?(hasApple?'<kbd>E</kbd> 欣赏发光圣诞树':'<kbd>E</kbd> 触摸圣诞树'):'<kbd>E</kbd> 点亮圣诞树并领取平安果';
-  else if(nearMusic&&!musicMode)$('prompt').innerHTML='<kbd>E</kbd> 进入音乐石阵自由演奏（1–7 弹奏 · Z/X/C 切音区）';
-  else if(nearPr)$('prompt').innerHTML=litPrisms.has(nearPr.i)?'<kbd>E</kbd> 察看已点亮的'+nearPr.p.label:'<kbd>E</kbd> 唤醒'+nearPr.p.label+'（'+litPrisms.size+' / 2）';
-  else if(nearWh)$('prompt').innerHTML=wheelStep[nearWh.i]===0?nearWh.w.label+'已锁定对准双柱（'+wheelsLockedCount()+' / 3）':'<kbd>F</kbd> 旋转'+nearWh.w.label+' 120°（<kbd>Q</kbd> 可显目标刻度）';
-  else if(nearSl)$('prompt').innerHTML=openedSluices.has(nearSl.i)?'<kbd>E</kbd> 察看已开启的'+nearSl.s.label:'<kbd>E</kbd> 转动青铜水闸 · 开启'+nearSl.s.label;
-  else if(nearRelic)$('prompt').innerHTML=stage===0&&litPrisms.size<2?'寒冰封印：需登断桥点亮两座引光棱镜（'+litPrisms.size+' / 2）':stage===1&&!located?(!astrolabeRead?'古音封印：需于西侧巨型星仪入夜解读古谱':tod<.72?'古音封印：需入夜后于东侧音乐石阵奏响《星仪古谱》':'前往东侧音乐石阵弹奏或自动演奏《星仪古谱》解封'):'<kbd>E</kbd> 拾取'+names[stage];
-  else if(stele)$('prompt').innerHTML='<kbd>E</kbd> '+(foundSteles.has(stele.i)?'重读':'查阅')+stele.s.title;
-  else if(timeAnchor)$('prompt').innerHTML=(timeAnchor.obj===world.astrolabe&&tod>=.72&&!astrolabeRead)?'<kbd>E</kbd> / <kbd>T</kbd> 解读巨型星仪夜空古谱':'<kbd>T</kbd> / <kbd>E</kbd> 于'+timeAnchor.label+'切换昼夜';
-  else if(poi)$('prompt').innerHTML='<kbd>E</kbd> 察看'+poi.p.title;
+  $('objectiveCard').classList.toggle('is-visible',clock<hudChapterUntil);
+  if(stage!==hudStage){
+    $('count').textContent=stage+' / 3';
+    $('relicProgress').dataset.relics=String(stage);
+    hudStage=stage;hudUnlockUntil=clock+5;
+  }
+
+  const bearing=compassTarget(),delta=bearing?moduloAngle(lookAngle(player,bearing)-orbit.yaw):0;
+  const dirs=['北','东北','东','东南','南','西南','西','西北'];
+  $('direction').textContent=dirs[(Math.round(orbit.yaw/(Math.PI/4))%8+8)%8];
+  $('timeLabel').textContent=tod>=.72?'夜晚':tod>=.28?'黄昏':'白昼';
+  $('needle').hidden=!bearing;
+  $('needle').style.left=(50+clamp(delta/1.5,-1,1)*46)+'%';
+  $('needle').textContent=Math.abs(delta)>1.5?(delta<0?'◀':'▶'):'◆';
+
+  const lensAge=clock-scanAt,windAge=clock-windAt;
+  const byWind=stage===2&&!passed&&distance(player,world.pass)<riftReach;
+  const byAltar=stage===2&&passed&&allWheelsLocked()&&sandOpenedAt===null&&
+    (sandStage===1?distance(player,world.gobiOverlook)<8:atPillarBank());
+  const abilityLabel=(key,label,age,on)=>'<kbd>'+key+'</kbd>'+label+(age<on?' · 生效中':'');
+  const showLens=stage>=1&&(lensAge<4||(stage===1&&clock<hudUnlockUntil)||
+    (trackingTrail()&&!trailScanned&&player.z<-68)||(byWind&&!riftSeen)||(byAltar&&sandStage===0&&marksSeen!==3));
+  const showWind=stage===2&&(windAge<calmCooldown||clock<hudUnlockUntil||(byWind&&riftSeen));
+  let lensLabel=showLens?abilityLabel('Q','左眼显迹',lensAge,3.5):'';
+  let windLabel=showWind?abilityLabel('F','左臂回旋',windAge,calmDuration):'';
+  if(lensAge>=3.5&&lensAge<4&&showLens)lensLabel+=' · 冷却';
+  if(windAge>=calmDuration&&windAge<calmCooldown&&showWind)windLabel+=' · '+Math.ceil(calmCooldown-windAge)+' 秒';
+  if(byAltar&&(sandStage===1||marksSeen===3)){
+    windLabel=marksAligned?(sandStage===1?'<kbd>F</kbd> 展开内层祭坛':'<kbd>F</kbd> 展开外层祭坛'):
+      '星纹重合 '+Math.round((sandStage===1?highAlignScore:alignScore)*100)+'%';
+  }
+  if($('lens').innerHTML!==lensLabel)$('lens').innerHTML=lensLabel;
+  if($('wind').innerHTML!==windLabel)$('wind').innerHTML=windLabel;
+
+  const atMusic=!ended&&nearMusicStones();
+  if(musicMode&&!atMusic){setMusicMode(false);return;}
+  const showMusic=musicMode&&atMusic&&phase==='play'&&!shot;
+  $('musicBar').hidden=!showMusic;
+  if(showMusic)syncSealHint();
+
+  const target=stage===1?world.relics[1]:visibleRelic();
+  const nearRelic=target&&!ended&&distance(player,target)<=2.9;
+  let prompt='';
+  if(!shot&&!musicMode){
+    if(stage===3&&distance(player,world.lastTrack)<=trackReach)prompt='<kbd>E</kbd> 辨认最后的足迹';
+    else if(nearRelic){
+      if(stage===0&&litPrisms.size<2)prompt='高塔封印 · '+litPrisms.size+' / 2 道光束';
+      else if(stage===1&&!located)prompt='石门封印 · 线索见日志';
+      else prompt='<kbd>E</kbd> 拾取'+names[stage];
+    }else if(hasApple&&nearFox())prompt='<kbd>E</kbd> 送出平安果';
+    else if(hasBluePowder&&nearRay())prompt='<kbd>E</kbd> 喂给沙鳐';
+    else if(nearBluePouch())prompt='<kbd>E</kbd> 拾取蓝色粉末';
+    else if(nearRV())prompt=rvChecked?'<kbd>E</kbd> 察看房车':'<kbd>E</kbd> 打开房车车门';
+    else if(nearSarcophagus())prompt=!sarcOpen?'<kbd>E</kbd> 推开棺盖':!maskTaken?'<kbd>E</kbd> 戴上石鬼面':'<kbd>E</kbd> 察看古棺';
+    else if(nearChristmasTree())prompt=treeLit?'<kbd>E</kbd> 察看圣诞树':'<kbd>E</kbd> 点亮圣诞树';
+    else if(atMusic)prompt='<kbd>E</kbd> 进入演奏';
+    else{
+      const prism=nearSnowPrism(),wheel=stage===2&&passed&&sandOpenedAt===null?nearGobiWheel():null;
+      const sluice=nearSluice(),stele=nearStele(),anchor=nearTimeAnchor(),poi=nearPoi();
+      if(prism)prompt=litPrisms.has(prism.i)?'<kbd>E</kbd> 察看棱镜':'<kbd>E</kbd> 点亮棱镜';
+      else if(wheel&&wheelStep[wheel.i]!==0)prompt='<kbd>F</kbd> 拨转风轮';
+      else if(sluice)prompt=openedSluices.has(sluice.i)?'<kbd>E</kbd> 察看水闸':'<kbd>E</kbd> 开启水闸';
+      else if(stele)prompt='<kbd>E</kbd> 查阅铭文';
+      else if(anchor)prompt=anchor.obj===world.astrolabe&&tod>=.72&&!astrolabeRead?'<kbd>E</kbd> 解读星仪':'<kbd>T</kbd> 切换昼夜';
+      else if(poi)prompt='<kbd>E</kbd> 察看'+poi.p.title;
+    }
+  }
+  if($('prompt').innerHTML!==prompt)$('prompt').innerHTML=prompt;
+  $('prompt').hidden=!prompt;
 }
 // Each heel and toe follows the surface independently, including on the descent.
 function ancientPrint(b,track,scale=1){
@@ -2650,13 +2724,15 @@ document.addEventListener('keydown',e=>{
     if(tabNum){switchJournalTab(Number(tabNum[1])-1);return;}
     return;
   }
+  if(musicMode&&e.target===$('musicSong')&&['ArrowUp','ArrowDown','Home','End','Space','Enter'].includes(e.code))return;
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)&&phase==='play'&&!panel.open)e.preventDefault();
   if(e.repeat)return;
   audio?.ensure();
   if(e.code==='KeyV'&&phase==='play'&&!panel.open&&!ended){toggleMute();return;}
   if(e.code==='KeyH'){if(ended||page==='error')return;if(page==='help')hidePanel();else showPanel('help');return;}
   if(panel.open||phase!=='play'||ended)return;
-  if(nearMusicStones()){
+  if(e.code==='Escape'&&musicMode){setMusicMode(false);return;}
+  if(musicMode&&nearMusicStones()){
     const numMatch=/^(?:Digit|Numpad)([1-7])$/.exec(e.code);
     if(numMatch){playMusicNote(Number(numMatch[1])-1);return;}
     if(e.code==='KeyZ'){setMusicReg(0);return;}
@@ -2664,7 +2740,6 @@ document.addEventListener('keydown',e=>{
     if(e.code==='KeyC'){setMusicReg(2);return;}
     if(e.code==='BracketLeft'||e.code==='Minus'){setMusicReg(musicReg-1);return;}
     if(e.code==='BracketRight'||e.code==='Equal'){setMusicReg(musicReg+1);return;}
-    if(e.code==='Escape'&&musicMode){setMusicMode(false);return;}
   }
   if(e.code==='Space')player.jumpUntil=clock+.11;
   keys.add(e.code);if(e.code==='KeyE')collect();if(e.code==='KeyT')toggleTimeOfDay();if(e.code==='KeyQ'||e.code==='KeyF')ability(e.code);if(e.code==='Escape')showPanel('pause');
