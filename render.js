@@ -15,6 +15,12 @@ function unit(a){const length=Math.hypot(...a)||1;return a.map(k=>k/length);}
 class Builder {
   constructor(){this.data=[];}
   tri(a,b,c,color){const n=unit(cross(b.map((x,i)=>x-a[i]),c.map((x,i)=>x-a[i])));const t=rgb(color);for(const p of [a,b,c])this.data.push(...p,...n,...t);}
+  triSmooth(a,b,c,na,nb,nc,ca,cb,cc){
+    const ta=Array.isArray(ca)?ca:rgb(ca);
+    const tb=cb?(Array.isArray(cb)?cb:rgb(cb)):ta;
+    const tc=cc?(Array.isArray(cc)?cc:rgb(cc)):ta;
+    this.data.push(...a,...na,...ta,...b,...nb,...tb,...c,...nc,...tc);
+  }
   quad(a,b,c,d,color){this.tri(a,b,c,color);this.tri(a,c,d,color);}
   box(x,y,z,w,h,d,color,yaw=0){
     const s=Math.sin(yaw),c=Math.cos(yaw);
@@ -184,27 +190,61 @@ uniform int mode;
 out vec4 pixel;
 ${desertAtmosphere}
 float hash(vec2 v){return fract(sin(dot(v,vec2(23.14,91.7)))*4313.7);}
+vec2 hash22(vec2 p){
+  vec3 p3=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
+  p3+=dot(p3,p3.yzx+33.33);
+  return fract((p3.xx+p3.yz)*p3.zy);
+}
 float noise2(vec2 p){vec2 i=floor(p), f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+// Single-pass analytical value noise + exact (dx, dz) gradient for artifact-free procedural normal maps
+vec3 noiseGrad(vec2 p){
+  vec2 i=floor(p), f=fract(p);
+  vec2 u=f*f*(3.-2.*f);
+  vec2 du=6.*f*(1.-f);
+  float a=hash(i), b=hash(i+vec2(1.,0.)), c=hash(i+vec2(0.,1.)), d=hash(i+1.);
+  float k1=b-a, k2=c-a, k3=a-b-c+d;
+  return vec3(a+k1*u.x+k2*u.y+k3*u.x*u.y, du.x*(k1+k3*u.y), du.y*(k2+k3*u.x));
+}
 float fbm2(vec2 p){return noise2(p)*.58+noise2(p*2.07+vec2(3.7,1.9))*.28+noise2(p*4.19-vec2(1.4,5.2))*.14;}
+// Fast Voronoi cell-edge distance & analytical world-space bevel direction for Gobi dry-earth cracks
+vec4 dryEarthVoronoi(vec2 p){
+  vec2 n=floor(p), f=fract(p);
+  float md1=8., md2=8., id=0.;
+  vec2 mr1=vec2(0.), mr2=vec2(1.,0.);
+  for(int j=-1;j<=1;j++){
+    for(int i=-1;i<=1;i++){
+      vec2 g=vec2(float(i),float(j));
+      vec2 o=.14+.72*hash22(n+g);
+      vec2 r=g+o-f;
+      float d=dot(r,r);
+      if(d<md1){md2=md1;mr2=mr1;md1=d;mr1=r;id=o.x;}
+      else if(d<md2){md2=d;mr2=r;}
+    }
+  }
+  vec2 bevelDir=normalize(mr2-mr1+vec2(1e-5));
+  return vec4(sqrt(md2)-sqrt(md1),id,bevelDir);
+}
 void main(){
   if(mode==15){
-    float h=col.x,phase=col.y,flow=pos.x-time*7.8;
-    float cloud=noise2(vec2(flow*.105+phase,pos.z*.30+h*1.25));
-    float filaments=noise2(vec2(flow*.27+phase,h*4.8+pos.z*.38));
-    float core=.33+.15*sin(flow*.31+phase)+.10*(filaments-.5);
-    float vertical=(h-core)*4.3;
-    float plume=exp(-vertical*vertical)*smoothstep(0.,.12,h)*(1.-smoothstep(.74,1.,h));
-    float envelope=smoothstep(.22,.69,cloud)*(.46+.54*filaments);
+    float h=col.x,phase=col.y,flow=pos.x-time*8.4;
+    float cloud=noise2(vec2(flow*.10+phase,pos.z*.28+h*1.25));
+    float filaments=noise2(vec2(flow*.29+phase,h*5.1+pos.z*.36));
+    float wispDetail=noise2(vec2(flow*.56+phase*1.7,h*7.8-pos.z*.22));
+    float core=.31+.16*sin(flow*.31+phase)+.11*(filaments-.5);
+    float vertical=(h-core)*4.2;
+    float plume=exp(-vertical*vertical)*smoothstep(0.,.11,h)*(1.-smoothstep(.72,1.,h));
+    float envelope=smoothstep(.20,.68,cloud)*(.42+.42*filaments+.16*wispDetail);
     float range=length(pos.xz-eye.xz);
     float fade=smoothstep(1.3,4.5,range)*(1.-smoothstep(29.,55.,range));
-    float sunlit=smoothstep(.32,.70,filaments);
-    vec3 dustColor=mix(vec3(.52,.32,.17),vec3(1.78,1.22,.68),sunlit);
-    dustColor=mix(dustColor,mix(vec3(.18,.19,.28),vec3(.62,.58,.66),sunlit),smoothstep(.45,1.,tod));
+    float sunlit=smoothstep(.28,.68,filaments*.72+wispDetail*.28);
+    vec3 dustColor=mix(vec3(.56,.34,.18),vec3(1.88,1.30,.72),sunlit);
+    dustColor=mix(dustColor,mix(vec3(.18,.20,.30),vec3(.66,.62,.72),sunlit),smoothstep(.45,1.,tod));
     float incidence=abs(dot(normalize(norm),normalize(eye-pos)));
-    pixel=vec4(dustColor,sandWind*fade*plume*envelope*sandTransmission(range,sandWind,time)*(.38+.56*smoothstep(.025,.25,incidence)));
+    pixel=vec4(dustColor,sandWind*fade*plume*envelope*sandTransmission(range,sandWind,time)*(.40+.56*smoothstep(.025,.25,incidence)));
     return;
   }
   vec3 n=normalize(norm);if(!gl_FrontFacing)n=-n;
+  vec3 geomN=n;
   vec3 baseCol=col;
   float dusk=smoothstep(0.,.5,tod)*(1.-smoothstep(.5,1.,tod));
   float night=smoothstep(.45,1.,tod);
@@ -217,55 +257,147 @@ void main(){
   float gobiZone=1.-smoothstep(-388.,-320.,pos.z+zoneWarp*.9);
   float sandZone=(1.-snowZone)*(1.-gobiZone);
 
-  // Material classification from vertex color & slope for rich Journey micro-shading
+  // Material classification from vertex color & smooth slope
   float minC=min(baseCol.r,min(baseCol.g,baseCol.b));
   float maxC=max(baseCol.r,max(baseCol.g,baseCol.b));
-  float sat=maxC-minC;
-  float isSnowSurf=snowZone*smoothstep(.54,.72,minC)*smoothstep(.24,.50,n.y);
-  float isSandSurf=sandZone*smoothstep(.08,.22,baseCol.r-baseCol.b)*smoothstep(.26,.54,n.y);
-  // Bronze/brass only: strongly saturated warm hue with low blue; light gravel, sand & strata (b>.44) never qualify
-  float isBronze=smoothstep(.58,.72,baseCol.r)*smoothstep(.34,.46,baseCol.g)*(1.-smoothstep(.34,.43,baseCol.b))*smoothstep(.34,.44,baseCol.r-baseCol.b)*(1.-isSandSurf)*(1.-gobiZone*step(.0,n.y)*smoothstep(.7,.95,n.y));
+  float isSnowSurf=snowZone*smoothstep(.52,.70,minC)*smoothstep(.24,.50,geomN.y);
+  float isSandSurf=sandZone*smoothstep(.08,.22,baseCol.r-baseCol.b)*smoothstep(.24,.52,geomN.y);
+  float isGobiGround=gobiZone*smoothstep(.42,.74,geomN.y)*(1.-smoothstep(.76,.94,minC));
+  // Bronze/brass strictly on saturated low-blue metallic colors; terrain gravel/sand/strata never qualify
+  float isBronze=smoothstep(.58,.72,baseCol.r)*smoothstep(.34,.46,baseCol.g)*(1.-smoothstep(.34,.43,baseCol.b))*smoothstep(.34,.44,baseCol.r-baseCol.b)*(1.-isSandSurf)*(1.-gobiZone*step(.0,geomN.y)*smoothstep(.7,.95,geomN.y));
   float isVerdigris=smoothstep(.06,.16,baseCol.g-baseCol.r)*smoothstep(.04,.14,baseCol.b-baseCol.r)*(1.-smoothstep(.72,.92,maxC));
-  float isRockWall=(1.-smoothstep(.42,.80,n.y))*(1.-isBronze*.8);
+  float isRockWall=(1.-smoothstep(.44,.82,geomN.y))*(1.-isBronze*.85)*(1.-isSnowSurf*.85);
 
-  // Procedural world-space micro-normals & geological surface detail
-  float rippleMask=0.;
-  if(mode==0 && dist<56.){
-    float nearFade=1.-smoothstep(10.,52.,dist);
-    if(isSnowSurf>.12){
-      float w1=noise2(pos.xz*.42)*4.4;
-      float sastrugi=sin(pos.x*1.75+pos.z*.92+w1)*.7+sin(pos.x*3.6-pos.z*1.9+w1*1.4)*.3;
-      n=normalize(n+vec3(sastrugi*.075,0.,sastrugi*.048)*isSnowSurf*nearFade);
+  // Next-level Journey procedural world-space ground materials & derivative normal maps
+  float rippleCrest=0.;
+  float snowRidge=0.;
+  float gobiRough=0.;
+  float slopeBaseAO=1.;
+  if(mode==0){
+    float macroFade=1.-smoothstep(28.,92.,dist);
+    float nearFade=1.-smoothstep(9.,46.,dist);
+    float closeFade=1.-smoothstep(6.,28.,dist);
+
+    // 1. SNOWFIELD: Wind-sculpted sastrugi drifts, powder micro-grain & subtle windward ice-crust ridges
+    if(isSnowSurf>.10 && macroFade>.01){
+      vec3 swWarp=noiseGrad(pos.xz*.11);
+      // Sweeping asymmetric wind-packed snowdrifts (sastrugi)
+      vec2 driftDir=vec2(.84,.54);
+      float sPhase=dot(pos.xz,driftDir)*1.15+swWarp.x*3.6+sin(pos.z*.08)*.9;
+      float sWave=sin(sPhase)+.28*sin(2.*sPhase-.5);
+      float sDeriv=cos(sPhase)+.56*cos(2.*sPhase-.5);
+      vec2 sGrad=(driftDir*1.15+swWarp.yz*3.6)*sDeriv;
+      // Secondary wind-etched ripples + fine crisp powder grain
+      vec3 fineSnow=nearFade>.01?noiseGrad(pos.xz*2.4+vec2(swWarp.x*1.2)):vec3(.5,0.,0.);
+      vec3 microPow=closeFade>.01?noiseGrad(pos.xz*7.2):vec3(.5,0.,0.);
+      vec2 totalGrad=sGrad*.062*macroFade+fineSnow.yz*.055*nearFade+microPow.yz*.032*closeFade;
+      n=normalize(n+vec3(-totalGrad.x,0.,-totalGrad.y)*isSnowSurf);
+      snowRidge=smoothstep(.15,.85,sWave*.5+.5)*isSnowSurf*macroFade;
+      // Subtle icy-cerulean hollow tint vs sunlit powdery cream ridge
+      vec3 snowMicro=mix(vec3(.92,.97,1.04),vec3(1.03,1.02,1.00),smoothstep(-.6,.75,sWave)*.65+fineSnow.x*.35);
+      baseCol*=mix(vec3(1.),snowMicro,isSnowSurf*(.55*macroFade+.25*nearFade));
     }
-    if(isSandSurf>.12){
-      // Journey-style wind-rippled anisotropic dune micro-normals
-      float warp=fbm2(pos.xz*.28)*4.8;
-      float r1=pos.x*5.8+pos.z*2.55+warp;
-      float r2=pos.x*11.4+pos.z*4.8-warp*.65;
-      float crest=cos(r1)*.78+cos(r2)*.22;
-      float trough=sin(r1)*.5+.5;
-      rippleMask=trough*isSandSurf*nearFade;
-      vec2 windGrad=vec2(crest*.155,crest*.072);
-      n=normalize(n+vec3(windGrad.x,0.,windGrad.y)*isSandSurf*nearFade);
-      baseCol*=mix(.955,1.045,trough*isSandSurf*nearFade);
+
+    // 2. DESERT SAND: Organic two-scale domain-warped curved wind ripples (zero parallel-stripe look!)
+    if(isSandSurf>.10 && macroFade>.01){
+      vec3 wMacro=noiseGrad(pos.xz*.075+vec2(2.3,-1.7));
+      // Broad sweeping sand swells bending with the dune wind
+      vec2 broadDir=vec2(.76,.65);
+      float bPhase=dot(pos.xz,broadDir)*.62+wMacro.x*4.4+sin(pos.x*.055-pos.z*.045)*1.5;
+      float bWave=sin(bPhase)+.24*sin(2.*bPhase-.65);
+      float bDeriv=cos(bPhase)+.48*cos(2.*bPhase-.65);
+      vec2 bGrad=(broadDir*.62+wMacro.yz*4.4)*bDeriv*.078*macroFade;
+
+      // Fine organic branching wind-ripples with asymmetric sunlit/slip-face profile
+      vec2 rGrad=vec2(0.);
+      float rTrough=.5;
+      if(nearFade>.01){
+        vec3 wFine=noiseGrad(pos.xz*.34+vec2(wMacro.x*1.8,-wMacro.x*1.4));
+        // Gently curve ripple angle across the basin so ripples sweep organically
+        float ang=.46+.34*sin(pos.z*.032+wMacro.x*1.8);
+        vec2 rDir=vec2(cos(ang),sin(ang));
+        float rPhase=dot(pos.xz,rDir)*3.85+wMacro.x*6.2+wFine.x*3.4;
+        float rWave=sin(rPhase)+.32*sin(2.*rPhase-.58);
+        float rDeriv=cos(rPhase)+.64*cos(2.*rPhase-.58);
+        // Distance-smooth anti-aliasing attenuation for crisp, Moire-free ripples
+        float rippleAA=nearFade*(1.-smoothstep(18.,44.,dist));
+        vec2 dp=rDir*3.85+wMacro.yz*6.2+wFine.yz*3.4;
+        rGrad=dp*(rDeriv*.028*rippleAA);
+        rTrough=rWave*.5+.5;
+        rippleCrest=smoothstep(.2,.85,rTrough)*isSandSurf*rippleAA;
+        // Subtle warm golden crest vs richer apricot slip-trough micro-albedo
+        baseCol*=mix(vec3(.96,.91,.87),vec3(1.05,1.02,.96),mix(.5,rTrough,rippleAA*.85));
+      }
+      // Subtle micro-grain wind sand texture very close to feet
+      vec2 gGrad=closeFade>.01?noiseGrad(pos.xz*9.5).yz*.024*closeFade:vec2(0.);
+      vec2 sandGrad=bGrad+rGrad+gGrad;
+      n=normalize(n+vec3(-sandGrad.x,0.,-sandGrad.y)*isSandSurf);
+      baseCol*=mix(.965,1.035,smoothstep(-.7,.8,bWave)*macroFade*isSandSurf);
     }
-    if(gobiZone>.2 && n.y>.42){
-      float p1=(noise2(pos.xz*6.4)-.5)*.16;
-      float p2=(noise2(pos.xz*6.4+vec2(4.1,1.7))-.5)*.16;
-      float dustPlate=(noise2(pos.xz*1.4)-.5)*.08;
-      n=normalize(n+vec3(p1+dustPlate,0.,p2-dustPlate)*gobiZone*nearFade);
+
+    // 3. GOBI GROUND: Desert-pavement gravel, wind-blown dust drifts & cracked dry alkali riverbed
+    if(isGobiGround>.10 && macroFade>.01){
+      vec3 gMacro=noiseGrad(pos.xz*.095-vec2(1.4,3.2));
+      // Wind-blown golden ochre sand drifts resting in shallow Gobi hollows
+      float driftPatch=smoothstep(.46,.80,gMacro.x*.72+noise2(pos.xz*.26)*.28);
+      vec3 blownTint=mix(vec3(1.),vec3(1.12,1.04,.92),driftPatch*macroFade*.65);
+      baseCol*=blownTint;
+
+      if(nearFade>.01){
+        // Multi-scale desert-pavement gravel & scattered pebbles
+        vec3 cobble=noiseGrad(pos.xz*2.15);
+        vec3 pebble=noiseGrad(pos.xz*5.8+vec2(4.1,1.7));
+        float grit=closeFade>.01?noise2(pos.xz*14.5):.5;
+        float gravelMask=(1.-driftPatch*.65)*isGobiGround;
+        vec2 gravGrad=(cobble.yz*.058+pebble.yz*.068)*nearFade*gravelMask+gMacro.yz*.035*macroFade;
+        n=normalize(n+vec3(-gravGrad.x,0.,-gravGrad.y));
+        // Pebble mineral speckle variation (slate grey, ochre, iron-rust stones)
+        float stoneSpot=smoothstep(.60,.88,pebble.x);
+        vec3 stoneCol=mix(vec3(.86,.82,.80),vec3(1.12,1.02,.92),step(.5,cobble.x));
+        baseCol*=mix(vec3(1.),stoneCol,stoneSpot*gravelMask*nearFade*.55);
+        baseCol*=1.+(grit-.5)*.085*gravelMask*closeFade;
+        gobiRough=gravelMask*nearFade;
+
+        // Cracked dry earth / sun-baked alkali silt on flat basin floor, altar flats & dry Oasis Spring
+        float nearSpring=1.-smoothstep(5.,38.,length(pos.xz-vec2(-10.,-508.)));
+        float nearAltar=1.-smoothstep(6.,28.,length(pos.xz-vec2(-8.5,-459.)));
+        float flatBasin=smoothstep(.86,.985,geomN.y);
+        float crackZone=clamp((flatBasin*.62+nearSpring*.72+nearAltar*.48)*(1.-driftPatch*.75),0.,1.)*isGobiGround*closeFade;
+        if(crackZone>.08){
+          vec2 cUv=pos.xz*1.38+vec2(gMacro.x*.55,-gMacro.x*.42);
+          vec4 vor=dryEarthVoronoi(cUv);
+          float crackLine=1.-smoothstep(.022,.088,vor.x);
+          float plateEdge=smoothstep(.05,.22,vor.x);
+          float lipBevel=smoothstep(.018,.075,vor.x)*(1.-smoothstep(.075,.19,vor.x));
+          // Sun-bleached pale alkali plate interior + deep dark terracotta-umber desiccation cracks
+          vec3 alkaliCol=mix(vec3(.68,.56,.50),vec3(1.07,1.04,.97),plateEdge*(.75+.25*vor.y));
+          baseCol*=mix(vec3(1.),alkaliCol,crackZone*(.38+.62*crackLine));
+          // Analytical world-space bevel along dry-earth crack lips (zero screen-space quad artifacts)
+          n=normalize(n+vec3(vor.z,0.,vor.w)*lipBevel*crackZone*.28);
+        }
+      }
     }
-    if(isRockWall>.15){
-      // Stratified sandstone & weathered cliff banding
-      float strataWarp=fbm2(pos.xz*.11)*2.8+sin(pos.x*.18-pos.z*.14)*.55;
-      float strataCoord=pos.y*2.35+strataWarp;
-      float band=sin(strataCoord)*.55+sin(strataCoord*2.4+1.1)*.30+sin(strataCoord*5.1)*.15;
-      float bandTint=smoothstep(-.6,.75,band);
-      float canyonMask=max(gobiZone,sandZone*.75)*(1.-snowZone*.7);
-      vec3 strataWarm=mix(vec3(.88,.82,.80),vec3(1.09,1.03,.95),bandTint);
-      baseCol*=mix(vec3(1.),strataWarm,isRockWall*(.45+.55*canyonMask)*nearFade);
-      float groove=cos(strataCoord)*.085*isRockWall*nearFade;
-      n=normalize(n+vec3(0.,groove,0.));
+
+    // 4. CANYON WALLS & MESAS: Crisp triplanar-like sedimentary sandstone strata & erosion rills
+    if(isRockWall>.10){
+      float wallFade=1.-smoothstep(45.,220.,dist);
+      float strataWarp=fbm2(pos.xz*.095)*2.9+sin(pos.x*.14-pos.z*.11)*.65;
+      float yCoord=pos.y*1.95+strataWarp;
+      // Macro mineral strata + crisp thin shale laminations
+      float sMacro=sin(yCoord)*.55+sin(yCoord*2.35+1.1)*.30+sin(yCoord*4.9-.7)*.15;
+      float sFine=nearFade>.01?sin(yCoord*7.5+noise2(pos.xz*.45)*2.2):0.;
+      float canyonMask=max(gobiZone,sandZone*.82)*(1.-snowZone*.75);
+      vec3 strataLow=mix(vec3(.82,.78,.82),vec3(.84,.72,.68),canyonMask);
+      vec3 strataHigh=mix(vec3(1.06,1.04,1.02),vec3(1.12,1.03,.92),canyonMask);
+      float bandT=smoothstep(-.65,.78,sMacro);
+      baseCol*=mix(vec3(1.),mix(strataLow,strataHigh,bandT)*(1.+sFine*.045*nearFade),isRockWall*(.45+.55*canyonMask)*wallFade);
+      // Vertical wind/water erosion rills along rock faces (triplanar horizontal coord = x+z)
+      vec3 rill=nearFade>.01?noiseGrad(vec2((pos.x+pos.z)*.48,pos.y*.14)):vec3(.5,0.,0.);
+      float groove=(cos(yCoord)*.11+cos(yCoord*2.35+1.1)*.055)*isRockWall*wallFade;
+      vec3 wallPerturb=vec3(rill.y*.065*nearFade,groove,rill.z*.045*nearFade);
+      n=normalize(n+wallPerturb*isRockWall);
+      // Subtle ambient occlusion darkening where steep slopes meet the basin floor
+      slopeBaseAO=1.-.14*smoothstep(.25,.75,isRockWall)*smoothstep(.35,.75,geomN.y);
     }
   }
 
@@ -299,27 +431,27 @@ void main(){
     }
   }
 
-  // Painterly Journey hemisphere GI: warm sun key + cool colored shadows + sky/ground bounce
+  // Painterly Journey hemisphere GI: warm sun key + cool colored shadows + warm desert bounce
   vec3 skyFill=mix(vec3(.50,.62,.84),vec3(.48,.68,.88),snowZone);
   skyFill=mix(skyFill,vec3(.52,.50,.76),gobiZone);
   skyFill=mix(skyFill,vec3(.64,.42,.50),dusk*.65);
   skyFill=mix(skyFill,vec3(.12,.19,.36),night);
 
-  vec3 groundBounce=mix(vec3(.52,.36,.24),vec3(.34,.48,.62),snowZone);
-  groundBounce=mix(groundBounce,vec3(.44,.30,.28),gobiZone);
-  groundBounce=mix(groundBounce,vec3(.48,.26,.22),dusk*.55);
+  vec3 groundBounce=mix(vec3(.58,.38,.22),vec3(.34,.48,.62),snowZone);
+  groundBounce=mix(groundBounce,vec3(.46,.30,.26),gobiZone);
+  groundBounce=mix(groundBounce,vec3(.52,.28,.20),dusk*.55);
   groundBounce=mix(groundBounce,vec3(.07,.10,.18),night);
 
   vec3 hemi=mix(groundBounce,skyFill,n.y*.5+.5);
 
-  vec3 sunTint=mix(vec3(.92,.68,.40),vec3(.78,.76,.68),snowZone);
+  vec3 sunTint=mix(vec3(.94,.68,.38),vec3(.80,.78,.70),snowZone);
   sunTint=mix(sunTint,vec3(.96,.62,.38),gobiZone*.45);
   sunTint=mix(sunTint,vec3(1.18,.58,.28),dusk*.78);
   sunTint=mix(sunTint,vec3(.24,.34,.56),night);
 
-  // Colored atmospheric shadow tint (cerulean on snow, plum-violet on desert, deep indigo in Gobi)
-  vec3 shadowTint=mix(vec3(.62,.50,.66),vec3(.48,.64,.88),snowZone);
-  shadowTint=mix(shadowTint,vec3(.52,.46,.68),gobiZone);
+  // Colored atmospheric shadow tint (glacial cerulean on snow, warm violet-plum on desert, deep indigo in Gobi)
+  vec3 shadowTint=mix(vec3(.66,.48,.58),vec3(.44,.64,.90),snowZone);
+  shadowTint=mix(shadowTint,vec3(.52,.44,.64),gobiZone);
   shadowTint=mix(shadowTint,vec3(.44,.48,.68),night);
   vec3 shadowMix=mix(shadowTint,vec3(1.),dirShadow);
 
@@ -333,26 +465,39 @@ void main(){
   rimTint=mix(rimTint,vec3(.26,.44,.76),night);
 
   vec3 lit=hemi*.86*mix(vec3(.76,.80,.92),vec3(1.),dirShadow*.5+.5)+sunTint*wrapLight*shadowMix;
-  vec3 color=baseCol*lit+rimTint*rim*(mode==6?.82:.48)*mix(.38,1.,dirShadow);
+  vec3 color=baseCol*lit*slopeBaseAO+rimTint*rim*(mode==6?.82:.44*(1.-isGobiGround*.55))*mix(.38,1.,dirShadow);
 
   // Biome-specific Journey surface physics
   if(mode==0){
-    // Snow: soft icy blue subsurface shadow glow + sunlit forward translucency
-    if(isSnowSurf>.12){
-      float sss=pow(clamp(dot(-viewDir,sunDir),0.,1.),2.6);
+    // Snow: translucent glacial-blue subsurface scatter in shadows & rims + windward ice-crust sheen
+    if(isSnowSurf>.10){
+      float sss=pow(clamp(dot(-viewDir,sunDir),0.,1.),2.4);
+      float rimIce=pow(1.-ndv,2.8)*(.35+.65*wrapLight);
       float coolShade=(1.-sharpLight*dirShadow)*isSnowSurf;
-      color+=vec3(.12,.34,.54)*sss*isSnowSurf*(.40+.60*wrapLight)*dirShadow*(1.-night*.65);
-      color=mix(color,color*vec3(.82,.94,1.12),coolShade*.45*(1.-night*.4));
+      color+=vec3(.14,.38,.60)*sss*isSnowSurf*(.40+.60*wrapLight)*dirShadow*(1.-night*.62);
+      color+=vec3(.18,.44,.68)*rimIce*isSnowSurf*(.35+.35*night);
+      color=mix(color,color*vec3(.80,.93,1.14),coolShade*.50*(1.-night*.35));
+      // Subtle glossy ice-crust sheen on sunlit windward sastrugi ridges
+      float iceCrust=pow(ndh,28.)*snowRidge*dirShadow*(1.-night*.75);
+      color+=vec3(.42,.62,.82)*iceCrust*.55;
     }
-    // Sand: Journey warm golden velvet sheen + grazing sunlit dune luminescence
-    if(isSandSurf>.12){
-      float velvet=pow(1.-ndv,2.1)*(.35+.65*wrapLight)*dirShadow;
-      float forwardSheen=pow(clamp(dot(viewDir,-sunDir),0.,1.),2.0)*pow(1.-ndv,1.6);
-      vec3 sandSheenCol=mix(vec3(.42,.26,.11),vec3(.58,.28,.12),dusk);
-      color+=sandSheenCol*(velvet*.42+forwardSheen*.34)*isSandSurf*(1.-night*.82);
-      // Warm golden specular ribbon along wind-rippled dune crests
-      float anisoSpec=pow(ndh,14.)*(.40+.60*rippleMask)*isSandSurf*dirShadow*(.55+.45*noise2(pos.xz*1.7));
-      color+=vec3(.40,.28,.12)*min(anisoSpec,.55)*(1.-night*.85);
+    // Sand: Journey golden-apricot velvet grazing sheen + warm bounced shadow fill + soft ripple highlight
+    if(isSandSurf>.10){
+      float velvet=pow(1.-ndv,2.15)*(.35+.65*wrapLight)*dirShadow;
+      float forwardSheen=pow(clamp(dot(viewDir,-sunDir),0.,1.),2.0)*pow(1.-ndv,1.65);
+      vec3 sandSheenCol=mix(vec3(.48,.28,.11),vec3(.66,.30,.12),dusk);
+      color+=sandSheenCol*(velvet*.44+forwardSheen*.34)*isSandSurf*(1.-night*.82);
+      // Warm orange-apricot bounced light inside shaded dune troughs so shadows glow like Journey
+      float sandShade=(1.-sharpLight*dirShadow)*isSandSurf*(1.-night*.85);
+      color+=vec3(.14,.065,.028)*sandShade;
+      // Soft noise-modulated sunlit ripple crest sheen (smooth normal, clamped)
+      float anisoSpec=pow(ndh,16.)*(.38+.62*rippleCrest)*isSandSurf*dirShadow*(.65+.35*noise2(pos.xz*1.4));
+      color+=vec3(.46,.32,.14)*min(anisoSpec,.52)*(1.-night*.85);
+    }
+    // Gobi gravel subtle sunlit mineral dry-stone roughness micro-sheen (clamped, zero flat-face artifacts)
+    if(gobiRough>.10){
+      float drySpec=pow(ndh,20.)*gobiRough*dirShadow*(1.-night*.82)*(.4+.6*noise2(pos.xz*3.8));
+      color+=vec3(.20,.15,.11)*min(drySpec,.24);
     }
     // Weathered Bronze / Brass & Verdigris metallic specular + sky reflection
     if(isBronze>.15 || isVerdigris>.2){
@@ -386,31 +531,35 @@ void main(){
   }
 
   // Subtle world-space surface grain
-  float textureScale=mix(.034,.012,smoothstep(18.,95.,dist));
+  float textureScale=mix(.028,.010,smoothstep(18.,95.,dist));
   color+=textureScale*(noise2(pos.xz*2.1+pos.y*.45)-.5);
 
-  // Journey signature micro-glitter: crystalline snow diamonds & sparkling desert quartz grains
-  if(mode==0 && n.y>.34 && sharpLight>.16 && dist<44. && dirShadow>.42){
-    float sparkleFade=(1.-smoothstep(24.,44.,dist))*(1.-night*.72)*dirShadow;
-    vec2 cell1=pos.xz*10.5+vec2(pos.y*2.1);
-    vec2 fp1=fract(cell1)-.5;
-    float sp1=hash(floor(cell1));
-    float dot1=1.-smoothstep(0.,.30,length(fp1));
-    // View-angle grazing micro-facet response so sparkles dance organically as camera moves
-    vec3 facetN=normalize(n+vec3(fract(sp1*17.3)-.5,0.,fract(sp1*31.7)-.5)*.45);
-    float facetSpec=pow(max(0.,dot(reflect(-sunDir,facetN),viewDir)),18.);
-    float twinkle1=.55+.45*sin(time*2.6+sp1*19.7);
-    float glint1=smoothstep(.90,1.,sp1)*dot1*(.35*pow(ndh,10.)+.85*facetSpec)*twinkle1*sparkleFade;
+  // Journey signature micro-glitter: crisp snow diamond crystals & sunlit desert quartz sparkles
+  if(mode==0 && geomN.y>.34 && sharpLight>.14 && dist<42. && dirShadow>.40){
+    float sparkleFade=(1.-smoothstep(22.,42.,dist))*(1.-night*.74)*dirShadow;
+    // Scale 1: Crisp dancing micro-facets shifted slightly by view direction for genuine sparkle parallax
+    vec2 cell1=pos.xz*12.5+vec2(pos.y*2.3);
+    vec2 id1=floor(cell1);
+    vec2 h1=hash22(id1);
+    vec2 fp1=fract(cell1)-(.25+.5*h1);
+    float dot1=1.-smoothstep(0.,.24,length(fp1));
+    vec3 facetN1=normalize(n+vec3(h1.x-.5,0.,h1.y-.5)*.58);
+    float spec1=pow(max(0.,dot(reflect(-sunDir,facetN1),viewDir)),22.);
+    float twinkle1=.55+.45*sin(time*2.9+h1.x*31.4);
+    float glint1=smoothstep(.84,1.,h1.y)*dot1*(.28*pow(ndh,12.)+.92*spec1)*twinkle1*sparkleFade;
 
-    vec2 cell2=pos.xz*19.0+vec2(7.3,3.1);
-    float sp2=hash(floor(cell2));
-    float dot2=1.-smoothstep(0.,.28,length(fract(cell2)-.5));
-    float glint2=smoothstep(.935,1.,sp2)*dot2*pow(ndh,14.)*(.5+.5*sin(time*3.8+sp2*29.))*sparkleFade;
+    // Scale 2: Fine pinpoints of glittering diamond/quartz micro-grains
+    vec2 cell2=pos.xz*22.5+vec2(7.3,3.1);
+    vec2 h2=hash22(floor(cell2));
+    float dot2=1.-smoothstep(0.,.22,length(fract(cell2)-(.28+.44*h2)));
+    float glint2=smoothstep(.88,1.,h2.x)*dot2*pow(ndh,14.)*(.5+.5*sin(time*4.1+h2.y*43.))*sparkleFade;
 
-    if(isSnowSurf>.25){
-      color+=vec3(.72,.94,1.28)*(glint1*.92+glint2*.75)*isSnowSurf;
-    }else if(isSandSurf>.25){
-      color+=vec3(1.32,1.04,.58)*(glint1*.78+glint2*.64)*isSandSurf;
+    if(isSnowSurf>.22){
+      vec3 prism=mix(vec3(.72,.96,1.38),vec3(1.22,1.18,1.34),h1.x);
+      color+=prism*min(glint1*1.15+glint2*.95,1.65)*isSnowSurf;
+    }else if(isSandSurf>.22){
+      vec3 quartz=mix(vec3(1.42,1.08,.56),vec3(1.38,1.22,.82),h1.x);
+      color+=quartz*min(glint1*1.02+glint2*.82,1.45)*isSandSurf;
     }
   }
 
@@ -424,7 +573,7 @@ void main(){
       float contact=1.-smoothstep(.035,.24,length(pos.xz-feet[i].xz));
       shade+=.32*contact*(1.-smoothstep(.04,.34,abs(pos.y-feet[i].y)));
     }
-    float receiver=(1.-smoothstep(.25,.68,abs(pos.y-shadowY)))*smoothstep(.12,.65,n.y);
+    float receiver=(1.-smoothstep(.25,.68,abs(pos.y-shadowY)))*smoothstep(.12,.65,geomN.y);
     color*=mix(vec3(1.),vec3(.56,.64,.82),min(shade,.62)*receiver);
   }
 
@@ -487,7 +636,6 @@ void main(){
     float fres=pow(1.-abs(dot(n,viewDir)),1.85);
     bool isIceCrystal=(mode==2 && baseCol.b>baseCol.r+.07);
     if(isIceCrystal){
-      // Translucent-style glacial crystal ice seal with sharp cyan-white specular & internal frost glow
       float iceSpec=pow(ndh,42.)*dirShadow;
       float iceInner=.5+.5*sin(pos.y*3.2+pos.x*2.4+time*1.4);
       vec3 iceRefl=mix(vec3(.34,.72,.96),vec3(.88,.98,1.25),fres);
@@ -579,7 +727,6 @@ void main(){
   float gobiCam=smoothstep(320.,390.,-eye.z);
   vec3 rayDir=normalize(pos-eye);
   vec3 mist=biomeHorizonColor(desert,gobiCam,haze,dusk,night);
-  // Warm golden solar in-scattering when looking toward the sun through the mist
   float sunScatter=pow(max(0.,dot(rayDir,skySunDir)),4.5)*(1.-night);
   vec3 scatterTint=mix(vec3(.30,.24,.18),vec3(.56,.34,.14),max(desert,gobiCam*.8));
   scatterTint=mix(scatterTint,vec3(.68,.28,.12),dusk*.85);
@@ -591,7 +738,6 @@ void main(){
 
   vec2 windCoordinates=vec2(pos.x*.28+pos.z*.065,(pos.z-time*8.)*.10);
   float gust=smoothstep(.32,.78,noise2(windCoordinates));
-  // Height-based exponential density: valleys hold soft atmospheric mist while tall spires & peaks stay readable
   float relY=max(0.,pos.y-min(eye.y,traveler.y)-4.);
   float heightAtten=mix(.58,1.,exp(-relY*.022));
   float baseFogRate=mix(.00165,.00195,desert);
@@ -606,7 +752,7 @@ void main(){
     float low=1.-smoothstep(1.2,6.0,pos.y-floorY);
     float blown=sandWind*low*bands;
     vec3 grit=mix(vec3(.84,.58,.32),vec3(.20,.20,.26),night);
-    if(mode==0)color=mix(color,grit,blown*.23*max(0.,n.y));
+    if(mode==0)color=mix(color,grit,blown*.23*max(0.,geomN.y));
     color=mix(color,grit,blown*smoothstep(5.,36.,dist)*.23);
   }
   if(mode==6){
@@ -669,7 +815,6 @@ ${desertAtmosphere}
 float hash(vec2 v){return fract(sin(dot(v,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 float fbm(vec2 p){return noise(p)*.54+noise(p*2.07+3.1)*.29+noise(p*4.13+7.4)*.17;}
-// Henyey-Greenstein Mie phase approximation for Journey golden solar aura
 float miePhase(float cosTheta,float g){
   float g2=g*g;
   return (1.-g2)/(4.*3.14159*pow(max(.08,1.+g2-2.*g*cosTheta),1.5));
@@ -681,7 +826,6 @@ void main(){
   float sand=smoothstep(108.,170.,-eye.z);
   float gobi=smoothstep(320.,390.,-eye.z);
 
-  // Journey-inspired biome atmospheric palettes (Rayleigh sky dome + warm/cool horizon band)
   vec3 horizon=biomeHorizonColor(sand,gobi,haze*.35,dusk,night);
 
   vec3 midSky=mix(vec3(.44,.68,.88),vec3(.62,.72,.84),sand);
@@ -698,14 +842,12 @@ void main(){
   vec3 c=mix(horizon,midSky,smoothstep(0.,.24,elev));
   c=mix(c,zenith,smoothstep(.16,.82,elev));
 
-  // Soft poetic atmospheric glow band hugging the horizon
   float horizonBand=exp(-abs(d.y)*11.5);
   vec3 bandCol=mix(vec3(.14,.18,.22),vec3(.36,.22,.10),max(sand,gobi*.8));
   bandCol=mix(bandCol,vec3(.48,.20,.08),dusk);
   bandCol=mix(bandCol,vec3(.04,.08,.16),night);
   c+=bandCol*horizonBand*(1.-haze*.45);
 
-  // Solar disc with physical-inspired Mie forward-scattering golden aura
   vec3 sun=normalize(mix(vec3(-.44,.29,-.78),vec3(-.68,.09,-.72),dusk));
   float cosSun=dot(d,sun);
   float dotSun=max(0.,cosSun);
@@ -719,23 +861,18 @@ void main(){
            +vec3(2.85,2.30,1.52)*smoothstep(.9984,.99955,dotSun);
   c+=aura*dayVis;
 
-  // Horizon sunset / desert golden rim light beneath the sun
   float sunAzimuth=max(0.,dot(normalize(vec2(d.x,d.z)+vec2(1e-5)),normalize(vec2(sun.x,sun.z))));
   c+=mix(vec3(.36,.22,.10),vec3(.62,.28,.10),dusk)*pow(sunAzimuth,3.5)*exp(-abs(d.y)*6.2)*dayVis*(.35+.65*max(sand,dusk));
 
-  // Silvery-sapphire Moon & soft lunar halo at night
   vec3 moon=normalize(vec3(.32,.48,-.78));
   float dotMoon=max(0.,dot(d,moon));
   c+=(vec3(.16,.28,.52)*pow(dotMoon,7.)+vec3(.42,.58,.86)*pow(dotMoon,38.)+vec3(1.85,2.05,2.35)*smoothstep(.9987,.9996,dotMoon))*night;
 
-  // Layered stylized painted clouds with silver-gold sun-edge forward scattering
   if(d.y>.02){
     float horizonFade=smoothstep(.02,.22,d.y);
-    // Layer 1: High-altitude soft sculpted Journey cloud bands
     vec2 uv1=d.xz/(d.y+.20)*1.18+vec2(time*.009,time*.0045);
     float n1=fbm(uv1+vec2(fbm(uv1*.65)*.45,0.));
     float cl1=smoothstep(.45,.80,n1);
-    // Layer 2: Higher wispy silk cirrus streaks
     vec2 uv2=d.xz/(d.y+.34)*2.15+vec2(time*.016,-time*.007);
     float cl2=smoothstep(.54,.86,fbm(uv2*vec2(1.6,.75)))*.52;
 
@@ -745,7 +882,6 @@ void main(){
     cloudLit=mix(cloudLit,vec3(.24,.34,.56),night*.82);
     cloudShade=mix(cloudShade,vec3(.09,.14,.28),night*.88);
 
-    // Light the sun-facing density gradient for painterly volume
     float densityLit=smoothstep(.42,.82,fbm(uv1+sun.xz*.09));
     vec3 col1=mix(cloudShade,cloudLit,clamp(.45+.55*(1.-densityLit)+silverLining*.55,0.,1.));
     col1+=vec3(.78,.46,.18)*pow(dotSun,10.)*(1.-cl1*.55)*dayVis*.45;
@@ -754,7 +890,6 @@ void main(){
     c=mix(c,col1,cl1*horizonFade*.48*vis);
     c=mix(c,cloudLit,cl2*horizonFade*.28*vis);
 
-    // Multi-curtain shimmering Northern Aurora over the Snowfield at night
     if(night>.12){
       float snowBias=1.-sand*.62;
       float northness=(1.-smoothstep(-.58,.42,d.z))*snowBias;
@@ -775,7 +910,6 @@ void main(){
     }
   }
 
-  // Luminous 3D twinkling starfield + dust-laned Milky Way arch at night
   if(d.y>.015){
     float skyMask=smoothstep(.015,.20,d.y)*(1.-haze*.82);
     vec3 sd1=d*145.;
@@ -797,7 +931,6 @@ void main(){
       c+=vec3(.88,.95,1.12)*star2*tw2*smoothstep(.04,.28,d.y)*(1.-haze*.82)*night*.92;
     }
     if(night>.14){
-      // Arching Milky Way galactic band with subtle dark dust rifts
       float mwAxis=d.x*.66-d.z*.42+d.y*.18-.14;
       float coreBand=exp(-pow(mwAxis*3.4,2.));
       float wideGlow=exp(-pow(mwAxis*1.55,2.))*.42;
@@ -820,7 +953,7 @@ const dustVert=`#version 300 es
 precision highp float;
 uniform vec3 eye,forward,right,up,traveler;uniform vec2 lens;uniform float time,haze,dpr,sandWind;
 uniform vec3 sandPlane;
-out float opacity,isSnow,isMote,motePhase,isSalt,isWisp;
+out float opacity,isSnow,isMote,motePhase,isSalt,isWisp,isGroundDrift;
 out vec2 grainAxis;
 float rand(float x){return fract(sin(x)*4375.5453);}
 ${cameraDepth}
@@ -830,22 +963,26 @@ void main(){
   isMote=step(.74+.22*sandWind,fract(id*.381966));
   isSalt=(1.-isMote)*step(.54-.31*sandWind,fract(id*.618034));
   float dw=sandWind*(1.-isSnow);
-  isWisp=isSalt*step(mix(.945,.90,dw),rand(id*1.81))*sandWind;
+  // Ground-skimming snow-drift wisps & sunlit sand-streamers even in calm winds
+  float groundRibbon=isSalt*step(.88,rand(id*2.47))*(1.-sandWind*.5);
+  isGroundDrift=groundRibbon;
+  isWisp=max(isSalt*step(mix(.945,.90,dw),rand(id*1.81))*sandWind,groundRibbon*.72);
   motePhase=id*1.73;
   vec3 seed=vec3(rand(id*1.3),rand(id*5.76+7.),rand(id*9.14+2.))*vec3(22,11,22);
   vec3 drift=mix(vec3(1.6+haze*2.4,-.15,.45+haze*6.5),vec3(.55,-.65,.28),isSnow);
-  vec3 saltDrift=mix(vec3(2.2+haze*4.2,sin(time*3.4+id)*.35,1.4+haze*11.),vec3(1.5,.08*sin(time*4.+id),1.1),isSnow);
+  vec3 saltDrift=mix(vec3(3.1+haze*4.2,sin(time*3.2+id)*.24,1.5+haze*11.),vec3(2.4,.06*sin(time*3.6+id),1.4),isSnow);
   vec3 moteDrift=vec3(sin(time*.35+id)*.22,.28+.15*rand(id*3.1),cos(time*.28+id)*.22);
   vec3 speed=mix(mix(drift,saltDrift,isSalt),moteDrift,isMote);
-  const vec3 crosswind=vec3(7.8,0.,.9);
-  vec2 projected=vec2(dot(crosswind,right)*lens.x,-dot(crosswind,up)*lens.y);
+  vec3 windVec=mix(vec3(7.8,0.,.9),vec3(3.2,0.,1.7),isSnow*(1.-sandWind));
+  vec2 projected=vec2(dot(windVec,right)*lens.x,-dot(windVec,up)*lens.y);
   grainAxis=projected/max(.3,length(projected));
-  speed=mix(speed,crosswind*(.8+.35*rand(id*2.2)),sandWind*(1.-isMote));
+  speed=mix(speed,vec3(7.8,0.,.9)*(.8+.35*rand(id*2.2)),sandWind*(1.-isMote));
   vec3 anchor=eye+forward*(3.8*dw);
   vec3 wrap=mod(seed+speed*time-anchor,vec3(22,11,22))-vec3(11,5.5,11);
   vec3 rel=wrap+(anchor-eye);
   if(isSalt>.5){
-    rel.y=(traveler.y-eye.y)+.12+rand(id*4.13)*1.65-.25;
+    float lowSkim=mix(.12+rand(id*4.13)*1.55-.20,.08+rand(id*4.13)*.52,groundRibbon);
+    rel.y=(traveler.y-eye.y)+lowSkim;
   }
   float floorY=sandPlane.z+dot(eye.xz+rel.xz-traveler.xz,sandPlane.xy);
   float skim=.12+rand(id*4.13)*.94+abs(sin(time*2.8+id))*.21;
@@ -853,14 +990,14 @@ void main(){
   rel.y=mix(rel.y,floorY-eye.y+skim+loft,sandWind*(1.-isMote));
   float z=dot(rel,forward);
   gl_Position=vec4(dot(rel,right)*lens.x,dot(rel,up)*lens.y,cameraDepth(z),z);
-  float baseSize=mix(mix(5.2,6.4,isSalt),13.5,isMote)*(1.-.35*haze*isMote);
-  baseSize+=dw*isSalt*(28.+18.*rand(id*7.1));
-  gl_PointSize=clamp((baseSize+isWisp*175.)/max(z,1.),1.4,11.+isSalt*dw*10.+isWisp*64.)*dpr;
+  float baseSize=mix(mix(5.2,6.8,isSalt),13.5,isMote)*(1.-.35*haze*isMote);
+  baseSize+=dw*isSalt*(28.+18.*rand(id*7.1))+groundRibbon*92.;
+  gl_PointSize=clamp((baseSize+isWisp*175.)/max(z,1.),1.4,11.+isSalt*dw*10.+isWisp*68.)*dpr;
   vec3 sight=traveler+vec3(0.,1.,0.)-eye;
   float along=clamp(dot(rel,sight)/max(.01,dot(sight,sight)),0.,1.);
   float clearView=smoothstep(.45,1.4,length(rel-along*sight));
   float twinkle=mix(.82+.18*sin(time*3.1+motePhase),.55+.45*sin(time*2.4+motePhase),isMote);
-  float saltVis=(.22*isSnow+.24*(1.-isSnow)+.58*haze)*isSalt;
+  float saltVis=(.24*isSnow+.26*(1.-isSnow)+.58*haze+groundRibbon*.22)*isSalt;
   float baseAlpha=mix(max(.38*isSnow+.50*haze,saltVis),.44,isMote);
   baseAlpha+=sandWind*(1.-isMote)*(.23+.13*sin(time*.73));
   float radius=length(rel-forward*(3.8*dw));
@@ -869,11 +1006,10 @@ void main(){
 
 const dustFrag=`#version 300 es
 precision mediump float;
-in float opacity,isSnow,isMote,motePhase,isSalt,isWisp;in vec2 grainAxis;uniform highp float sandWind;uniform float tod;out vec4 pixel;
+in float opacity,isSnow,isMote,motePhase,isSalt,isWisp,isGroundDrift;in vec2 grainAxis;uniform highp float sandWind;uniform float tod;out vec4 pixel;
 void main(){
   vec2 q=gl_PointCoord-.5;
   float d=length(q);
-  // Soft radial falloff for snow crystals + dreamy star-sparkle bokeh for floating motes
   float snowSoft=exp(-d*d*14.)*.72+(1.-smoothstep(.16,.5,d))*.36;
   float grain=mix(1.-smoothstep(.18,.5,d),snowSoft,isSnow);
   float starCross=exp(-abs(q.x)*20.-abs(q.y)*5.5)+exp(-abs(q.y)*20.-abs(q.x)*5.5);
@@ -881,16 +1017,20 @@ void main(){
   float mask=mix(grain,bokeh,isMote);
   float perpendicular=dot(q,vec2(-grainAxis.y,grainAxis.x));
   float streak=1.-smoothstep(.20,.5,sqrt(dot(q,q)+17.*perpendicular*perpendicular));
-  mask=mix(mask,streak,sandWind*isSalt);
+  mask=mix(mask,streak,max(sandWind*isSalt,isGroundDrift*.45));
   float along=dot(q,grainAxis);
   float curling=perpendicular+.045*sin(along*10.+motePhase);
-  float veil=exp(-along*along*10.-curling*curling*260.)*(1.-smoothstep(.36,.5,d));
-  mask=mix(mask,veil*.64,isWisp);
-  vec3 grainCol=mix(vec3(.98,.84,.58),vec3(.94,.99,1.08),isSnow);
+  float veil=exp(-along*along*9.5-curling*curling*230.)*(1.-smoothstep(.36,.5,d));
+  mask=mix(mask,veil*mix(.64,.42,isGroundDrift),isWisp);
+  float dusk=smoothstep(0.,.5,tod)*(1.-smoothstep(.5,1.,tod));
+  float night=smoothstep(.45,1.,tod);
+  vec3 grainCol=mix(vec3(1.06,.86,.56),vec3(.92,.98,1.08),isSnow);
+  grainCol=mix(grainCol,vec3(1.16,.74,.44),dusk*(1.-isSnow)*.65);
+  grainCol=mix(grainCol,vec3(.42,.56,.82),night*.75);
   float glint=fract(motePhase*.618);
   vec3 sunGrain=mix(vec3(.30,.18,.09),vec3(1.56,1.16,.72),smoothstep(.28,.70,glint));
   vec3 moonGrain=mix(vec3(.26,.26,.34),vec3(.88,.76,.68),glint);
-  grainCol=mix(grainCol,mix(sunGrain,moonGrain,smoothstep(.45,1.,tod)),sandWind);
+  grainCol=mix(grainCol,mix(sunGrain,moonGrain,night),sandWind);
   vec3 moteCol=mix(vec3(.78,1.08,1.25),vec3(1.28,1.04,.64),glint);
   float alpha=opacity*mask;
   if(alpha<=.004)discard;
@@ -951,6 +1091,7 @@ in vec3 vPos;in vec2 vUv;in vec4 vMeta;
 uniform vec3 eye;uniform float haze,tod,time,sandWind;
 out vec4 pixel;
 ${desertAtmosphere}
+float hashF(vec2 v){return fract(sin(dot(v,vec2(23.14,91.7)))*4313.7);}
 float smin(float a,float b,float k){
   float h=clamp(.5+.5*(b-a)/k,0.,1.);
   return mix(b,a,h)-k*h*(1.-h);
@@ -959,9 +1100,9 @@ float soleHeight(vec2 p){
   float fore=length(vec2(p.x/.56,(p.y+.24)/.58));
   float heel=length(vec2(p.x/.46,(p.y-.46)/.36));
   float d=smin(fore,heel,.22);
-  float arch=1.-.32*exp(-pow((p.y-.16)*6.2,2.));
-  float cavity=(smoothstep(.24,.64,d)-1.)*arch;
-  float rim=.34*exp(-pow((d-.70)*5.2,2.));
+  float arch=1.-.34*exp(-pow((p.y-.16)*6.4,2.));
+  float cavity=(smoothstep(.22,.62,d)-1.)*arch;
+  float rim=.42*exp(-pow((d-.69)*5.6,2.));
   return cavity+rim;
 }
 void main(){
@@ -971,7 +1112,7 @@ void main(){
   float gz=(soleHeight(vUv+vec2(0.,eps))-h0)/eps;
   float s=sin(vMeta.z), c=cos(vMeta.z);
   vec2 wGrad=vec2(c*gx+s*gz,-s*gx+c*gz);
-  vec3 relNorm=normalize(vec3(-wGrad.x,.82,-wGrad.y));
+  vec3 relNorm=normalize(vec3(-wGrad.x,.68,-wGrad.y));
   float dusk=smoothstep(0.,.5,tod)*(1.-smoothstep(.5,1.,tod));
   float night=smoothstep(.45,1.,tod);
   vec3 sunDir=normalize(mix(mix(vec3(-.44,.46,-.74),vec3(-.68,.15,-.72),dusk),vec3(.32,.56,-.76),night));
@@ -980,19 +1121,21 @@ void main(){
   float kind=vMeta.x;
   float lifeAlpha=vMeta.y;
   float depth=vMeta.w;
-  float mask=smoothstep(0.,.14,abs(h0)+max(0.,-h0)*.8)*(1.-smoothstep(.76,1.,max(abs(vUv.x),abs(vUv.y))));
+  float grain=.92+.16*hashF(floor(vPos.xz*28.));
+  float mask=smoothstep(0.,.13,abs(h0)+max(0.,-h0)*.88)*(1.-smoothstep(.76,1.,max(abs(vUv.x),abs(vUv.y))));
 
-  vec3 snowDeep=vec3(.38,.56,.82), snowRim=vec3(.96,.99,1.02);
-  vec3 sandDeep=vec3(.56,.36,.20), sandRim=vec3(.98,.84,.58);
-  vec3 gobiDeep=vec3(.44,.32,.28), gobiRim=vec3(.82,.70,.58);
+  // Crisper recessed cavity & sunlit displaced rim contrast per biome
+  vec3 snowDeep=vec3(.28,.48,.78), snowRim=vec3(1.04,1.06,1.10);
+  vec3 sandDeep=vec3(.48,.28,.15), sandRim=vec3(1.06,.88,.58);
+  vec3 gobiDeep=vec3(.36,.25,.21), gobiRim=vec3(.88,.74,.60);
   vec3 deepCol=kind<.5?snowDeep:(kind<1.5?sandDeep:gobiDeep);
   vec3 rimCol=kind<.5?snowRim:(kind<1.5?sandRim:gobiRim);
 
-  float inCavity=1.-smoothstep(-.42,.02,h0);
-  float onRim=smoothstep(.04,.26,h0);
-  vec3 col=mix(rimCol,deepCol,inCavity);
-  col*=mix(.82,1.18,clamp(shade*.5+.5,0.,1.));
-  col+=rimCol*onRim*max(0.,shade)*.24*(1.-night*.75);
+  float inCavity=1.-smoothstep(-.44,.01,h0);
+  float onRim=smoothstep(.05,.28,h0);
+  vec3 col=mix(rimCol,deepCol,inCavity)*grain;
+  col*=mix(.74,1.24,clamp(shade*.5+.5,0.,1.));
+  col+=rimCol*onRim*max(0.,shade)*.34*(1.-night*.75);
   col*=mix(1.,.32,night);
 
   float dist=length(eye-vPos);
@@ -1002,10 +1145,10 @@ void main(){
   float fog=1.-exp(-max(0.,dist-3.)*(.0020+haze*.028));
   col=mix(col,mist,min(fog,.95));
 
-  float a=(inCavity*.84+onRim*.42)*mask*lifeAlpha*depth;
+  float a=(inCavity*.92+onRim*.52)*mask*lifeAlpha*depth;
   if(sandWind>.001)a*=sandTransmission(dist,sandWind,time);
   if(a<=.01)discard;
-  pixel=vec4(col,a);
+  pixel=vec4(col,min(a,1.));
 }`;
 
 const quadVert=`#version 300 es
@@ -1018,7 +1161,6 @@ precision mediump float;
 in vec2 texUv;uniform sampler2D uScene;out vec4 pixel;
 void main(){
   vec3 c=texture(uScene,texUv).rgb;
-  // Softly clamp extreme HDR spikes so single-pixel sparkles glow softly instead of strobing
   float peak=max(c.r,max(c.g,c.b));
   float lum=dot(c,vec3(.2126,.7152,.0722));
   float energy=max(lum,peak*.85);
@@ -1032,7 +1174,6 @@ void main(){
   pixel=vec4(bloom,1.);
 }`;
 
-// 4-tap box/tent downsample filter for multi-scale bloom pyramid
 const downFrag=`#version 300 es
 precision mediump float;
 in vec2 texUv;uniform sampler2D uTex;uniform vec2 uStep;out vec4 pixel;
@@ -1065,7 +1206,6 @@ out vec4 pixel;
 float hash2(vec2 v){return fract(sin(dot(v,vec2(127.1,311.7)))*43758.5453);}
 float noise2d(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+1.),f.x),f.y);}
 float fbm2(vec2 p){return noise2d(p)*.55+noise2d(p*2.13+3.1)*.30+noise2d(p*4.31+7.4)*.15;}
-// ACES Filmic tone mapping curve (Narkowicz fit)
 vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
 void main(){
   vec4 center=texture(uScene,texUv);
@@ -1076,7 +1216,6 @@ void main(){
     sceneCol.r=texture(uScene,texUv+dir*pulse).r;
     sceneCol.b=texture(uScene,texUv-dir*pulse).b;
   }
-  // Opaque scene alpha stores clarity. Exclude sharp foreground from distant sandstorm blur.
   if(sandWind>.001 && center.a<.99){
     float blur=1.-center.a;
     vec2 stepUV=(1.+2.*blur)/vec2(textureSize(uScene,0));
@@ -1091,13 +1230,11 @@ void main(){
     sceneCol=mix(sceneCol,sum/weight,blur);
   }
 
-  // Multi-scale bloom pyramid: crisp inner halo + dreamy mid bloom + wide poetic veil
   vec3 b1=texture(uBloom,texUv).rgb;
   vec3 b2=texture(uBloom2,texUv).rgb;
   vec3 b3=texture(uBloom3,texUv).rgb;
   vec3 bloomCol=b1*.34+b2*.42+b3*.32;
 
-  // Screen-space crepuscular sun / moon shafts aligned with current time of day
   float dusk=smoothstep(0.,.5,tod)*(1.-smoothstep(.5,1.,tod));
   float night=smoothstep(.45,1.,tod);
   vec3 sunDir=normalize(mix(vec3(-.44,.29,-.78),vec3(-.68,.09,-.72),dusk));
@@ -1124,16 +1261,13 @@ void main(){
   float bloomGain=mix(.36,.52,night)+scanBoost+dusk*.10;
   vec3 col=sceneCol+bloomCol*bloomGain+shafts*.52;
 
-  // Balanced ACES Filmic tone mapping + gentle poetic color grading
   float exposure=mix(.90,1.02,night)-dusk*.04;
   col=aces(col*exposure);
-  // Subtle Journey warmth in highlights & cool sapphire-indigo depth in shadows
   float lum=dot(col,vec3(.299,.587,.114));
   vec3 shadowLift=mix(vec3(.012,.014,.028),vec3(.008,.015,.034),night);
   vec3 hiWarm=mix(vec3(1.02,.995,.965),vec3(.96,.99,1.04),night);
   col=mix(col*vec3(.95,.98,1.04)+shadowLift,col*hiWarm,smoothstep(.08,.72,lum));
 
-  // Subtle cinematic vignette + turbulent FBM boundary storm wrap
   float rDist=length(texUv-.5);
   float vig=1.-smoothstep(.30,1.08,rDist);
   col*=mix(.86,1.02,vig);
@@ -1443,12 +1577,10 @@ class Renderer{
     gl.disable(gl.DEPTH_TEST);
     gl.activeTexture(gl.TEXTURE0);
 
-    // Tier 1: Soft-knee HDR bright extract -> half-res bloomA
     gl.bindFramebuffer(gl.FRAMEBUFFER,bloomA.fbo);gl.viewport(0,0,bw,bh);
     gl.useProgram(this.bright.p);gl.bindTexture(gl.TEXTURE_2D,scene.tex);gl.uniform1i(this.bright.u.uScene,0);
     gl.drawArrays(gl.TRIANGLES,0,3);
 
-    // Downsample chain: half -> quarter (bloom2A) -> eighth (bloom3A)
     gl.useProgram(this.down.p);gl.uniform1i(this.down.u.uTex,0);
     gl.bindFramebuffer(gl.FRAMEBUFFER,bloom2A.fbo);gl.viewport(0,0,qw,qh);
     gl.bindTexture(gl.TEXTURE_2D,bloomA.tex);gl.uniform2f(this.down.u.uStep,.5/bw,.5/bh);
@@ -1458,14 +1590,12 @@ class Renderer{
     gl.bindTexture(gl.TEXTURE_2D,bloom2A.tex);gl.uniform2f(this.down.u.uStep,.5/qw,.5/qh);
     gl.drawArrays(gl.TRIANGLES,0,3);
 
-    // Separable multi-scale Gaussian blur across all 3 bloom tiers
     gl.useProgram(this.blur.p);gl.uniform1i(this.blur.u.uTex,0);
     this.blurTier(bloomA,bloomB,1.0);
     this.blurTier(bloom2A,bloom2B,1.25);
     this.blurTier(bloom3A,bloom3B,1.45);
     this.blurTier(bloom3A,bloom3B,2.1);
 
-    // Final Journey ACES Filmic composite -> screen
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,this.fboW,this.fboH);
     this.camera(this.post,c);
     gl.uniform1f(this.post.u.scanAge,c.scanAge);

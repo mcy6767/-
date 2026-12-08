@@ -99,60 +99,90 @@
     return '#' + rgb.map(v => Math.max(0, Math.min(255, Math.round(v + offset))).toString(16).padStart(2, '0')).join('');
   }
 
+  // Smooth analytical finite-difference normal from height(x,z) to eliminate flat low-poly terrain faceting.
+  function terrainNormal(x, z, eps = 0.65) {
+    const hx = height(x + eps, z) - height(x - eps, z);
+    const hz = height(x, z + eps) - height(x, z - eps);
+    const nx = -hx, ny = 2 * eps, nz = -hz;
+    const len = Math.hypot(nx, ny, nz) || 1;
+    return [nx / len, ny / len, nz / len];
+  }
+
+  // Smooth per-vertex biome coloration with alpine wind-packed snow, Journey dunes, Gobi desert-pavement & alkali flats.
+  function vertexGroundRgb(x, y, z, norm) {
+    const nx = norm[0], ny = norm[1], nz = norm[2];
+    const steep = Math.hypot(nx, nz) / Math.max(0.001, ny);
+    const grain = fbm(x * 0.075, z * 0.075);
+    const macro = fbm(x * 0.022 + 5.3, z * 0.022 - 4.1);
+    const micro = fbm(x * 0.16 - 3.1, z * 0.16 + 2.7);
+    const snow = snowCover(x, z), tundra = tundraCover(x, z), gobi = gobiCover(x, z);
+
+    // Snowfield: wind-packed pale glacier hollows vs warm sunlit powder crests + windward ice-blue sheen + alpine granite
+    const highRidge = smooth(18, 42, y);
+    const windwardIce = smooth(0.18, 0.55, -nx * 0.7 - nz * 0.7) * smooth(0.55, 0.85, macro);
+    const snowPowder = mixColor([170, 204, 232], [242, 247, 252], grain * 0.72 + micro * 0.28);
+    const snowPacked = mixColor(snowPowder, [188, 220, 240], windwardIce * 0.45);
+    const snowTint = mixColor(snowPacked, [248, 241, 232], highRidge * 0.42);
+    const exposed = smooth(0.44, 1.06, steep + grain * 0.22);
+    const alpineRock = mixColor([76, 94, 118], [124, 140, 158], grain * 0.7 + micro * 0.3);
+    const alpine = mixColor(snowTint, alpineRock, exposed);
+
+    // Tundra gorge: frosted sage-lichen, golden mountain steppe & canyon slate
+    const moss = mixColor([104, 126, 98], [172, 152, 102], grain * 0.65 + macro * 0.35);
+
+    // Desert Sand Sea: Journey sunlit honey-gold crests vs deep apricot-terracotta troughs & slip-faces
+    const crest = 0.5 + 0.5 * Math.cos(x * 0.14 + z * 0.11 + 1.9 * Math.sin(z * 0.042));
+    const slipFace = clamp((-nx * 0.65 - nz * 0.75) * 0.5 + 0.5);
+    const sandTrough = mixColor([184, 114, 72], [216, 150, 90], slipFace);
+    const sandCrest = mixColor([238, 188, 118], [252, 218, 144], crest * 0.62 + grain * 0.38);
+    const sand = mixColor(sandTrough, sandCrest, 0.32 + 0.68 * (crest * 0.54 + macro * 0.46));
+    const redSand = mixColor(sand, [196, 124, 90], smooth(-185, -145, -z) * 0.58);
+
+    // Canyon Rock Strata: crisp layered terracotta, warm amber sandstone, dusty mauve & pale limestone
+    const strataPhase = y * 0.52 + macro * 2.5 + Math.sin(x * 0.045 - z * 0.035) * 0.75;
+    const sWave1 = 0.5 + 0.5 * Math.sin(strataPhase * 2.4);
+    const sWave2 = 0.5 + 0.5 * Math.cos(strataPhase * 4.9 + 1.1);
+    const canyonBandA = mixColor([150, 96, 82], [218, 168, 120], sWave1);
+    const canyonBandB = mixColor([128, 94, 96], [216, 186, 150], sWave2);
+    const canyonStrata = mixColor(canyonBandA, canyonBandB, grain);
+    const cliffWeight = smooth(0.36, 0.94, steep);
+
+    // Gobi Basin: dark desert-pavement gravel, wind-blown ochre sand drifts & pale alkali dry-riverbed silt
+    const springDist = Math.hypot(x + 10, z + 508);
+    const altarDist = Math.hypot(x + 8.5, z + 459);
+    const springTint = 1 - smooth(4, 28, springDist);
+    const dryRiverbed = clamp((1 - smooth(6, 30, altarDist)) * 0.55 + springTint * 0.85 + smooth(0.62, 0.86, 1 - steep) * smooth(0.56, 0.82, 1 - macro) * 0.42);
+    const gravelBase = mixColor([138, 102, 88], [186, 144, 114], grain * 0.68 + micro * 0.32);
+    const blownOchre = mixColor(gravelBase, [214, 168, 122], smooth(0.48, 0.78, macro) * 0.58);
+    const alkaliSoil = mixColor(blownOchre, [196, 176, 148], dryRiverbed * 0.52);
+    const gravelOasis = mixColor(alkaliSoil, [144, 168, 156], springTint * 0.34);
+    const gobiCol = mixColor(gravelOasis, canyonStrata, cliffWeight * 0.84);
+
+    const desertFinal = mixColor(redSand, canyonStrata, cliffWeight * 0.74);
+
+    let col = mixColor(desertFinal, alpine, snow);
+    col = mixColor(col, moss, tundra * 0.68);
+    col = mixColor(col, gobiCol, gobi);
+    return col;
+  }
+
+  function vertexGroundColor(x, y, z, norm) {
+    const col = vertexGroundRgb(x, y, z, norm);
+    return [
+      Math.max(0, Math.min(255, col[0])) / 255,
+      Math.max(0, Math.min(255, col[1])) / 255,
+      Math.max(0, Math.min(255, col[2])) / 255
+    ];
+  }
+
   function groundColor(a, b, c) {
     const x = (a[0] + b[0] + c[0]) / 3, y = (a[1] + b[1] + c[1]) / 3, z = (a[2] + b[2] + c[2]) / 3;
     const ax = b[0] - a[0], ay = b[1] - a[1], az = b[2] - a[2];
     const bx = c[0] - a[0], by = c[1] - a[1], bz = c[2] - a[2];
     const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
-    const nLen = Math.hypot(nx, ny, nz) || 1;
-    const steep = Math.hypot(nx, nz) / Math.max(0.001, ny);
-    const grain = fbm(x * 0.075, z * 0.075);
-    const macro = fbm(x * 0.022 + 5.3, z * 0.022 - 4.1);
-    const snow = snowCover(x, z), tundra = tundraCover(x, z), gobi = gobiCover(x, z);
-
-    // Snowfield: luminous pearl-ivory crests, glacial cerulean hollows, subtle alpine ridge warmth & slate cliffs
-    const highRidge = smooth(18, 42, y);
-    const snowCool = mixColor([174, 206, 232], [238, 245, 250], grain * 0.85 + macro * 0.15);
-    const snowTint = mixColor(snowCool, [246, 240, 232], highRidge * 0.38);
-    const exposed = smooth(0.44, 1.08, steep + grain * 0.24);
-    const alpineRock = mixColor([82, 100, 122], [126, 142, 158], grain);
-    const alpine = mixColor(snowTint, alpineRock, exposed);
-
-    // Tundra gorge: painterly sage-lichen & golden mountain moss transition
-    const moss = mixColor([112, 130, 104], [168, 150, 106], grain * 0.7 + macro * 0.3);
-
-    // Desert Sand Sea: iconic Journey golden-apricot dunes with sun/slip-face contrast
-    const crest = 0.5 + 0.5 * Math.cos(x * 0.14 + z * 0.11 + 1.9 * Math.sin(z * 0.042));
-    const slipFace = clamp((-nx * 0.65 - nz * 0.75) / nLen * 0.5 + 0.5);
-    const sandDeep = mixColor([188, 122, 78], [214, 150, 92], slipFace);
-    const sandLit = mixColor([236, 186, 118], [250, 214, 142], crest * 0.62 + grain * 0.38);
-    const sand = mixColor(sandDeep, sandLit, 0.34 + 0.66 * (crest * 0.56 + macro * 0.44));
-    const redSand = mixColor(sand, [196, 126, 92], smooth(-185, -145, -z) * 0.58);
-
-    // Gobi Basin & Canyon Rock Strata: layered terracotta, ochre, dusty mauve & chalk bands on steep walls
-    const strataPhase = y * 0.48 + macro * 2.6 + Math.sin(x * 0.045 - z * 0.035) * 0.8;
-    const sWave1 = 0.5 + 0.5 * Math.sin(strataPhase * 2.3);
-    const sWave2 = 0.5 + 0.5 * Math.cos(strataPhase * 4.7 + 1.1);
-    const canyonBandA = mixColor([154, 100, 86], [216, 168, 122], sWave1);
-    const canyonBandB = mixColor([134, 98, 98], [212, 182, 148], sWave2);
-    const canyonStrata = mixColor(canyonBandA, canyonBandB, grain);
-    const cliffWeight = smooth(0.38, 0.96, steep);
-
-    // Warm desert-varnish Gobi gravel + subtle mineral-turquoise clay around ancient oasis basin
-    const springDist = Math.hypot(x + 10, z + 508);
-    const springTint = 1 - smooth(4, 24, springDist);
-    const gravelBase = mixColor([150, 114, 98], [208, 170, 134], grain * 0.72 + macro * 0.28);
-    const gravelOasis = mixColor(gravelBase, [142, 166, 154], springTint * 0.36);
-    const gobiCol = mixColor(gravelOasis, canyonStrata, cliffWeight * 0.82);
-
-    // Canyon rock strata also enriches the desert gorge walls
-    const desertFinal = mixColor(redSand, canyonStrata, cliffWeight * 0.72);
-
-    let col = mixColor(desertFinal, alpine, snow);
-    col = mixColor(col, moss, tundra * 0.68);
-    col = mixColor(col, gobiCol, gobi);
-    const jitter = (hash(Math.round(x * 3), Math.round(z * 3)) - 0.5) * 3.8;
-    return hex(col, jitter);
+    const len = Math.hypot(nx, ny, nz) || 1;
+    const col = vertexGroundRgb(x, y, z, [nx / len, ny / len, nz / len]);
+    return hex(col, 0);
   }
 
   class SurfaceGrid {
@@ -204,7 +234,7 @@
     return hit<240 ? 120-hit : height(x,z);
   }
 
-  // Adaptive terrain grid spanning the 180m x 600m 2x-scale playable world while keeping vertex count fast.
+  // Adaptive terrain grid spanning the 180m x 600m 2x-scale playable world with smooth analytical normals & vertex colors.
   function terrainGrid(builder) {
     const xs = [-620, -480, -350, -240, -165, -120];
     for (let x = -94; x <= 94; x += 2.35) xs.push(x);
@@ -215,9 +245,17 @@
     const grid = zs.map((z, row) => xs.map((x, col) => {
       const px = x + (hash(col + 7, row - 9) - 0.5) * 0.55;
       const pz = z + (hash(col - 5, row + 3) - 0.5) * 0.55;
-      return [px, height(px, pz), pz];
+      const py = height(px, pz);
+      const outer = Math.abs(x) > 95 || z < -550 || z > 60;
+      const n = terrainNormal(px, pz, outer ? 1.4 : 0.65);
+      const c = vertexGroundColor(px, py, pz, n);
+      return { p: [px, py, pz], n, c };
     }));
-    function face(a, b, c) { builder.tri(a, b, c, groundColor(a, b, c)); }
+    const useSmooth = typeof builder.triSmooth === 'function';
+    function face(a, b, c) {
+      if (useSmooth) builder.triSmooth(a.p, b.p, c.p, a.n, b.n, c.n, a.c, b.c, c.c);
+      else builder.tri(a.p, b.p, c.p, groundColor(a.p, b.p, c.p));
+    }
     for (let row = 0; row < zs.length - 1; row++) {
       for (let col = 0; col < xs.length - 1; col++) {
         const a = grid[row][col], b = grid[row][col + 1];
@@ -250,13 +288,39 @@
     ];
     const rings = bands.map(([scale, level]) => shape.map(([dx, dz, variation]) =>
       [x + dx * scale + level * w * 0.10, y + h * (level + (variation - 0.5) * 0.065), z + dz * scale]));
+    const useSmooth = typeof builder.triSmooth === 'function';
+    const faceN = (a, b, c) => {
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+      const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      return [nx / l, ny / l, nz / l];
+    };
+    const normAdd = (u, v) => {
+      const nx = u[0] + v[0], ny = u[1] + v[1], nz = u[2] + v[2];
+      const l = Math.hypot(nx, ny, nz) || 1;
+      return [nx / l, ny / l, nz / l];
+    };
     for (let ring = 1; ring < rings.length; ring++) {
+      const lo = rings[ring - 1], hi = rings[ring];
+      const quadN = Array.from({ length: sides }, (_, i) => faceN(lo[i], hi[i], hi[(i + 1) % sides]));
+      const sideN = Array.from({ length: sides }, (_, i) => normAdd(quadN[(i + sides - 1) % sides], quadN[i]));
+      const colLo = pigments[ring - 1];
+      const colHi = pigments[Math.min(ring, pigments.length - 1)];
       for (let i = 0; i < sides; i++) {
         const j = (i + 1) % sides;
-        const lo = rings[ring - 1], hi = rings[ring];
-        const tint = (shape[i][2] - 0.5) * 14;
-        builder.tri(lo[i], hi[i], hi[j], hex(pigments[ring - 1], tint));
-        builder.tri(lo[i], hi[j], lo[j], hex(pigments[ring - 1], tint - 3));
+        const tintI = (shape[i][2] - 0.5) * 10, tintJ = (shape[j][2] - 0.5) * 10;
+        if (useSmooth) {
+          const c00 = colLo.map(v => Math.max(0, Math.min(255, v + tintI)) / 255);
+          const c01 = colLo.map(v => Math.max(0, Math.min(255, v + tintJ)) / 255);
+          const c10 = mixColor(colLo, colHi, 0.35).map(v => Math.max(0, Math.min(255, v + tintI)) / 255);
+          const c11 = mixColor(colLo, colHi, 0.35).map(v => Math.max(0, Math.min(255, v + tintJ)) / 255);
+          builder.triSmooth(lo[i], hi[i], hi[j], sideN[i], sideN[i], sideN[j], c00, c10, c11);
+          builder.triSmooth(lo[i], hi[j], lo[j], sideN[i], sideN[j], sideN[j], c00, c11, c01);
+        } else {
+          builder.tri(lo[i], hi[i], hi[j], hex(colLo, tintI));
+          builder.tri(lo[i], hi[j], lo[j], hex(colLo, tintI - 3));
+        }
       }
     }
     const top = rings[rings.length - 1];
