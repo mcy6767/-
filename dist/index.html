@@ -180,10 +180,10 @@ body[data-scene="menu"] .shade {
   gap: 12px; align-items: start; pointer-events: none;
 }
 .objective {
-  justify-self: start; max-width: 42ch; padding: 5px 12px 7px;
+  justify-self: start; max-width: 26ch; padding: 5px 12px 7px;
   background: linear-gradient(90deg, var(--hud-bg) 76%, #17252cc9);
   border-left: 1px solid var(--hud-gold);
-  opacity: 0; visibility: hidden; transition: opacity 1.2s ease, visibility 0s linear 1.2s;
+  opacity: 0; visibility: hidden; transition: opacity .4s ease, visibility 0s linear .4s;
 }
 .objective.is-visible { opacity: 1; visibility: visible; transition-delay: 0s; }
 .objective small { display: block; color: var(--hud-gold); font-size: .79rem; }
@@ -477,7 +477,7 @@ body.music-focus .talents { display: none; }
     [ 130, 180, 56, 70, 68], [-240, 210, 74, 86, 86]
   ];
 
-  function rawHeight(x, z) {
+  function height(x, z) {
     const snow = snowCover(x, z), gobi = gobiCover(x, z), tundra = tundraCover(x, z);
     const axis = valleyAxis(z);
     const distAxis = Math.abs(x - axis);
@@ -505,21 +505,6 @@ body.music-focus .talents { display: none; }
     const tundraShelf = tundra * (grain * 0.55 + Math.sin(x * 0.14 - z * 0.09) * 0.32);
     const sandWeight = Math.max(0, 1 - snow - gobi);
     return base + ridgeDetail + snow * snowDrift + sandWeight * dune + westSandRidge + neck1Walls + neck2Walls + gobi * gravel + tundraShelf;
-  }
-
-  // Carved terrace pads: the desert astronomical arena is cut level into the dune so its
-  // stepped plinth, the 8 perimeter columns and the armillary rings all share one datum.
-  // Without this the western sand ridge rises through the arena floor and buries the steps.
-  const pads = [[-34, -225, 19.5, 33]];
-  const padLevel = rawHeight(-34, -225) - 0.55;
-  function height(x, z) {
-    let h = rawHeight(x, z);
-    for (let i = 0; i < pads.length; i++) {
-      const [px, pz, r0, r1] = pads[i];
-      const d = Math.hypot(x - px, z - pz);
-      if (d < r1) h = padLevel + (h - padLevel) * smooth(r0, r1, d);
-    }
-    return h;
   }
 
   function mixColor(a, b, amount) {
@@ -1211,7 +1196,7 @@ body.music-focus .talents { display: none; }
     [6, -362, 7.0], [-10, -508, 9.0], [-6, -18, 4.5], [10, -8, 3.5],
     [-14, 6, 5.5], [12, 6, 5.8], [-12, -264, 4.8], [-18, -234, 4.0], [4, -136, 5.5],
     [22, -218, 5.0], [-16, -278, 5.0], [16, -452, 5.0], [6, -432, 4.0],
-    [-34, -225, 21.0], [-36, -46, 5.5], [32, -210, 5.0], [-42, -454, 5.5],
+    [-34, -225, 16.0], [-36, -46, 5.5], [32, -210, 5.0], [-42, -454, 5.5],
     [-28, -44, 4.0], [20, -46, 4.0], [-34, -206, 4.0], [26, -452, 4.0]
   ];
   const clear = (x, z, pad = 0) => clearings.some(([a, b, r]) => Math.hypot(x - a, z - b) < r + pad);
@@ -1253,8 +1238,7 @@ body.music-focus .talents { display: none; }
     for (let i = 0; i < 820; i++) {
       const z = -542 + hash(i, 51) * 590;
       const x = valleyAxis(z) + (hash(i, 50) - 0.5) * 190;
-      // Keep the whole rock body (not just its centre) clear of structures.
-      if (clear(x,z,4.2)) continue;
+      if (clear(x,z)) continue;
       const snow = snowCover(x,z), gobi = gobiCover(x,z), tundra = tundraCover(x,z);
       if (snow < 0.22 && gobi < 0.45 && tundra < 0.25 && hash(i, 59) > 0.28) continue;
       const outer = Math.abs(x - valleyAxis(z)) > corridorWidth(z) * 0.55;
@@ -3202,7 +3186,7 @@ body.music-focus .talents { display: none; }
     profileLathe(b, 49.8, w.height(49.8, -98.4) - 0.22, -98.4, [[0.00, 0.42], [1.15, 0.40]], 12, [sandstone[1], sandstone[2]], 0.5, 0.07, 6, 1.35, 0.2);
 
     // 4. Gobi & Desert midground: deep-rooted arched aqueduct spans with true 11-voussoir arches & collapsed bays!
-    for (const [sx, sz, dx, dz, count] of [[28, -148, 6.8, -3.2, 5], [-46, -246, -6.5, -3.8, 5], [34, -238, 7.5, -3.2, 5]]) {
+    for (const [sx, sz, dx, dz, count] of [[28, -148, 6.8, -3.2, 5], [-34, -228, -6.5, -3.8, 5], [34, -238, 7.5, -3.2, 5]]) {
       const yaw = -Math.atan2(dz, dx);
       const pal = sz < -200 ? sandstone : stone;
       const pierTops = [];
@@ -3284,7 +3268,7 @@ body.music-focus .talents { display: none; }
       sweptRing(b, rx, ry, rz, 0.52, 0.065, 0.54, 18, yaw, 0, tilt, brassBright, brass, verdigris[1]);
     }
 
-    outcrop(b, w, -70, -232, 3.4, 3.6, 11.2, 9);
+    outcrop(b, w, -38, -246, 3.4, 3.6, 11.2, 9);
     outcrop(b, w, 64, -176, 3.2, 3.4, 12.5, 11);
     outcrop(b, w, -62, -274, 3.8, 4.0, 13.8, 13);
   }
@@ -3654,7 +3638,7 @@ body.music-focus .talents { display: none; }
     ]) outcrop(b, w, 4 + dx, dz, rx, rz, h, seed);
 
     // 2. DESERT MEGALITH: 36m-Diameter Terraced Sunken Bronze Astrolabe Arena & Fixed Outer Armillary Sphere at (-34, -225)!
-    const ax = -34, az = -225, ay = w.height(ax, az) + 0.55;
+    const ax = -34, az = -225, ay = w.height(ax, az);
     // 36-sided terraced carved sandstone & bronze amphitheater basin (all steps <= 0.16m rise for smooth walking!)
     profileLathe(b, ax, ay - 0.65, az, [
       [0.00, 17.4, 17.4, sandstone[2]],
@@ -9851,7 +9835,7 @@ const audio=window.TracesAudio?new window.TracesAudio():null;
 let surfaces,finalShot,faceTarget=null,fauna=null;
 let dragToLook=false;
 let phase='menu',page='',stage=0,paused=false,clock=0,menuClock=0,last=0,simAccum=0,renderer,meshes,scanAt=-100,windAt=-100,boostAt=-100,rustleAt=-10,chimeAt=-10,tod=0,targetTod=0,echo=[0,0,0],echoDistance=Infinity,located=false,passed=false,finishAt=0,msgUntil=0,drag=null,ignoreUnlock=false,walking=0,step=0,ended=false,jumpCount=0,actionType='',actionUntil=-1;
-let hudChapterUntil=0,hudStage=-1,hudUnlockUntil=0,hudObjectiveUntil=0;
+let hudChapterUntil=0,hudStage=-1,hudUnlockUntil=0;
 let riftSeen=false,riftDistance=Infinity,lastBeat=-100,nextBeat=0,springAwake=false,desertDawnDone=false;
 let treeLit=false,hasApple=false,hasFoxHat=false,treeFxAt=-100,treePeakDone=false,foxFxAt=-100,foxFxOrigin=null;
 let rvChecked=false,rvCutUntil=-100,rvDropDone=false,bluePouchDropped=false,hasBluePowder=false,hasMiniRay=false,rayFxAt=-100,rayFxOrigin=null;
@@ -9931,7 +9915,7 @@ const openedSluices=new Set(),sluiceOpenAt=[-10,-10,-10];
 let finaleSluices=[],finaleCueStep=0;
 const litPrisms=new Set();
 let eyeUnsealedAt=-100;
-let astrolabeRead=false,desertSealBroken=false,sealShattered=false,sealBeamAt=-100,sealStep=0,armSealSeen=false;
+let astrolabeRead=false,desertSealBroken=false,sealShattered=false,sealBeamAt=-100,sealStep=0;
 const starSealTarget=[[0,1],[2,1],[4,1],[0,2]];
 const wheelStep=[1,2,1],wheelTurns=[1,2,1],wheelAngle=[0,0,0];
 let wheelSeen=false,sandStage=0,layer1OpenAt=-100,heartCutAt=-100,alignScore=0,highAlignScore=0;
@@ -9967,83 +9951,27 @@ const region=()=>{
 };
 const lookAngle=(from,to)=>Math.atan2(to.x-from.x,from.z-to.z);
 const moduloAngle=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
-// Main-line guidance: every step answers 去哪儿 → 按什么 → 完成后去哪儿.
-function questGuide(){
-  const pct=v=>Math.round(Math.max(0,Math.min(1,v||0))*100);
-  let steps;
-  if(stage===0){
-    steps=[
-      {title:'高跃上桥',
-        full:'走进断桥下的上升风柱，按 Space 高跃，落到桥面上。',
-        short:'断桥下 · 走进上升风柱按 Space 高跃',
-        done:litPrisms.size>0},
-      {title:'点亮两座棱镜',
-        full:'落到桥面后靠近棱镜按 E 点亮；两座都亮起后，两束光会在观测塔脚下汇合。',
-        short:litPrisms.size===0?'断桥两端 · 按 E 点亮棱镜（0/2）':'前往另一端 · 按 E 点亮剩下的棱镜（1/2）',
-        done:litPrisms.size>=2},
-      {title:'回塔拾取左眼',
-        full:'回到观测塔脚下，靠近冰封的遗物按 E 拾取圣人的左眼。',
-        short:'回观测塔脚下 · 按 E 拾取左眼',
-        done:stage>=1},
-    ];
-  }else if(stage===1){
-    steps=[
-      {title:'找到石门 · 试取左臂',
-        full:'到观测塔东侧按 Q 显出第一行脚印，沿脚印经过经幡往南走，直到看见沙漠深处的古石门；先靠近石门按 E，试着取回圣人的左臂。',
-        short:armSealSeen?'石门 · 回身去西侧星仪读古谱':trailLitAt===null?'塔东空地 · 按 Q 显出第一行脚印':'沿脚印往南走到石门 · 靠近按 E 取左臂',
-        done:armSealSeen},
-      {title:'夜读星仪',
-        full:'在西侧巨型星仪旁按 T 切到夜晚，读出古谱。',
-        short:tod<.72?'西侧巨型星仪 · 按 T 切到夜晚':'夜里的星仪旁 · 按 E 读出古谱',
-        done:astrolabeRead},
-      {title:'石阵奏响古谱',
-        full:'到东侧音乐石阵按 E 进入演奏，选择《星仪古谱》自动演奏；也可手弹：按 X 切中音，弹 1、3、5，再按 C 切高音，弹 1。',
-        short:!astrolabeRead?'先读完星仪古谱':tod<.72?'等入夜 · 夜里回东侧音乐石阵':'东侧音乐石阵 · 按 E 演奏《星仪古谱》',
-        done:desertSealBroken},
-      {title:'回石门取臂',
-        full:'星光解开封印后回到石门，按 Q 看穿封印，再按 E 拾取圣人的左臂。',
-        short:located?'石门下 · 按 E 拾取圣人的左臂':'回石门 · 按 Q 看穿封印',
-        done:stage>=2},
-    ];
-  }else if(stage===2){
-    steps=[
-      {title:'穿过风口',
-        full:'面向沙墙按 Q，等金色裂隙出现，再按 F 分开沙墙。趁开口还在，沿裂隙直接穿过去。',
-        short:!riftSeen?'风口 · 面向沙墙按 Q 显出金色裂隙':riftOpening()>0?'风口 · 沿裂隙直接穿过去':'风口 · 按 F 分开沙墙，趁开口穿过',
-        done:passed},
-      {title:'拨转三座风轮',
-        full:'对风轮按 Q 看目标刻度，靠近后按 F 每次转 120°，把三座都转到青色刻度锁定。',
-        short:'戈壁风轮 · 按 Q 看刻度，靠近按 F 转到位（'+wheelsLockedCount()+' / 3）',
-        done:allWheelsLocked()},
-      {title:'浅滩对齐第一层',
-        full:'三座归位后，到祭坛北侧浅滩按 Q，左右走动，直到两段螺旋连成一条，再按 F 打开外盖。',
-        short:marksSeen!==3?'祭坛北侧浅滩 · 按 Q 显出第一层星纹':'浅滩 · 左右走动对齐两段螺旋，按 F'+(alignScore>.02?'（'+pct(alignScore)+'%）':''),
-        done:sandStage>=1},
-      {title:'高台对齐第二层',
-        full:'沿东侧台阶登上北侧高台，向下看祭坛，把第二层星纹对齐后按 F。',
-        short:'东侧台阶上北侧高台 · 俯视对齐第二层，按 F'+(highAlignScore>.02?'（'+pct(highAlignScore)+'%）':''),
-        done:sandStage>=2},
-      {title:'祭坛深处取心',
-        full:'沙层裂开、心脏升起后，走到祭坛深处按 E 拾取圣人的心脏。',
-        short:'祭坛深处 · 按 E 拾取心脏',
-        done:stage>=3},
-    ];
-  }else{
-    steps=[
-      {title:'循心跳走向泉眼',
-        full:'往古渠尽头走。心跳越来越快，说明方向对了；看到泉眼旁的足迹后，靠近按 E 辨认。',
-        short:distance(player,world.lastTrack)<=trackReach?'泉眼旁 · 按 E 辨认最后的足迹':'古渠尽头 · 循心跳走向泉眼',
-        done:ended},
-    ];
-  }
-  let current=steps.findIndex(s=>!s.done);
-  if(current<0)current=steps.length-1;
-  return {steps,current};
-}
 function objectiveText(){
-  if(ended)return '泉眼苏醒 · 干渠复苏';
-  const guide=questGuide();
-  return guide.steps[guide.current]?guide.steps[guide.current].short:'';
+  if(ended)return '干渠复苏 · 泉眼苏醒';
+  if(stage===0)return litPrisms.size<2?'点亮断桥棱镜 '+litPrisms.size+'/2':'高塔 · 拾取左眼';
+  if(stage===1){
+    if(trackingTrail())return trailLitAt!==null?'沙海 · 循迹':'沙海 · 启目';
+    if(located)return '石门 · 拾取左臂';
+    if(!astrolabeRead)return tod<.72?'沙海 · 巨型星仪候夜':'沙海 · 星仪读谱';
+    if(!desertSealBroken)return tod<.72?'沙海 · 候夜赴音乐石阵':'星夜 · 音乐石阵奏星谱';
+    return '石门 · 拾取左臂';
+  }
+  if(stage===2){
+    if(passed){
+      if(exposedHeart())return '祭坛 · 拾取心脏';
+      if(sandOpenedAt!==null)return '内环星瓣展开';
+      if(!allWheelsLocked())return '拨转风轮 '+wheelsLockedCount()+'/3';
+      if(sandStage===1)return '高台 · 俯视第二层星纹';
+      return marksSeen===3?'浅滩 · 重合第一层星纹':'浅滩 · 左眼显出星纹';
+    }
+    return clock-windAt<calmDuration?'风口 · 穿壁':riftSeen?'风口 · 旋沙':'风口 · 辨隙';
+  }
+  return '戈壁 · 听心';
 }
 function compassTarget(){
   if(trackingTrail())return recoveryPrint;
@@ -10052,7 +9980,6 @@ function compassTarget(){
     return world.snowPrisms.find((_,i)=>!litPrisms.has(i))||world.relics[0];
   }
   if(stage===1&&!located){
-    if(!armSealSeen)return world.relics[1];
     if(!astrolabeRead)return world.astrolabe;
     if(!desertSealBroken)return tod<.72?world.astrolabe:world.musicStones;
     return world.relics[1];
@@ -10086,7 +10013,7 @@ function reset(){
   $('play').classList.remove('story-shot');
   $('objectiveCard').classList.remove('is-visible');
   $('region').textContent='';$('objective').textContent='';
-  hudChapterUntil=0;hudStage=-1;hudUnlockUntil=0;hudObjectiveUntil=0;
+  hudChapterUntil=0;hudStage=-1;hudUnlockUntil=0;
   riftSeen=false;riftDistance=Infinity;marksSeen=0;marksAligned=false;sandOpenedAt=null;lastBeat=-100;nextBeat=0;springAwake=false;desertDawnDone=false;echo=[0,0,0];finalShot=null;
   treeLit=false;hasApple=false;hasFoxHat=false;treeFxAt=-100;treePeakDone=false;foxFxAt=-100;foxFxOrigin=null;
   rvChecked=false;rvCutUntil=-100;rvDropDone=false;bluePouchDropped=false;hasBluePowder=false;hasMiniRay=false;rayFxAt=-100;rayFxOrigin=null;
@@ -10097,7 +10024,7 @@ function reset(){
   unlockedSongs.clear();unlockedSongs.add('desertWind');autoPlay=null;
   openedSluices.clear();sluiceOpenAt.fill(-10);finaleSluices=[];finaleCueStep=0;
   litPrisms.clear();eyeUnsealedAt=-100;
-  astrolabeRead=false;desertSealBroken=false;sealShattered=false;sealBeamAt=-100;sealStep=0;armSealSeen=false;
+  astrolabeRead=false;desertSealBroken=false;sealShattered=false;sealBeamAt=-100;sealStep=0;
   wheelSeen=false;sandStage=0;layer1OpenAt=-100;heartCutAt=-100;alignScore=0;highAlignScore=0;
   if(world.gobiWheels)world.gobiWheels.forEach((wh,i)=>{wheelStep[i]=wh.init;wheelTurns[i]=wh.init;wheelAngle[i]=wheelBaseYaw(wh)+wh.init*(Math.PI*2/3);});
   document.body.classList.remove('music-focus');
@@ -10275,14 +10202,13 @@ function renderJournal(tab=journalTab,animate=false){
     const fieldNotes=[
       ['观测塔的冰封',litPrisms.size>=2?'两道光已汇向塔底。可以回观测塔察看了。':'冰封从塔底向上蔓延。断桥两端的棱镜，似乎正对着那里。',
         litPrisms.size>=2?'棱镜已全部点亮':'桥下有向上吹的风。已点亮棱镜 '+litPrisms.size+' / 2'],
-      ['星仪与石阵',!armSealSeen&&!located?'石门被古音封锁，左臂取不出来。门楣上的星纹，指向西侧那座沉沙星仪。':
-        desertSealBroken?'石门已经打开。去门下看看。':
+      ['星仪与石阵',desertSealBroken?'石门已经打开。去门下看看。':
         astrolabeRead?'把星仪记下的旋律交给夜里的石阵，或许会得到回应。':'白昼的星仪只剩沉默。也许该在入夜后回来看一眼。',
         astrolabeRead?'古谱　中音 1 · 3 · 5 → 高音 1':''],
       ['风轮与螺旋',!passed?'风口的沙墙并不完整。左眼或许能看见那道裂隙。':
         !allWheelsLocked()?'三座风轮朝向各异。显出刻度，再看看它们如何指向祭坛。':
-        sandStage===0?'先到祭坛北侧浅滩。两段刻线从某个角度看去也许能接成一笔。':
-        sandStage===1?'石盖已开。沿东侧台阶登上北侧高台，往祭坛里看。':'祭坛深处的心脏已升起。',
+        sandStage===0?'先到浅滩岸边。两段刻线从某个角度看去也许能接成一笔。':
+        sandStage===1?'石盖已开。换到南侧高台，往祭坛里看。':'祭坛深处的心脏已升起。',
         passed&&!allWheelsLocked()?'已归位风轮 '+wheelsLockedCount()+' / 3':''],
       ['最后的足迹',ended?'泉水已经从石缝里涌出。':'遗物齐聚后，心跳越来越响。顺着它去找最后一枚足迹。',''],
     ];
@@ -10292,20 +10218,8 @@ function renderJournal(tab=journalTab,animate=false){
     left.innerHTML='<div class="j-head"><h3>三境行程</h3><small>旅途记录</small></div>'
       +'<figure class="j-sketch"><canvas width="760" height="284" aria-hidden="true"></canvas><figcaption>'+captions[stage]+'</figcaption></figure>'
       +(records?'<div class="j-list">'+records+'</div>':'<p class="j-intro">雪脊的尽头，有一座还亮着光的塔。</p>');
-    const guide=questGuide();
-    const stepCards=guide.steps.map((s,i)=>{
-      const done=i<guide.current,current=i===guide.current;
-      return jCard('第 '+(i+1)+' 步 · '+s.title,
-        done?'已走过':current?'进行中':'未到',
-        done?'done':current?'now':'clue',
-        s.full,
-        current?'现在：'+s.short:'',
-        current?'now':'');
-    }).join('');
-    right.innerHTML='<div class="j-head"><h3>主线步骤</h3><small>第 '+(guide.current+1)+' / '+guide.steps.length+' 步</small></div>'
-      +'<p class="j-intro">「去哪儿 → 按什么 → 完成后去哪儿。跟着这一页走，就不会在半路停下。」</p>'
-      +'<div class="j-list">'+stepCards
-      +jCard('此刻的线索 · '+title,'当前','now',note,detail)+'</div>';
+    right.innerHTML='<div class="j-head"><h3>此刻的线索</h3><small>'+region()+'</small></div>'
+      +'<div class="j-list">'+jCard(title,'当前','now',note,detail,'now')+'</div>';
     drawJournalSketch(left.querySelector('canvas'),Math.max(0,stage-1));
   }else if(journalTab===1){
     const egg1Done=hasFoxHat, egg1Mid=treeLit||hasApple;
@@ -10509,11 +10423,11 @@ function move(dx,dz){
   const desertBlock=stage<1?-128:-Infinity;
   if(z<desertBlock){
     z=desertBlock;
-    if(clock-desertWarnAt>2.8){desertWarnAt=clock;tell('风沙挡住了南下的路。先回观测塔取回圣人的左眼。',3.8);}
+    if(clock-desertWarnAt>2.8){desertWarnAt=clock;tell('风沙挡住了路。先去高塔取回圣人的左眼。',3.8);}
   }
   const opening=riftOpening(),gapWidth=4.4*opening-.36;
   const windLimit=!passed&&Math.abs(player.x+dx-world.pass.x)>gapWidth?Math.min(player.z,wallFront):-Infinity;
-  if(z<windLimit){z=windLimit;if($('notice').textContent===''||clock>=msgUntil)tell(stage<2?'风沙挡住了去路。先到沙漠石门取回圣人的左臂。':riftSeen?'裂隙已现：按 F 分开沙墙，趁开口还在时沿裂隙走过去。':'按 Q 用左眼找出沙墙上的金色裂隙。',2);}
+  if(z<windLimit){z=windLimit;if($('notice').textContent===''||clock>=msgUntil)tell(stage<2?'风沙挡住了路。先去石门找回圣人的左臂。':riftSeen?'裂隙就在眼前，按 F 旋开沙墙。':'按 Q 用左眼辨认沙墙裂隙。',2);}
   const bounds=walkBounds(z);
   let x=clamp(player.x+dx,bounds.mid-bounds.width,bounds.mid+bounds.width);
   for(const b of barriers){
@@ -10534,13 +10448,13 @@ function move(dx,dz){
   else {if(canStep(x,player.z))player.x=x;if(canStep(player.x,z))player.z=z;}
   if(player.z<=wallBack&&stage===2&&!passed&&opening>0){
     passed=true;
-    tell('穿过风口，前面就是戈壁的双层沉沙祭坛。先去三座青铜风轮旁，按 Q 看目标刻度，再按 F 逐座转到锁定。',6);
+    tell('前方的浅滩上立着两根石柱。靠近后，用左眼察看它们的刻痕。',5);
   }
 }
 function ability(key){
   if(phase!=='play'||paused||ended)return;
   if(key==='KeyQ'){
-    if(stage<1){tell('要先取回圣人的左眼——它封在雪地断桥的寒冰里，点亮两座引光棱镜就能解封。');return;}
+    if(stage<1){tell('在观测塔拾取圣人的左眼后可显迹。');return;}
     if(clock-scanAt<4)return;
     scanAt=clock;echo=[player.x,terrain.height(player.x,player.z)+.3,player.z];
     echoDistance=stage===1?distance(player,world.relics[1]):Infinity;
@@ -10562,7 +10476,7 @@ function ability(key){
       tell(player.z>-63?'塔东的脚印通向经幡。':'风沙间露出了成行的旧脚印。');
     }
   }else{
-    if(stage<2){tell('要先取回圣人的左臂——它在沙漠石门的封印之后。用 Q 找出沙墙裂隙，按 F 分开沙墙就能抵达。');return;}
+    if(stage<2){tell('在石门拾取圣人的左臂后可旋开风沙。');return;}
     if(passed){
       // Priority 1: Rotate nearby 120-degree Gobi Bronze Wind-Wheel with Left Arm F (always positive +120 deg turn)!
       const wh=nearGobiWheel();
@@ -10571,7 +10485,7 @@ function ability(key){
         faceTarget={x:wh.w.x,z:wh.w.z,until:clock+.45};
         if(wheelStep[wh.i]===0){
           audio?.chime();
-          tell('「'+wh.w.label+'」已锁定对准祭坛中央（'+wheelsLockedCount()+' / 3）。',2.8);
+          tell('「'+wh.w.label+'」已锁定对准中央双柱（'+wheelsLockedCount()+' / 3）。',2.8);
           return;
         }
         wheelStep[wh.i]=(wheelStep[wh.i]+1)%3;
@@ -10584,9 +10498,9 @@ function ability(key){
           audio?.reveal();
           const h=spiral.heart, hy=terrain.height(h.x,h.z);
           spawnBurst('windWave',h.x,hy+.4,h.z);spawnBurst('scanStar',h.x,hy+2.0,h.z);
-          tell('三座回旋风轮全部锁定 (3 / 3)！三道风脉汇聚祭坛，前往北侧浅滩按 Q 显出第一层星纹！',6);
+          tell('三座回旋风轮全部锁定 (3 / 3)！三道风脉汇聚双柱，前往浅滩按 Q 显出刻痕！',6);
         }else if(locked){
-          tell('「'+wh.w.label+'」旋转 120° 咔哒锁定，风脉直连祭坛（'+cnt+' / 3）！',4);
+          tell('「'+wh.w.label+'」旋转 120° 咔哒锁定，风脉直连双柱（'+cnt+' / 3）！',4);
         }else{
           tell('左臂拨动「'+wh.w.label+'」旋转 120°（再按 F 继续对准青色刻度）。',2.6);
         }
@@ -10594,12 +10508,12 @@ function ability(key){
       }
       if(stage!==2||sandOpenedAt!==null)return;
       if(!allWheelsLocked()){
-        tell('风轮还没全部对准祭坛中央：按 Q 显出目标刻度，靠近后按 F 每次旋转 120°（'+wheelsLockedCount()+' / 3）。',5);
+        tell('双柱仍被风沙锁住：先按 Q 显出三座青铜风轮目标刻度，靠近按 F 旋转 120° 对准双柱（'+wheelsLockedCount()+' / 3）。',5);
         return;
       }
       const curView=orbitView(travelerPose(clock),0);
       if(sandStage===0){
-        if(marksSeen!==3){tell('先走到祭坛北侧浅滩，按 Q 用左眼显出第一层地面星纹与浮空星影。');return;}
+        if(marksSeen!==3){tell('先到祭坛前浅滩，按 Q 用左眼显出第一层地面星纹与浮空星影。');return;}
         if(!readAlignment(curView)){tell('在浅滩调整位置与镜头，令低空星影与地面第一层星纹重叠（当前重合度 '+Math.round(alignScore*100)+'%）。',3.2);return;}
         sandStage=1;layer1OpenAt=clock;marksAligned=false;actionType='calm';actionUntil=clock+.55;
         const h=spiral.heart,y=terrain.height(h.x,h.z);
@@ -10629,13 +10543,13 @@ function ability(key){
       boostAt=clock;actionType='calm';actionUntil=clock+.55;
       player.grounded=false;player.vy=Math.max(player.vy,jumpSpeed*1.65);player.airTime=0;
       audio?.calm();spawnBurst('windWave',player.x,player.y+.35,player.z);spawnBurst('calm',player.x,player.y+.8,player.z);
-      tell(riftSeen?'左臂回旋托起一阵疾风！离沙墙还远，先沿风脉走到风口前。':'左臂回旋托起一阵疾风！离沙墙还远，先沿风脉向南走到风口，按 Q 找出裂隙。',2.6);return;
+      tell('左臂回旋托起一阵疾风！',2.4);return;
     }
-    if(!riftSeen){tell('先按 Q，用左眼找出沙墙上的金色裂隙。');return;}
+    if(!riftSeen){tell('先按 Q，用左眼辨认沙墙裂隙。');return;}
     if(clock-windAt<calmCooldown)return;
     windAt=clock;actionType='calm';actionUntil=clock+.55;
     audio?.calm();spawnBurst('calm',player.x,player.y+.95,player.z);spawnBurst('windWave',player.x,player.y+.5,player.z);
-    tell('沙墙分开了：趁开口还在，沿裂隙穿过去。');
+    tell('沙墙已经分开，沿裂隙穿过峡谷！');
   }
 }
 function nearTimeAnchor(){
@@ -10655,7 +10569,7 @@ function unlockAstrolabeScore(){
   [[0,1,120],[2,1,460],[4,1,800],[0,2,1140]].forEach(([n,r,ms])=>setTimeout(()=>{if(phase==='play'&&!ended)audio?.playStoneNote(n,r);},ms));
   const as=world.astrolabe, ay=terrain.height(as.x,as.z);
   spawnBurst('scanStar',as.x,ay+5.5,as.z);
-  tell('已收录《星仪古谱》。沿星光走到东侧音乐石阵，按 E 选择自动演奏。',5);
+  tell('已收录《星仪古谱》。沿星光前往音乐石阵。',5);
   hud();
 }
 function breakDesertSeal(){
@@ -10953,34 +10867,24 @@ function collect(){
   if(relic&&distance(player,relic)<=2.9){
     if(stage===0&&litPrisms.size<2){
       audio?.chime();
-      tell('左眼还封在寒冰里：断桥两端的引光棱镜还差 '+(2-litPrisms.size)+' 座（当前 '+litPrisms.size+' / 2）。乘上升风柱上桥，靠近棱镜按 E 点亮。',5.5);
+      tell('寒冰封住了圣人的左眼！乘上升风柱登上北侧冰川断桥，点亮东西两座引光棱镜（当前 '+litPrisms.size+' / 2）汇聚至高塔灯塔。',5.5);
       return;
     }
     if(stage===1&&!located){
-      if(desertSealBroken){
-        tell('星光落在石门上：按 Q 让左眼看穿封印，再按 E 拾取圣人的左臂。',5.5);
-      }else{
-        armSealSeen=true;
-        tell(!astrolabeRead
-          ?'石门被古音封印，左臂取不出来。门楣上的星纹指向西侧「沉沙巨型星仪」——先到星仪旁按 T 切到夜晚，读出古谱。'
-          :tod<.72
-            ?'封印还没解开。在星仪或日晷旁按 T 切到夜晚，再到东侧音乐石阵奏响《星仪古谱》。'
-            :'封印还没解开。去东侧「沙漠音乐石阵」按 E 演奏《星仪古谱》（可自动演奏），古音会震碎石门封印。',6);
-      }
-      hud();
+      tell(!astrolabeRead?'沙漠石门被古音封锁！先前往西侧「沉沙巨型星仪」切至黑夜解读古谱。':tod<.72?'白昼风沙吞没了回响。前往星仪或日晷切至黑夜，再于东侧音乐石阵奏响《星仪古谱》。':'前往东侧「沙漠音乐石阵」亲手弹奏或自动演奏《星仪古谱》即可破除石门封印！',5.5);
       return;
     }
-    if(stage===2&&!exposedHeart()){tell(!passed?'先把风口的沙墙分开，穿过峡谷再回来。':allWheelsLocked()?'沙层正在裂开，等心脏升起。':'三座风轮还没全部对准祭坛中央：按 Q 看目标刻度，靠近按 F 转到位（'+wheelsLockedCount()+' / 3）。',5);return;}
+    if(stage===2&&!exposedHeart()){tell(!passed?'风沙挡住了去路。':sandOpenedAt!==null?'沙层正在裂开。':'心脏仍埋在沙下。回到浅滩，用左眼察看双柱。');return;}
     faceTarget={x:relic.x,z:relic.z,until:clock+.45};
     stage++;
     actionType='pick';actionUntil=clock+.45;
     if(stage<3)audio?.relic(stage);
     spawnBurst('relic',relic.x,terrain.height(relic.x,relic.z)+.85,relic.z);
-    if(stage===1)tell('拿到圣人的左眼。到塔东空地按 Q 显出第一行脚印，沿脚印往南走到沙漠深处的古石门。',5);
-    if(stage===2)tell('拿到圣人的左臂。往南走到风口，按 Q 找出沙墙裂隙，再按 F 分开沙墙穿过去。',5);
+    if(stage===1)tell('获得圣人的左眼。向塔前东侧的空地按 Q，寻找第一行脚印。',5);
+    if(stage===2)tell('获得圣人的左臂。在风口用 Q 找到裂隙，再按 F 旋开沙墙。',5);
     if(stage===3){
       beat(heartbeatStrength());
-      tell('心脏在胸口跳动。往古渠尽头走，心跳越急方向越对；看到泉眼旁的足迹就靠近按 E。',6);
+      tell('心脏在胸口跳动。朝心跳渐快、胸口微光渐亮的方向走。',6);
     }
     hud();
     return;
@@ -11213,30 +11117,24 @@ function inStoryShot(){
     (layer1OpenAt>=0&&clock-layer1OpenAt<1.35)||clock<rvCutUntil;
 }
 function hud(){
-  const shot=inStoryShot(),play=$('play'),guide=questGuide();
-  const regionText=region()+(ended?'':' · 第 '+(guide.current+1)+' / '+guide.steps.length+' 步'),objective=objectiveText();
+  const shot=inStoryShot(),play=$('play'),regionText=region(),objective=objectiveText();
   if(play.classList.contains('story-shot')&&!shot)hudChapterUntil=Math.max(hudChapterUntil,clock+2.5);
   play.classList.toggle('story-shot',shot);
   if($('region').textContent!==regionText||$('objective').textContent!==objective){
     $('region').textContent=regionText;
     $('objective').textContent=objective;
     hudChapterUntil=clock+4.5;
-    hudObjectiveUntil=clock+6.7;
   }
-  $('objectiveCard').classList.toggle('is-visible',!shot&&clock<hudObjectiveUntil);
+  $('objectiveCard').classList.toggle('is-visible',clock<hudChapterUntil);
   if(stage!==hudStage){
     $('count').textContent=stage+' / 3';
     $('relicProgress').dataset.relics=String(stage);
     hudStage=stage;hudUnlockUntil=clock+5;
   }
 
-  // Story lore puts 北 at +Z (see the 北翼回旋风轮 and the altar's north overlook),
-  // while camera yaw 0 faces −Z. Convert camera yaw into that compass bearing.
-  const heading=moduloAngle(Math.PI-orbit.yaw);
-  const bearing=compassTarget(),targetBearing=bearing?Math.atan2(bearing.x-player.x,bearing.z-player.z):0;
-  const delta=bearing?moduloAngle(targetBearing-heading):0;
+  const bearing=compassTarget(),delta=bearing?moduloAngle(lookAngle(player,bearing)-orbit.yaw):0;
   const dirs=['北','东北','东','东南','南','西南','西','西北'];
-  $('direction').textContent=dirs[(Math.round(heading/(Math.PI/4))%8+8)%8];
+  $('direction').textContent=dirs[(Math.round(orbit.yaw/(Math.PI/4))%8+8)%8];
   $('timeLabel').textContent=tod>=.72?'夜晚':tod>=.28?'黄昏':'白昼';
   $('needle').hidden=!bearing;
   $('needle').style.left=(50+clamp(delta/1.5,-1,1)*46)+'%';
@@ -11273,8 +11171,8 @@ function hud(){
   if(!shot&&!musicMode){
     if(stage===3&&distance(player,world.lastTrack)<=trackReach)prompt='<kbd>E</kbd> 辨认最后的足迹';
     else if(nearRelic){
-      if(stage===0&&litPrisms.size<2)prompt='高塔封印 · 棱镜还差 '+(2-litPrisms.size)+' 座';
-      else if(stage===1&&!located)prompt=desertSealBroken?'石门封印已碎 · 按 <kbd>Q</kbd> 看穿封印':armSealSeen?'石门封印 · 按 <kbd>Tab</kbd> 看主线步骤':'石门 · 按 <kbd>E</kbd> 试着取回左臂';
+      if(stage===0&&litPrisms.size<2)prompt='高塔封印 · '+litPrisms.size+' / 2 道光束';
+      else if(stage===1&&!located)prompt='石门封印 · 线索见日志';
       else prompt='<kbd>E</kbd> 拾取'+names[stage];
     }else if(hasApple&&nearFox())prompt='<kbd>E</kbd> 送出平安果';
     else if(hasBluePowder&&nearRay())prompt='<kbd>E</kbd> 喂给沙鳐';
@@ -11738,9 +11636,7 @@ function simulate(dt){
     // Consume this wave on arrival, guiding the player through Astrolabe (Night) -> Musical Stones -> Gate!
     echoDistance=Infinity;
     if(!astrolabeRead){
-      armSealSeen=true;
-      tell('左眼在石门上看见旋转的青铜音印：门被古音封住了。先往西侧「沉沙巨型星仪」入夜解读星谱。',6);
-      hud();
+      tell('左眼在石门上看见旋转的青铜音印。先往西侧「沉沙巨型星仪」入夜解读星谱。',5.5);
     }else if(!desertSealBroken){
       tell(tod<.72?'白昼风沙吞没了回响，切至黑夜后赴东侧「沙漠音乐石阵」奏响《星仪古谱》即可解封。':'前往东侧「沙漠音乐石阵」亲手弹奏或自动演奏《星仪古谱》震碎石门封印！',5.5);
     }else{
