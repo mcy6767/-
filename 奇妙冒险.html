@@ -11097,7 +11097,8 @@ function travelerPose(time){
   const breath=Math.sin(anim.breathPhase||time*1.9);
   const windGust=(phase==='play'&&!passed&&clock-windAt>=calmDuration)?windZone(player.z)*windGustAt(time):0;
 
-  const strideLen=(.36+.048*sprintB+.015*surfB)*walking;
+  const strideLen=(.415+.105*sprintB+.015*surfB)*walking;
+  const contactAngle=Math.PI*(1.08-.26*sprintB);
   const gaitBounce=(.028+.020*sprintB)*runB*(Math.abs(Math.sin(step))-.35);
   const hipShiftX=(.024+.012*sprintB)*runB*Math.sin(step)*(1-airB);
   let hip=.83+gaitBounce*(1-airB)-.30*squash+.065*stretch+.009*breath*idleW;
@@ -11107,8 +11108,8 @@ function travelerPose(time){
   for(const side of [-1,1]){
     const x=side*.145;
     const cycle=(step+(side===1?Math.PI:0))%(Math.PI*2);
-    const swing=Math.max(0,(cycle-Math.PI)/Math.PI);
-    const rawPhase=cycle<Math.PI?2*cycle/Math.PI-1:1-2*swing*swing*(3-2*swing);
+    const swing=Math.max(0,(cycle-contactAngle)/(Math.PI*2-contactAngle));
+    const rawPhase=cycle<contactAngle?2*cycle/contactAngle-1:1-2*swing*swing*(3-2*swing);
     const swingUp=Math.sin(Math.PI*swing);
     const groundedZ=strideLen*rawPhase;
 
@@ -11552,11 +11553,14 @@ function simulate(dt){
     }
   }
 
-  walking+=(clamp(travel/Math.max(.001,dt*6),0,1)-walking)*(1-Math.exp(-dt*12));
+  const groundSpeed=travel/dt;
+  walking+=(clamp(groundSpeed/4.2,0,1)-walking)*(1-Math.exp(-dt*12));
   if(player.grounded){
     const prevStep=Math.floor(step/Math.PI);
-    const cadence=4.05-.32*anim.sprintBlend;
-    step+=travel*cadence;
+    // Match the gait to actual movement, with longer steps instead of faster cycling at top speed.
+    const cadenceLimit=2.45+.80*anim.sprintBlend;
+    const stepsPerSecond=cadenceLimit*Math.tanh(groundSpeed*.78/cadenceLimit);
+    step+=Math.PI*stepsPerSecond*dt;
     // Smoothly settle feet to balanced neutral stance (cos(step)=0) when stopping!
     if(!len&&speedNow<.32){
       const neutral=Math.round((step-Math.PI*.5)/Math.PI)*Math.PI+Math.PI*.5;
