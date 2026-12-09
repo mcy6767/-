@@ -207,13 +207,15 @@ body[data-scene="menu"] .shade {
   position: absolute; bottom: clamp(64px, 13vh, 110px); inset-inline: 0; z-index: 2;
   display: grid; justify-items: center; gap: 8px; padding: 0 14px; pointer-events: none;
 }
-#notice, #prompt {
+#notice, #prompt, #altarHint {
   max-width: min(58ch, 100%); padding: 5px 13px; text-align: center; overflow-wrap: anywhere;
   color: var(--hud-text); background: var(--hud-bg); font-size: clamp(.84rem, 1.7vw, .92rem);
 }
 #notice { border-bottom: 1px solid var(--hud-line); }
 #notice:empty { display: none; }
 #prompt { background: #101d24f0; border: 1px solid var(--hud-line); }
+#altarHint { border: 1px solid #81c7ba9e; white-space: pre-line; }
+#altarHint[data-ready="true"] { border-color: var(--hud-gold); color: var(--hud-gold); }
 #prompt kbd, .talents kbd { color: var(--hud-gold); margin-inline: 0 5px; }
 .talents, .playtools { position: absolute; bottom: var(--hud-inset); display: flex; flex-wrap: wrap; gap: 5px; }
 .talents { left: var(--hud-inset); pointer-events: none; }
@@ -333,6 +335,7 @@ body.music-focus .talents { display: none; }
   <p>观测塔下，一只眼睛仍望着山路。</p>
   <div class="actions">
     <button id="start" class="menu-start">开始探索 <span aria-hidden="true">↗</span></button>
+    <button id="continueGame" class="menu-journal" hidden>继续存档</button>
     <button id="menuJournal" class="menu-journal">探险日志 <kbd>Tab</kbd></button>
   </div>
 </main>
@@ -351,6 +354,7 @@ body.music-focus .talents { display: none; }
   <div class="hud-bottom">
     <div id="notice" role="status"></div>
     <div id="prompt" hidden></div>
+    <div id="altarHint" hidden></div>
     <section id="musicBar" hidden data-reg="1" aria-labelledby="musicTitle">
       <div class="m-top">
         <h2 id="musicTitle" class="m-title">沙漠音乐石阵</h2>
@@ -1725,7 +1729,8 @@ body.music-focus .talents { display: none; }
     const sepDeg=Math.acos(dot)*(180/Math.PI);
     const wantYaw=Math.atan2(u[0],-u[2]);
     const yawErr=Math.abs(Math.atan2(Math.sin(view.yaw-wantYaw),Math.cos(view.yaw-wantYaw)));
-    if(yawErr>.72)return 0;
+    const wantPitch=Math.atan2(u[1],Math.hypot(u[0],u[2]));
+    if(yawErr>.30||Math.abs(view.pitch-wantPitch)>.20)return 0;
     const maxSep=layer===0?7.5:10.0, fullSep=layer===0?2.6:4.2;
     if(sepDeg>=maxSep)return 0;
     return Math.max(0,Math.min(1,1-(sepDeg-fullSep)/(maxSep-fullSep)));
@@ -7489,8 +7494,9 @@ void main(){
   }
   if(mode==10){
     float grain=noise2(vec2(pos.x*.76+time*1.7,pos.y*5.+pos.z*.54));
-    if(grain<.34)discard;
-    color=baseCol*(.62+.86*grain)*(1.-night*.46);
+    if(grain<.28)discard;
+    color=baseCol*(.67+.92*grain)*(1.-night*.38);
+    fog*=.60;
   }
   if(mode==11){color=vec3(1.05,.52,.30)*(.70+heartPulse*1.55);fog*=.36;}
   if(mode==12||mode==13){
@@ -9765,6 +9771,7 @@ const barriers=[];
 const world={
   height:terrain.height,
   spawn:{x:0,z:30},
+  developerKey:{x:23,z:13},
   relics:[{x:-16,z:-78},{x:22,z:-304},spiral.heart],
   spring:{x:-10,z:-508,scale:1.65},
   lastTrack:{x:-10,z:-502},
@@ -9866,6 +9873,8 @@ function resetAnim(){
   });
 }
 const jumpSpeed=7.2,updraftJumpSpeed=23.18,gravity=18.5;
+const developerSpeedMultiplier=2.5;
+let hasDeveloperKey=false;
 const snowBridgeNight=.72;
 const audio=window.TracesAudio?new window.TracesAudio():null;
 let surfaces,finalShot,faceTarget=null,fauna=null;
@@ -9973,6 +9982,36 @@ function readAlignment(view){
   highAlignScore=stage===2&&passed&&sandStage===1?
     spiral.alignmentScore(world.pillarMarks,view,player,1,terrain.height):0;
   return sandStage===0?alignScore>=.95:sandStage===1?highAlignScore>=.95:false;
+}
+function altarFeedback(view){
+  const layer=sandStage,target=layer===1?spiral.overlook:spiral.bank;
+  const title=layer===1?'第二层 · 北侧高台':'第一层 · 北侧浅滩';
+  const toSpot=distance(player,target);
+  if(!player.grounded)return title+'\n先落地，再调整镜头。';
+  if(layer===1&&player.y<terrain.height(target.x,target.z)+target.h-1){
+    return title+'\n沿东侧石阶上高台，走到青色圆环内。';
+  }
+  const score=layer===1?highAlignScore:alignScore;
+  if(score>=.95)return title+' · 已对齐\n按 F 展开祭坛。';
+  const m=world.pillarMarks[layer],dx=m.joinGround[0]-view.eye[0],dy=m.joinGround[1]-view.eye[1],dz=m.joinGround[2]-view.eye[2];
+  const yawDelta=moduloAngle(Math.atan2(dx,-dz)-view.yaw);
+  const pitchDelta=Math.atan2(dy,Math.hypot(dx,dz))-view.pitch;
+  let hint;
+  if(toSpot>1.6)hint='向青色圆环移动 '+toSpot.toFixed(1)+' 米。';
+  else if(Math.abs(yawDelta)>.12)hint=yawDelta>0?'镜头向右转，让两段星纹进入画面中央。':'镜头向左转，让两段星纹进入画面中央。';
+  else if(Math.abs(pitchDelta)>.13)hint=pitchDelta>0?'抬高镜头，把星纹放到画面中央。':'向下看，把星纹放到画面中央。';
+  else{
+    const x=m.eyeRef[0]-view.eye[0],z=m.eyeRef[2]-view.eye[2];
+    const side=x*Math.cos(view.yaw)+z*Math.sin(view.yaw);
+    const forward=x*Math.sin(view.yaw)-z*Math.cos(view.yaw);
+    hint=Math.abs(side)>.25&&Math.abs(side)>Math.abs(forward)*.65
+      ?(side>0?'向右微移（D），让两段星纹接上。':'向左微移（A），让两段星纹接上。')
+      :(forward>0?'向前微移（W），让两段星纹接上。':'向后微移（S），让两段星纹接上。');
+  }
+  return title+' · 重合 '+Math.round(score*100)+'%\n'+hint;
+}
+function altarGuideActive(){
+  return stage===2&&passed&&allWheelsLocked()&&sandOpenedAt===null&&(sandStage===1||marksSeen===3);
 }
 const riftReach=18,trackReach=1.9;
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
@@ -10105,6 +10144,7 @@ function beat(strength){
   audio?.heartbeat(strength);
 }
 function reset(){
+  hasDeveloperKey=false;
   trailIndex=0;trailScanned=false;trailLitAt=null;dialReached=false;offTrailTime=0;recoveryPrint=null;
   const y=surfaces?footing(world.spawn.x,world.spawn.z,terrain.height(world.spawn.x,world.spawn.z)+.45):terrain.height(world.spawn.x,world.spawn.z);
   Object.assign(player,world.spawn,{yaw:-.19,y,vx:0,vz:0,vy:0,grounded:true,gliding:false,airTime:0,landTime:1,landImpact:1,jumpUntil:-1,leanForward:0,leanSide:0});
@@ -10134,7 +10174,7 @@ function reset(){
   stage=0;clock=0;simAccum=0;scanAt=windAt=boostAt=-100;rustleAt=-10;chimeAt=-10;faceTarget=null;tod=0;targetTod=0;echoDistance=Infinity;located=false;passed=false;ended=false;walking=step=finishAt=0;msgUntil=0;jumpCount=0;actionType='';actionUntil=-1;foundSteles.clear();foundShards.clear();particles.length=0;footprints.length=0;keys.clear();drag=null;$('notice').textContent='';$('prompt').hidden=true;
   fauna=wildlife?wildlife.createState(world,terrain):null;
 }
-function scene(next){phase=next;document.body.dataset.scene=next;$('menu').hidden=next!=='menu';$('play').hidden=next!=='play';}
+function scene(next){phase=next;if(next==='menu')updateSaveMenu();document.body.dataset.scene=next;$('menu').hidden=next!=='menu';$('play').hidden=next!=='play';}
 function tell(message,duration=3){$('notice').textContent=message;msgUntil=clock+duration;}
 function syncMute(){if($('mute'))$('mute').innerHTML=(audio?.muted?'静音':'声音')+' <kbd>V</kbd>';}
 function toggleMute(){if(!audio)return;audio.ensure();audio.toggleMute();syncMute();}
@@ -10245,7 +10285,126 @@ function stampFootprint(side,depthScale=1){
 }
 function controlPointer(){if(dragToLook)return;try{const p=canvas.requestPointerLock?.();if(p?.catch)p.catch(()=>{});}catch{}}
 function unlock(){if(document.pointerLockElement===canvas){ignoreUnlock=true;document.exitPointerLock();}}
-function start(){if(panel.open)panel.close();if(journal?.open)journal.close();audio?.ensure();audio?.resetScore();reset();paused=false;page='';scene('play');controlPointer();syncMute();hud();tell('WASD 移动 · Space 跳跃 · Tab 日志',5);}
+const saveSlot='qimiao-adventure.save.v1';
+let nextAutoSave=12;
+function readAdventureSave(){
+  try{
+    const data=JSON.parse(localStorage.getItem(saveSlot));
+    if(data?.version!==1||!Number.isInteger(data.stage)||data.stage<0||data.stage>3)return null;
+    if(!data.position||!data.view||!data.story||!data.items||
+       ![data.clock,data.tod,data.targetTod,data.position.x,data.position.y,data.position.z,
+         data.position.yaw,data.view.yaw,data.view.pitch,data.view.zoom].every(Number.isFinite))return null;
+    return data;
+  }catch{return null;}
+}
+function updateSaveMenu(){
+  const saved=readAdventureSave(),button=$('continueGame');
+  button.hidden=!saved;
+  if(saved)button.textContent=saved.ended?'查看通关记录':'继续存档 · 遗物 '+saved.stage+' / 3';
+}
+function writeAdventureSave(){
+  if(phase!=='play'&&phase!=='end')return false;
+  const data={
+    version:1,stage,clock,tod,targetTod,ended,finishAt,
+    position:{x:player.x,y:player.y,z:player.z,yaw:player.yaw},
+    view:{yaw:orbit.yaw,pitch:orbit.pitch,zoom:orbit.zoom},
+    story:{located,passed,desertDawnDone,trailIndex,trailScanned,trailLit:trailLitAt!==null,dialReached,
+      eastBridgeReached,starBridgeProgress,astrolabeRead,desertSealBroken,armSealSeen,sealStep,wheelSeen,sandStage,marksSeen},
+    items:{hasDeveloperKey,treeLit,hasApple,hasFoxHat,rvChecked,rvDropDone,bluePouchDropped,hasBluePowder,
+      hasMiniRay,sarcOpen,maskTaken,hasUltimateSpeed},
+    prisms:[...litPrisms],sluices:[...openedSluices],steles:[...foundSteles],shards:[...foundShards],songs:[...unlockedSongs],
+    wheelSteps:[...wheelStep]
+  };
+  try{
+    localStorage.setItem(saveSlot,JSON.stringify(data));
+    return true;
+  }catch{return false;}
+}
+function restoreAdventure(data){
+  stage=data.stage;
+  clock=Math.max(0,data.clock);
+  tod=clamp(data.tod,0,1);targetTod=clamp(data.targetTod,0,1);
+  const story=data.story,items=data.items;
+  ({
+    located=false,passed=false,desertDawnDone=false,trailScanned=false,dialReached=false,
+    eastBridgeReached=false,astrolabeRead=false,desertSealBroken=false,armSealSeen=false,wheelSeen=false
+  }=story);
+  sealShattered=desertSealBroken;
+  trailIndex=clamp(Math.trunc(story.trailIndex)||0,0,dialPrint);
+  if(story.trailLit){
+    trailLitAt=clock;
+    scanAt=clock-.15;
+  }
+  starBridgeProgress=clamp(Math.trunc(story.starBridgeProgress)||0,0,2);
+  sealStep=clamp(Math.trunc(story.sealStep)||0,0,desertSealBroken?starSealTarget.length:starSealTarget.length-1);
+  sandStage=clamp(Math.trunc(story.sandStage)||0,0,2);
+  marksSeen=clamp(Math.trunc(story.marksSeen)||0,0,3);
+  if(sandStage>=2)sandOpenedAt=clock-uncoverTime-1;
+  ({
+    hasDeveloperKey=false,treeLit=false,hasApple=false,hasFoxHat=false,rvChecked=false,rvDropDone=false,
+    bluePouchDropped=false,hasBluePowder=false,hasMiniRay=false,sarcOpen=false,maskTaken=false,hasUltimateSpeed=false
+  }=items);
+  if(maskTaken){maskShattered=hasUltimateSpeed;maskAwakenAt=clock;}
+  if(treeLit){treeFxAt=clock-10;treePeakDone=true;}
+  if(sarcOpen)sarcOpenAt=clock-10;
+  const fillSet=(set,saved,count)=>{
+    if(!Array.isArray(saved))return;
+    for(const i of saved){if(Number.isInteger(i)&&i>=0&&i<count)set.add(i);}
+  };
+  fillSet(litPrisms,data.prisms,world.snowPrisms.length);
+  fillSet(openedSluices,data.sluices,world.sluices.length);
+  fillSet(foundSteles,data.steles,world.steles.length);
+  fillSet(foundShards,data.shards,world.shards.length);
+  if(Array.isArray(data.songs))for(const song of musicSongs){if(data.songs.includes(song.id))unlockedSongs.add(song.id);}
+  if(astrolabeRead)unlockedSongs.add('starScore');
+  for(const [i,wheel] of world.gobiWheels.entries()){
+    const step=data.wheelSteps?.[i];
+    if(!Number.isInteger(step)||step<0||step>2)continue;
+    wheelStep[i]=wheelTurns[i]=step;
+    wheelAngle[i]=wheelBaseYaw(wheel)+step*Math.PI*2/3;
+  }
+  const z=clamp(data.position.z,passed?-542:wallFront,46);
+  const bounds=walkBounds(z);
+  const x=clamp(data.position.x,bounds.mid-bounds.width,bounds.mid+bounds.width);
+  const y=footing(x,z,data.position.y+.45);
+  Object.assign(player,{x,y,z,yaw:data.position.yaw});
+  if(story.trailLit)echo=[x,y+.3,z];
+  const pitch=clamp(data.view.pitch,-1.12,.22),zoom=clamp(data.view.zoom,3.2,9);
+  Object.assign(orbit,{yaw:data.view.yaw,pitch,actualPitch:pitch,zoom,arm:zoom,followY:y});
+  if(hasMiniRay)Object.assign(miniRayPos,{x:x+1,y:y+1.82,z,yaw:player.yaw});
+  ended=data.ended===true&&stage===3;
+  if(ended){
+    finishAt=Number.isFinite(data.finishAt)?clamp(data.finishAt,0,clock):clock;
+    clock=Math.max(clock,finishAt+9);
+    springAwake=true;
+    finaleSluices=[...openedSluices].sort((a,b)=>a-b);
+    finaleCueStep=finaleSluices.length;
+    finalShot={yaw:orbit.yaw,pitch:orbit.actualPitch,zoom:orbit.arm,turn:moduloAngle(-.42-orbit.yaw)};
+  }
+  syncMusicSongs();
+}
+function beginAdventure(data){
+  if(panel.open)panel.close();
+  if(journal?.open)journal.close();
+  audio?.ensure();audio?.resetScore();reset();paused=false;page='';
+  if(data)restoreAdventure(data);
+  nextAutoSave=clock+12;
+  scene(ended?'end':'play');
+  syncMute();hud();
+  if(ended){showPanel('end');return;}
+  controlPointer();
+  tell(data?'已读取存档。':'WASD 移动 · Space 跳跃 · Tab 日志',5);
+}
+function start(){
+  if(readAdventureSave()&&!window.confirm('开始新旅程将覆盖本浏览器的存档。继续吗？'))return;
+  beginAdventure(null);
+  writeAdventureSave();
+}
+function continueAdventure(){
+  const data=readAdventureSave();
+  if(data)beginAdventure(data);
+  else updateSaveMenu();
+}
 function button(label,fn,primary=false){const b=document.createElement('button');b.className=primary?'primary':'secondary';b.textContent=label;b.addEventListener('click',fn);$('sheetActions').append(b);}
 const journal=$('journal');
 let journalTab=0;
@@ -10410,9 +10569,10 @@ function renderJournal(tab=journalTab,animate=false){
       +'<div class="j-list">'+steleCards+'</div>';
   }else{
     const badges=[
-      [stage>=1,'圣人的左眼','按 Q 显出隐形足迹、沙墙裂隙与祭坛星纹。','沉眠于雪岭观测塔冰封之下。'],
-      [stage>=2,'圣人的左臂','按 F 旋开沙漠风墙、拨转戈壁风轮并展开古坛。','藏于沙海古石门青铜音印之后。'],
-      [stage>=3,'圣人的心脏','以心跳与胸口微光指引干涸泉眼的最后足迹。','封存于戈壁双层沉沙祭坛深处。'],
+      [hasDeveloperKey,'开发者钥匙','移动速度 +150%，启用全部道具能力。','出生点右前方，离起点更远的雪地里有一把金色钥匙。'],
+      [stage>=1||hasDeveloperKey,'圣人的左眼','按 Q 显出隐形足迹、沙墙裂隙与祭坛星纹。','沉眠于雪岭观测塔冰封之下。'],
+      [stage>=2||hasDeveloperKey,'圣人的左臂','按 F 旋开沙漠风墙、拨转戈壁风轮并展开古坛。','藏于沙海古石门青铜音印之后。'],
+      [stage>=3||hasDeveloperKey,'圣人的心脏','以心跳与胸口微光指引干涸泉眼的最后足迹。','封存于戈壁双层沉沙祭坛深处。'],
       [hasFoxHat,'小雪狐帽','雪狐赠予的暖绒礼帽，在石阵会共鸣冬日旋律。','或许雪岭东崖的冷杉与白狐知道答案。'],
       [hasMiniRay,'迷你沙鳐','流光伴飞伙伴，滑翔时会洒下星蓝光尾。','传闻与戈壁东缘的奇异蓝光有关。'],
       [hasUltimateSpeed,'究极生物疾行','经红石石鬼面觉醒，常驻疾风般的奔跑速度。','传闻源自沙漠路旁那具渗出红芒的古棺。']
@@ -10506,7 +10666,14 @@ function showPanel(type){
       ['铭文石碑',foundSteles.size+' / '+world.steles.length],
       ['星光碎片',foundShards.size+' / '+world.shards.length]
     ]);
-    button('继续探索',()=>hidePanel(),true);button('探险日志',()=>openJournal());button('操作说明',()=>showPanel('help'));
+    button('继续探索',()=>hidePanel(),true);
+    const saveStatus=document.createElement('p');
+    saveStatus.setAttribute('role','status');
+    $('sheetBody').append(saveStatus);
+    button('保存进度',()=>{
+      saveStatus.textContent=writeAdventureSave()?'已保存到此浏览器。':'无法保存。请检查浏览器是否允许本地存储。';
+    });
+    button('探险日志',()=>openJournal());button('操作说明',()=>showPanel('help'));
   }else if(type==='end'){
     const elapsed=Math.floor(finishAt),mins=Math.floor(elapsed/60),secs=String(elapsed%60).padStart(2,'0');
     const sc=finaleSluices.length;
@@ -10531,16 +10698,17 @@ function walkBounds(z){
   return {mid:axis+(world.pass.x-axis)*narrow,width:dynamicW*(1-narrow)+6.2*narrow};
 }
 let desertWarnAt=-10;
+function canOpenSandstorm(){return stage>=2||hasDeveloperKey;}
 function move(dx,dz){
   let z=clamp(player.z+dz,-542,46);
-  const desertBlock=stage<1?-128:-Infinity;
+  const desertBlock=stage<1&&!hasDeveloperKey?-128:-Infinity;
   if(z<desertBlock){
     z=desertBlock;
     if(clock-desertWarnAt>2.8){desertWarnAt=clock;tell('风沙挡住了南下的路。先回观测塔取回圣人的左眼。',3.8);}
   }
   const opening=riftOpening(),gapWidth=4.4*opening-.36;
   const windLimit=!passed&&Math.abs(player.x+dx-world.pass.x)>gapWidth?Math.min(player.z,wallFront):-Infinity;
-  if(z<windLimit){z=windLimit;if($('notice').textContent===''||clock>=msgUntil)tell(stage<2?'风沙挡住了去路。先到沙漠石门取回圣人的左臂。':riftSeen?'裂隙已现：按 F 分开沙墙，趁开口还在时沿裂隙走过去。':'按 Q 用左眼找出沙墙上的金色裂隙。',2);}
+  if(z<windLimit){z=windLimit;if($('notice').textContent===''||clock>=msgUntil)tell(!canOpenSandstorm()?'风沙挡住了去路。先到沙漠石门取回圣人的左臂。':riftSeen?'裂隙已现：按 F 分开沙墙，趁开口还在时沿裂隙走过去。':'按 Q 用左眼找出沙墙上的金色裂隙。',2);}
   const bounds=walkBounds(z);
   let x=clamp(player.x+dx,bounds.mid-bounds.width,bounds.mid+bounds.width);
   for(const b of barriers){
@@ -10559,20 +10727,20 @@ function move(dx,dz){
   };
   if(canStep(x,z)){player.x=x;player.z=z;}
   else {if(canStep(x,player.z))player.x=x;if(canStep(player.x,z))player.z=z;}
-  if(player.z<=wallBack&&stage===2&&!passed&&opening>0){
+  if(player.z<=wallBack&&canOpenSandstorm()&&!passed&&opening>0){
     passed=true;
-    tell('穿过风口，前面就是戈壁的双层沉沙祭坛。先去三座青铜风轮旁，按 Q 看目标刻度，再按 F 逐座转到锁定。',6);
+    tell(stage<2?'已穿过沙暴，前方是戈壁。也可回头继续当前主线任务。':'穿过风口，前面就是戈壁的双层沉沙祭坛。先去三座青铜风轮旁，按 Q 看目标刻度，再按 F 逐座转到锁定。',6);
   }
 }
 function ability(key){
   if(phase!=='play'||paused||ended)return;
   if(key==='KeyQ'){
-    if(stage<1){tell('要先取回圣人的左眼——它封在雪地断桥的寒冰里，点亮两座引光棱镜就能解封。');return;}
+    if(stage<1&&!hasDeveloperKey){tell('要先取回圣人的左眼——它封在雪地断桥的寒冰里，点亮两座引光棱镜就能解封。');return;}
     if(clock-scanAt<4)return;
     scanAt=clock;echo=[player.x,terrain.height(player.x,player.z)+.3,player.z];
     echoDistance=stage===1?distance(player,world.relics[1]):Infinity;
     const reach=distance(player,world.pass);
-    riftDistance=stage===2&&!passed&&reach<=riftReach?reach:Infinity;
+    riftDistance=canOpenSandstorm()&&!passed&&reach<=riftReach?reach:Infinity;
     actionType='scan';actionUntil=clock+.55;
     audio?.scan();spawnBurst('scan',player.x,player.y+1.05,player.z);spawnBurst('scanStar',player.x,player.y+1.25,player.z);
     if(stage===2&&passed&&sandOpenedAt===null){
@@ -10589,7 +10757,7 @@ function ability(key){
       tell(player.z>-63?'塔东的脚印通向经幡。':'风沙间露出了成行的旧脚印。');
     }
   }else{
-    if(stage<2){tell('要先取回圣人的左臂——它在沙漠石门的封印之后。用 Q 找出沙墙裂隙，按 F 分开沙墙就能抵达。');return;}
+    if(stage<2&&!hasDeveloperKey){tell('要先取回圣人的左臂——它在沙漠石门的封印之后。用 Q 找出沙墙裂隙，按 F 分开沙墙就能抵达。');return;}
     if(passed){
       // Priority 1: Rotate nearby 120-degree Gobi Bronze Wind-Wheel with Left Arm F (always positive +120 deg turn)!
       const wh=nearGobiWheel();
@@ -10656,6 +10824,7 @@ function ability(key){
       boostAt=clock;actionType='calm';actionUntil=clock+.55;
       player.grounded=false;player.vy=Math.max(player.vy,jumpSpeed*1.65);player.airTime=0;
       audio?.calm();spawnBurst('windWave',player.x,player.y+.35,player.z);spawnBurst('calm',player.x,player.y+.8,player.z);
+      if(stage<2){tell('左臂回旋托起一阵疾风。往南走到风口，再按 Q 寻找裂隙。',3);return;}
       tell(riftSeen?'左臂回旋托起一阵疾风！离沙墙还远，先沿风脉走到风口前。':'左臂回旋托起一阵疾风！离沙墙还远，先沿风脉向南走到风口，按 Q 找出裂隙。',2.6);return;
     }
     if(!riftSeen){tell('先按 Q，用左眼找出沙墙上的金色裂隙。');return;}
@@ -10994,10 +11163,32 @@ function finishTrail(){
   finalShot={yaw:orbit.yaw,pitch:orbit.actualPitch,zoom:orbit.arm,
     turn};
   tell('足迹在这里停下。石缝深处，传来一声回响。',5);
+  writeAdventureSave();
   hud();
+}
+function nearDeveloperKey(){
+  const key=world.developerKey;
+  return !hasDeveloperKey&&distance(player,key)<=2.25&&Math.abs(player.y-terrain.height(key.x,key.z))<1.4;
 }
 function collect(){
   if(phase!=='play'||paused||ended)return;
+  if(nearDeveloperKey()){
+    hasDeveloperKey=true;
+    hasApple=true;
+    hasBluePowder=true;
+    hasFoxHat=true;
+    hasMiniRay=true;
+    hasUltimateSpeed=true;
+    Object.assign(miniRayPos,{x:player.x+1.5,y:player.y+2,z:player.z,yaw:player.yaw});
+    for(const song of musicSongs){if(song.id!=='starScore')unlockedSongs.add(song.id);}
+    syncMusicSongs();
+    const key=world.developerKey;
+    spawnBurst('scanStar',key.x,terrain.height(key.x,key.z)+.85,key.z);
+    audio?.reveal();
+    tell('开发者钥匙已启用。可直接南下，到风口按 Q 找裂隙、按 F 分开沙墙。',6);
+    hud();
+    return;
+  }
   if(stage===3&&distance(player,world.lastTrack)<=trackReach){finishTrail();return;}
   const relic=world.relics[stage];
   if(relic&&distance(player,relic)<=2.9){
@@ -11299,11 +11490,11 @@ function hud(){
   const byAltar=stage===2&&passed&&allWheelsLocked()&&sandOpenedAt===null&&
     (sandStage===1?distance(player,world.gobiOverlook)<8:atPillarBank());
   const abilityLabel=(key,label,age,on)=>'<kbd>'+key+'</kbd>'+label+(age<on?' · 生效中':'');
-  const showLens=stage>=1&&(lensAge<4||(stage===1&&clock<hudUnlockUntil)||
+  const showLens=hasDeveloperKey||stage>=1&&(lensAge<4||(stage===1&&clock<hudUnlockUntil)||
     (trackingTrail()&&!trailScanned&&player.z<-68)||(byWind&&!riftSeen)||(byAltar&&sandStage===0&&marksSeen!==3));
-  const showWind=stage===2&&(windAge<calmCooldown||clock<hudUnlockUntil||(byWind&&riftSeen));
+  const showWind=hasDeveloperKey||stage===2&&(windAge<calmCooldown||clock<hudUnlockUntil||(byWind&&riftSeen));
   let lensLabel=showLens?abilityLabel('Q','左眼显迹',lensAge,3.5):'';
-  let windLabel=showWind?abilityLabel('F','左臂回旋',windAge,calmDuration):'';
+  let windLabel=showWind?abilityLabel('F','左臂回旋',Math.min(windAge,clock-boostAt),calmDuration):'';
   if(lensAge>=3.5&&lensAge<4&&showLens)lensLabel+=' · 冷却';
   if(windAge>=calmDuration&&windAge<calmCooldown&&showWind)windLabel+=' · '+Math.ceil(calmCooldown-windAge)+' 秒';
   if(byAltar&&(sandStage===1||marksSeen===3)){
@@ -11323,7 +11514,8 @@ function hud(){
   const nearRelic=target&&!ended&&distance(player,target)<=2.9;
   let prompt='';
   if(!shot&&!musicMode){
-    if(stage===3&&distance(player,world.lastTrack)<=trackReach)prompt='<kbd>E</kbd> 辨认最后的足迹';
+    if(nearDeveloperKey())prompt='<kbd>E</kbd> 拾取开发者钥匙';
+    else if(stage===3&&distance(player,world.lastTrack)<=trackReach)prompt='<kbd>E</kbd> 辨认最后的足迹';
     else if(nearRelic){
       if(stage===0&&litPrisms.size<2)prompt='高塔封印 · 棱镜还差 '+(2-litPrisms.size)+' 座';
       else if(stage===1&&!located)prompt=desertSealBroken?'石门封印已碎 · 按 <kbd>Q</kbd> 看穿封印':armSealSeen?'石门封印 · 按 <kbd>Tab</kbd> 看主线步骤':'石门 · 按 <kbd>E</kbd> 试着取回左臂';
@@ -11365,6 +11557,18 @@ function ancientPrint(b,track,scale=1){
   }
 }
 function createMeshes(){
+  const altarRing=renderer.mesh(b=>{
+    const pt=(i,r)=>[Math.cos(i*Math.PI/16)*r,0,Math.sin(i*Math.PI/16)*r];
+    for(let i=0;i<32;i++)b.quad(pt(i,1.05),pt(i+1,1.05),pt(i+1,1.14),pt(i,1.14),'#69e6d7');
+  });
+  const developerKey=renderer.mesh(b=>{
+    const gold='#ffc965', light='#ffebac';
+    const point=i=>[Math.cos(i*Math.PI/6)*.19,.29+Math.sin(i*Math.PI/6)*.19,0];
+    for(let i=0;i<12;i++)b.beam(point(i),point(i+1),.072,i%3===0?light:gold);
+    b.box(0,-.44,0,.096,.63,.075,gold);
+    b.box(.085,-.42,0,.20,.088,.075,light);
+    b.box(.074,-.27,0,.16,.075,.075,gold);
+  });
   const stat=renderer.mesh(b=>{terrain.build(b);world.pillarMarks=spiral.layout(terrain.height);landmarks.build(b,world);surfaces=new terrain.SurfaceGrid(b.data);},true);
   const foliage=renderer.swayMesh(b=>{terrain.buildFoliage(b);landmarks.buildFoliage(b,world);},true);
   const traveler=renderer.dynamicMesh(),foxHat=renderer.mesh(landmarks.foxHat);
@@ -11424,10 +11628,10 @@ function createMeshes(){
   const lastPrint=renderer.mesh(b=>ancientPrint(b,{...world.lastTrack,yaw:-.38},1.65));
   const sandVeils=[-1,1].map(side=>renderer.mesh(b=>{
     // Thin curved bands leave sightlines through the sand even with the wall closed.
-    for(let row=0;row<14;row++){
+    for(let row=0;row<19;row++){
       const vertex=(i,edge)=>{
         const t=i/20,x=world.pass.x+side*(.02+t*5.7),z=wallFront+.65*Math.sin(t*4+row*.37);
-        return [x,terrain.height(x,z)+.09+row*.24+.30*Math.sin(t*6+row*.47)+edge*.115,z];
+        return [x,terrain.height(x,z)+.14+row*.30+.30*Math.sin(t*6+row*.47)+edge*.21,z];
       };
       for(let i=0;i<20;i++)b.quad(vertex(i,0),vertex(i,1),vertex(i+1,1),vertex(i+1,0),row%4?'#a97d51':'#ddaa72');
     }
@@ -11446,7 +11650,7 @@ function createMeshes(){
       for(let j=1;j<rings;j++)b.quad(point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1),color);
     }
   });
-  return {stat,foliage,items,groundRunes,floatRunes,outerPetals,innerPetals,windWheelRotor,windWheelVeins,flame,sundialHand,bird,tumbleweed,shard,faunaMeshes,treeLights,musicStoneGlows,sluiceDoor,sluiceWheel,sluiceRunes,oasisBlooms,prismCores,prismBeams,towerAwakenBeam,eyeIceSeal,desertGateSeal,astrolabeStarBeam,appleMesh,bluePouchMesh,miniRayMesh,sarcLidMesh,stoneMaskMesh,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler,foxHat};
+  return {stat,foliage,developerKey,altarRing,items,groundRunes,floatRunes,outerPetals,innerPetals,windWheelRotor,windWheelVeins,flame,sundialHand,bird,tumbleweed,shard,faunaMeshes,treeLights,musicStoneGlows,sluiceDoor,sluiceWheel,sluiceRunes,oasisBlooms,prismCores,prismBeams,towerAwakenBeam,eyeIceSeal,desertGateSeal,astrolabeStarBeam,appleMesh,bluePouchMesh,miniRayMesh,sarcLidMesh,stoneMaskMesh,astrolabeRing,starBridge,starBridgeGrid,glyph,oldTracks,lastPrint,sandVeils,blowingSand,water,channel,traveler,foxHat};
 }
 function drawTrail(routes,end,age){
   for(let i=0;i<routes.length;i++){
@@ -11782,8 +11986,8 @@ function simulate(dt){
     }
     if(marksSeen===3){audio?.reveal();tell('第一层地面星纹与浮空星影已显现！在祭坛北侧浅滩调整站位令二者重叠，再按 F 展开外盖。',5.5);}
   }
-  if(stage===3&&clock>=nextBeat)beat(heartbeatStrength());
-  if(!passed&&stage===2){
+  if((stage===3||(hasDeveloperKey&&heartbeatStrength()>0))&&clock>=nextBeat)beat(heartbeatStrength());
+  if(!passed&&canOpenSandstorm()){
     if(distance(player,world.pass)>riftReach){riftSeen=false;riftDistance=Infinity;}
     if(scanProgress<=3.5&&scanProgress*17>=riftDistance){
       riftSeen=true;riftDistance=Infinity;tell('沙墙中显出一线金光。按 F 让左臂沿裂隙回旋。');
@@ -11852,8 +12056,8 @@ function simulate(dt){
   // Smooth downhill skiing / sand-surfing momentum across the 560m basins!
   const downhillSurf=climb<-.06&&sprint?(1+Math.min(.52,-climb*1.65)):1;
   const slopeFactor=climb>0?1/(1+climb*.38):(1+Math.min(.22,-climb*.25))*downhillSurf;
-  const ultBoost=hasUltimateSpeed?1.55:1;
-  const maxSpeed=(player.gliding?(sprint?15.5:13.4):(sprint?11.6:6.4)*slopeFactor)*ultBoost;
+  const speedMultiplier=hasDeveloperKey?developerSpeedMultiplier:hasUltimateSpeed?1.55:1;
+  const maxSpeed=(player.gliding?(sprint?15.5:13.4):(sprint?11.6:6.4)*slopeFactor)*speedMultiplier;
   const tx=ix*maxSpeed, tz=iz*maxSpeed;
   const traction=player.grounded?(surf==='snow'?25:surf==='sand'?21:32):(player.gliding?10.5:7.2);
   const damp=player.grounded?(surf==='snow'?8.5:surf==='sand'?10.5:12.5):(player.gliding?1.6:.85);
@@ -12305,13 +12509,19 @@ function frame(t){
       simAccum-=fixedDt;
     }
     if(t>=nextHud){hud();nextHud=t+90;}
+    if(!ended&&player.grounded&&clock>=nextAutoSave){
+      nextAutoSave=clock+12;
+      writeAdventureSave();
+    }
   }
   const menu=phase==='menu',now=menu?menuClock:clock;
   const basinLimitFrame=terrain.corridorWidth?terrain.corridorWidth(player.z):70;
   const edgeWrap=menu?0:clamp(Math.max(Math.abs(player.x-valleyMid(player.z))-basinLimitFrame,player.z-38,-532-player.z,0)/12.0,0,1);
   const haze=menu?0:Math.min(1,windStrengthAt(player.z)+edgeWrap*.85);
   const nightCalm=clamp((tod-.45)/.45,0,1);
-  const sandWind=menu?0:clamp((-player.z-136)/36,0,1)*clamp((player.z-world.sundial.z)/14,0,1)*(1-.70*nightCalm);
+  const desertWind=clamp((-player.z-136)/36,0,1)*clamp((player.z-world.sundial.z)/14,0,1)*(1-.70*nightCalm);
+  const stormWind=windZone(player.z)*(1-riftOpening()*.94);
+  const sandWind=menu?0:Math.max(desertWind,stormWind);
   const floor=sandWind>0?terrain.height(player.x,player.z):0;
   const sandPlane=sandWind>0?[terrain.height(player.x+1,player.z)-floor,terrain.height(player.x,player.z+1)-floor,floor]:[0,0,0];
   musicZone = musicRegion(player.z, musicZone);
@@ -12365,6 +12575,14 @@ function frame(t){
     };
   }
   marksAligned=!menu&&readAlignment(view);
+  const showAltarGuide=!menu&&!inStoryShot()&&altarGuideActive()&&distance(player,spiral.heart)<48;
+  const altarHint=$('altarHint');
+  altarHint.hidden=!showAltarGuide;
+  if(showAltarGuide){
+    const guide=altarFeedback(view);
+    if(altarHint.textContent!==guide)altarHint.textContent=guide;
+    altarHint.dataset.ready=String(marksAligned);
+  }
   const activeRelic=visibleRelic();
   const relicPos=activeRelic?[activeRelic.x,terrain.height(activeRelic.x,activeRelic.z)+.72,activeRelic.z]:[0,-999,0];
   const firePos=world.campfire?[world.campfire.x,terrain.height(world.campfire.x,world.campfire.z)+.38,world.campfire.z]:[0,-999,0];
@@ -12373,7 +12591,7 @@ function frame(t){
   const edgeCol=surfaceKind(player.x,player.z)==='snow'?[.84,.90,.96]:[.88,.75,.56];
   const windAge=clock-windAt;
   const riftOpen=riftOpening();
-  const c={...view,chest:pose.chest,heartPulse:stage===3?heartbeatPulse():0,riftOpen,time:now,haze,sandWind,sandPlane,tod:menu?0:tod,firePos,sundialPos,gatePos,edgeWrap,edgeCol,particles,relicPos,
+  const c={...view,chest:pose.chest,heartPulse:stage===3||hasDeveloperKey?heartbeatPulse():0,riftOpen,time:now,haze,sandWind,sandPlane,tod:menu?0:tod,firePos,sundialPos,gatePos,edgeWrap,edgeCol,particles,relicPos,
     scanAge:clock-scanAt,scanOrigin:echo,traveler:pose.origin,travelerVel:[player.vx||0,player.vy||0,player.vz||0],feet:pose.feet,
     shadowY:footing(player.x,player.z,player.y+.03)};
   travelerVertices.length=0;
@@ -12392,6 +12610,16 @@ function frame(t){
   const channelFill=clamp((springAge-4.22)/3.48,0,1);
   renderer.setSpring(world.spring,fill,seep,channelFill);
   renderer.draw(meshes.stat);
+  if(showAltarGuide){
+    const spot=sandStage===1?spiral.overlook:spiral.bank;
+    const top=terrain.height(spot.x,spot.z)+(spot.h||0)+.55;
+    renderer.draw(meshes.altarRing,4,[spot.x,footing(spot.x,spot.z,top)+.08,spot.z]);
+  }
+  if(!hasDeveloperKey){
+    const key=world.developerKey;
+    const height=terrain.height(key.x,key.z)+.92+Math.sin(now*2.2)*.10;
+    renderer.draw(meshes.developerKey,4,[key.x,height,key.z],now*1.3);
+  }
   renderer.drawFootprints(footprints,c);
   renderer.draw(meshes.foliage,7);
   if(meshes.flame&&world.campfire)renderer.draw(meshes.flame,8,[world.campfire.x,terrain.height(world.campfire.x,world.campfire.z)+.06,world.campfire.z],now*.6);
@@ -12476,10 +12704,10 @@ function frame(t){
     renderer.draw(meshes.oldTracks,9);
     drawTrail(world.signs,world.relics[1],age);
   }
-  if(!menu&&Math.abs(player.z+190)<48){
+  if(!menu&&Math.abs(player.z-wallFront)<58){
     for(const veil of meshes.sandVeils)renderer.draw(veil,10);
     if(riftSeen&&!passed&&windAge>=calmDuration){
-      const z=-189.7;
+      const z=wallFront+.6;
       renderer.draw(meshes.glyph,4,[world.pass.x,terrain.height(world.pass.x,z)+.83,z],0);
     }
   }
@@ -12577,7 +12805,9 @@ function frame(t){
   }
   renderer.finish(c,meshes.blowingSand);requestAnimationFrame(frame);
 }
-$('start').onclick=start;$('help').onclick=()=>showPanel('help');if($('menuJournal'))$('menuJournal').onclick=()=>openJournal();if($('gameJournal'))$('gameJournal').onclick=()=>openJournal();$('pause').onclick=()=>showPanel('pause');$('close').onclick=()=>hidePanel();if($('mute'))$('mute').onclick=toggleMute;
+$('start').onclick=start;$('continueGame').onclick=continueAdventure;
+window.addEventListener('pagehide',writeAdventureSave);
+$('help').onclick=()=>showPanel('help');if($('menuJournal'))$('menuJournal').onclick=()=>openJournal();if($('gameJournal'))$('gameJournal').onclick=()=>openJournal();$('pause').onclick=()=>showPanel('pause');$('close').onclick=()=>hidePanel();if($('mute'))$('mute').onclick=toggleMute;
 if($('journalClose'))$('journalClose').onclick=()=>closeJournal();
 if($('jPrev'))$('jPrev').onclick=()=>switchJournalTab(journalTab-1);
 if($('jNext'))$('jNext').onclick=()=>switchJournalTab(journalTab+1);
